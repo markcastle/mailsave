@@ -1,0 +1,369 @@
+[async-imap] 01-wrong-rfc822-size.imap (scenario fetch)
+  greeting: Ok(Some("Data { status: Ok, outcome: Outcome { code: Some(Capabilities([Imap4rev1, Atom(\"UIDPLUS\")])), information: Some(\"fake ready\") } }"))
+  FETCH item: uid=Some(1) size=Some(9999) date=Some(2020-02-01T12:34:56+01:00) flags=[]
+  body vs expected: identical
+  follow-up NOOP (run_command_and_check_ok): Ok(())
+  peak RSS: 3 MiB before, 3 MiB after
+[imap-next] 01-wrong-rfc822-size.imap (scenario fetch)
+  (crlf_relaxed = true)
+  greeting: Ok Some(Capability([Imap4Rev1, UidPlus]+))
+  LOGIN: Some(Ok) untagged=[]
+  EXAMINE: Some(Ok)
+  FETCH item: Uid(1)
+  FETCH item: Flags([])
+  FETCH item: InternalDate(2020-02-01T12:34:56+01:00)
+  FETCH item: Rfc822Size(9999)
+  body vs expected: identical
+  tagged: Some((Ok, None))
+  follow-up NOOP: Ok(Some(Ok))
+  peak RSS: 3 MiB before, 4 MiB after
+
+[async-imap] 02-invalid-internaldate.imap (scenario fetch)
+  greeting: Ok(Some("Data { status: Ok, outcome: Outcome { code: Some(Capabilities([Imap4rev1, Atom(\"UIDPLUS\")])), information: Some(\"fake ready\") } }"))
+  FETCH item: uid=Some(1) size=Some(30) date=None flags=[]
+  body vs expected: identical
+  follow-up NOOP (run_command_and_check_ok): Ok(())
+  peak RSS: 3 MiB before, 3 MiB after
+[imap-next] 02-invalid-internaldate.imap (scenario fetch)
+  (crlf_relaxed = true)
+  greeting: Ok Some(Capability([Imap4Rev1, UidPlus]+))
+  LOGIN: Some(Ok) untagged=[]
+  EXAMINE: Some(Ok)
+  MALFORMED (recorded, session continues): MalformedMessage: "* 1 FETCH (UID 1 FLAGS () INTERNALDATE \"31-Foo-2020 99:00:00 +0000\" RFC822.SIZE 30 BODY[] {30}\r\nFrom: a@example.test\r\n\r\nbody\r\n)\r\n"
+  tagged: Some((Ok, None))
+  follow-up NOOP: Ok(Some(Ok))
+  peak RSS: 3 MiB before, 4 MiB after
+
+[async-imap] 03-internaldate-nil.imap (scenario fetch)
+  greeting: Ok(Some("Data { status: Ok, outcome: Outcome { code: Some(Capabilities([Imap4rev1, Atom(\"UIDPLUS\")])), information: Some(\"fake ready\") } }"))
+  (exit status 101)
+[imap-next] 03-internaldate-nil.imap (scenario fetch)
+  (crlf_relaxed = true)
+  greeting: Ok Some(Capability([Imap4Rev1, UidPlus]+))
+  LOGIN: Some(Ok) untagged=[]
+  EXAMINE: Some(Ok)
+  MALFORMED (recorded, session continues): MalformedMessage: "* 1 FETCH (UID 1 FLAGS () INTERNALDATE NIL RFC822.SIZE 30 BODY[] {30}\r\nFrom: a@example.test\r\n\r\nbody\r\n)\r\n"
+  tagged: Some((Ok, None))
+  follow-up NOOP: Ok(Some(Ok))
+  peak RSS: 3 MiB before, 4 MiB after
+
+[async-imap] 04-unknown-response-code.imap (scenario fetch)
+  greeting: Ok(Some("Data { status: Ok, outcome: Outcome { code: Some(Capabilities([Imap4rev1, Atom(\"UIDPLUS\")])), information: Some(\"fake ready\") } }"))
+  FETCH item: uid=Some(1) size=Some(30) date=Some(2020-02-01T12:34:56+01:00) flags=[]
+  body vs expected: identical
+  follow-up NOOP (run_command_and_check_ok): Ok(())
+  peak RSS: 3 MiB before, 3 MiB after
+[imap-next] 04-unknown-response-code.imap (scenario fetch)
+  (crlf_relaxed = true)
+  greeting: Ok Some(Capability([Imap4Rev1, UidPlus]+))
+  LOGIN: Some(Ok) untagged=[]
+  EXAMINE: Some(Ok)
+  FETCH item: Uid(1)
+  FETCH item: Flags([])
+  FETCH item: InternalDate(2020-02-01T12:34:56+01:00)
+  FETCH item: Rfc822Size(30)
+  body vs expected: identical
+  untagged status: Ok Some(Other(CodeOther(b"XUNKNOWN-CODE 1 (a b) \"c\"")))
+  tagged: Some((Ok, Some(Other(CodeOther(b"X-VENDOR-THING 7")))))
+  follow-up NOOP: Ok(Some(Ok))
+  peak RSS: 3 MiB before, 4 MiB after
+
+[async-imap] 05-unknown-untagged-response.imap (scenario fetch)
+  greeting: Ok(Some("Data { status: Ok, outcome: Outcome { code: Some(Capabilities([Imap4rev1, Atom(\"UIDPLUS\")])), information: Some(\"fake ready\") } }"))
+  FETCH item: Err(io: Error(Error { input: [42, 32, 88, 83, 69, 82, 86, 69, 82, 73, 78, 70, 79, 32, 108, 111, 97, 100, 61, 48, 46, 53, 32, 40, 98, 117, 115, 121, 41, 13, 10], code: TakeWhile1 }) during parsing of "* XSERVERINFO load=0.5 (busy)\r\n")
+  follow-up NOOP (run_command_and_check_ok): Err("connection lost")
+  peak RSS: 3 MiB before, 3 MiB after
+[imap-next] 05-unknown-untagged-response.imap (scenario fetch)
+  (crlf_relaxed = true)
+  greeting: Ok Some(Capability([Imap4Rev1, UidPlus]+))
+  LOGIN: Some(Ok) untagged=[]
+  EXAMINE: Some(Ok)
+  FETCH item: Uid(1)
+  FETCH item: Flags([])
+  FETCH item: InternalDate(2020-02-01T12:34:56+01:00)
+  FETCH item: Rfc822Size(30)
+  body vs expected: identical
+  MALFORMED (recorded, session continues): MalformedMessage: "* XSERVERINFO load=0.5 (busy)\r\n"
+  MALFORMED (recorded, session continues): MalformedMessage: "* 1 XWEIRD foo bar\r\n"
+  tagged: Some((Ok, None))
+  follow-up NOOP: Ok(Some(Ok))
+  peak RSS: 3 MiB before, 4 MiB after
+
+[async-imap] 06-missing-space-in-fetch.imap (scenario fetch)
+  greeting: Ok(Some("Data { status: Ok, outcome: Outcome { code: Some(Capabilities([Imap4rev1, Atom(\"UIDPLUS\")])), information: Some(\"fake ready\") } }"))
+  FETCH item: Err(io: Error(Error { input: [42, 32, 49, 32, 70, 69, 84, 67, 72, 32, 40, 85, 73, 68, 32, 49, 32, 70, 76, 65, 71, 83, 32, 40, 92, 83, 101, 101, 110, 41, 73, 78, 84, 69, 82, 78, 65, 76, 68, 65, 84, 69, 32, 34, 48, 49, 45, 70, 101, 98, 45, 50, 48, 50, 48, 32, 49, 50, 58, 51, 52, 58, 53, 54, 32, 43, 48, 49...)
+  follow-up NOOP (run_command_and_check_ok): Err("connection lost")
+  peak RSS: 3 MiB before, 3 MiB after
+[imap-next] 06-missing-space-in-fetch.imap (scenario fetch)
+  (crlf_relaxed = true)
+  greeting: Ok Some(Capability([Imap4Rev1, UidPlus]+))
+  LOGIN: Some(Ok) untagged=[]
+  EXAMINE: Some(Ok)
+  MALFORMED (recorded, session continues): MalformedMessage: "* 1 FETCH (UID 1 FLAGS (\\Seen)INTERNALDATE \"01-Feb-2020 12:34:56 +0100\" RFC822.SIZE 30 BODY[] {30}\r\nFrom: a@example.test\r\n\r\nbody\r\n)\r\n"
+  tagged: Some((Ok, None))
+  follow-up NOOP: Ok(Some(Ok))
+  peak RSS: 3 MiB before, 4 MiB after
+
+[async-imap] 07-list-8bit-quoted-name.imap (scenario list)
+  greeting: Ok(Some("Data { status: Ok, outcome: Outcome { code: Some(Capabilities([Imap4rev1])), information: Some(\"fake ready\") } }"))
+  LIST item: name="INBOX" bytes="INBOX" delim=Some("/") attrs=[Extension("\\HasNoChildren")]
+  LIST item: name="Caf�" bytes="Caf\xef\xbf\xbd" delim=Some("/") attrs=[Extension("\\HasNoChildren")]
+  LIST item: name="Sent" bytes="Sent" delim=Some("/") attrs=[Extension("\\HasNoChildren")]
+  follow-up NOOP (run_command_and_check_ok): Ok(())
+  peak RSS: 3 MiB before, 3 MiB after
+[imap-next] 07-list-8bit-quoted-name.imap (scenario list)
+  (crlf_relaxed = true)
+  greeting: Ok Some(Capability([Imap4Rev1]+))
+  LOGIN: Some(Ok) untagged=[]
+  data: List { items: [Extension(FlagNameAttributeExtension(Atom("HasNoChildren")))], delimiter: Some(QuotedChar('/')), mailbox: Inbox }
+  data: List { items: [Extension(FlagNameAttributeExtension(Atom("HasNoChildren")))], delimiter: Some(QuotedChar('/')), mailbox: Other(MailboxOther(Atom(AtomExt("Sent")))) }
+  MALFORMED (recorded, session continues): MalformedMessage: "* LIST (\\HasNoChildren) \"/\" \"Caf�\"\r\n"
+  tagged: Some((Ok, None))
+  follow-up NOOP: Ok(Some(Ok))
+  peak RSS: 3 MiB before, 4 MiB after
+
+[async-imap] 08-list-8bit-atom-name.imap (scenario list)
+  greeting: Ok(Some("Data { status: Ok, outcome: Outcome { code: Some(Capabilities([Imap4rev1])), information: Some(\"fake ready\") } }"))
+  LIST item: name="INBOX" bytes="INBOX" delim=Some("/") attrs=[Extension("\\HasNoChildren")]
+  LIST item: name="Caf�" bytes="Caf\xef\xbf\xbd" delim=Some("/") attrs=[Extension("\\HasNoChildren")]
+  LIST item: name="Sent" bytes="Sent" delim=Some("/") attrs=[Extension("\\HasNoChildren")]
+  follow-up NOOP (run_command_and_check_ok): Ok(())
+  peak RSS: 3 MiB before, 3 MiB after
+[imap-next] 08-list-8bit-atom-name.imap (scenario list)
+  (crlf_relaxed = true)
+  greeting: Ok Some(Capability([Imap4Rev1]+))
+  LOGIN: Some(Ok) untagged=[]
+  data: List { items: [Extension(FlagNameAttributeExtension(Atom("HasNoChildren")))], delimiter: Some(QuotedChar('/')), mailbox: Inbox }
+  data: List { items: [Extension(FlagNameAttributeExtension(Atom("HasNoChildren")))], delimiter: Some(QuotedChar('/')), mailbox: Other(MailboxOther(Atom(AtomExt("Sent")))) }
+  MALFORMED (recorded, session continues): MalformedMessage: "* LIST (\\HasNoChildren) \"/\" Caf�\r\n"
+  tagged: Some((Ok, None))
+  follow-up NOOP: Ok(Some(Ok))
+  peak RSS: 3 MiB before, 4 MiB after
+
+[async-imap] 09-list-invalid-mutf7.imap (scenario list)
+  greeting: Ok(Some("Data { status: Ok, outcome: Outcome { code: Some(Capabilities([Imap4rev1])), information: Some(\"fake ready\") } }"))
+  LIST item: name="&AOk" bytes="&AOk" delim=Some("/") attrs=[Extension("\\HasNoChildren")]
+  LIST item: name="Bad&-x&Jjo!-" bytes="Bad&-x&Jjo!-" delim=Some("/") attrs=[Extension("\\HasNoChildren")]
+  LIST item: name="&ZeVnLIqe-" bytes="&ZeVnLIqe-" delim=Some("/") attrs=[Extension("\\HasNoChildren")]
+  follow-up NOOP (run_command_and_check_ok): Ok(())
+  peak RSS: 3 MiB before, 3 MiB after
+[imap-next] 09-list-invalid-mutf7.imap (scenario list)
+  (crlf_relaxed = true)
+  greeting: Ok Some(Capability([Imap4Rev1]+))
+  LOGIN: Some(Ok) untagged=[]
+  data: List { items: [Extension(FlagNameAttributeExtension(Atom("HasNoChildren")))], delimiter: Some(QuotedChar('/')), mailbox: Other(MailboxOther(String(Quoted(Quoted("&AOk"))))) }
+  data: List { items: [Extension(FlagNameAttributeExtension(Atom("HasNoChildren")))], delimiter: Some(QuotedChar('/')), mailbox: Other(MailboxOther(String(Quoted(Quoted("Bad&-x&Jjo!-"))))) }
+  data: List { items: [Extension(FlagNameAttributeExtension(Atom("HasNoChildren")))], delimiter: Some(QuotedChar('/')), mailbox: Other(MailboxOther(String(Quoted(Quoted("&ZeVnLIqe-"))))) }
+  tagged: Some((Ok, None))
+  follow-up NOOP: Ok(Some(Ok))
+  peak RSS: 3 MiB before, 4 MiB after
+
+[async-imap] 10-fetch-nul-in-literal.imap (scenario fetch)
+  greeting: Ok(Some("Data { status: Ok, outcome: Outcome { code: Some(Capabilities([Imap4rev1, Atom(\"UIDPLUS\")])), information: Some(\"fake ready\") } }"))
+  FETCH item: uid=Some(1) size=Some(33) date=Some(2020-02-01T12:34:56+01:00) flags=[]
+  body vs expected: identical
+  follow-up NOOP (run_command_and_check_ok): Ok(())
+  peak RSS: 3 MiB before, 3 MiB after
+[imap-next] 10-fetch-nul-in-literal.imap (scenario fetch)
+  (crlf_relaxed = true)
+  greeting: Ok Some(Capability([Imap4Rev1, UidPlus]+))
+  LOGIN: Some(Ok) untagged=[]
+  EXAMINE: Some(Ok)
+  MALFORMED (recorded, session continues): MalformedMessage: "* 1 FETCH (UID 1 FLAGS () INTERNALDATE \"01-Feb-2020 12:34:56 +0100\" RFC822.SIZE 33 BODY[] {33}\r\nFrom: a@example.test\r\n\r\nbe\0fore\r\n)\r\n"
+  tagged: Some((Ok, None))
+  follow-up NOOP: Ok(Some(Ok))
+  peak RSS: 3 MiB before, 4 MiB after
+
+[async-imap] 11-fetch-hostile-literal-bytes.imap (scenario fetch)
+  greeting: Ok(Some("Data { status: Ok, outcome: Outcome { code: Some(Capabilities([Imap4rev1, Atom(\"UIDPLUS\")])), information: Some(\"fake ready\") } }"))
+  FETCH item: uid=Some(1) size=Some(93) date=Some(2020-02-01T12:34:56+01:00) flags=[]
+  body vs expected: identical
+  follow-up NOOP (run_command_and_check_ok): Ok(())
+  peak RSS: 3 MiB before, 3 MiB after
+[imap-next] 11-fetch-hostile-literal-bytes.imap (scenario fetch)
+  (crlf_relaxed = true)
+  greeting: Ok Some(Capability([Imap4Rev1, UidPlus]+))
+  LOGIN: Some(Ok) untagged=[]
+  EXAMINE: Some(Ok)
+  FETCH item: Uid(1)
+  FETCH item: Flags([])
+  FETCH item: InternalDate(2020-02-01T12:34:56+01:00)
+  FETCH item: Rfc822Size(93)
+  body vs expected: identical
+  tagged: Some((Ok, None))
+  follow-up NOOP: Ok(Some(Ok))
+  peak RSS: 3 MiB before, 4 MiB after
+
+[async-imap] 12-bare-lf-response-lines.imap (scenario fetch)
+  greeting: Ok(Some("Data { status: Ok, outcome: Outcome { code: Some(Capabilities([Imap4rev1, Atom(\"UIDPLUS\")])), information: Some(\"fake ready\") } }"))
+  FETCH item: Err(io: Error(Error { input: [42, 32, 49, 32, 70, 69, 84, 67, 72, 32, 40, 85, 73, 68, 32, 49, 32, 70, 76, 65, 71, 83, 32, 40, 41, 32, 73, 78, 84, 69, 82, 78, 65, 76, 68, 65, 84, 69, 32, 34, 48, 49, 45, 70, 101, 98, 45, 50, 48, 50, 48, 32, 49, 50, 58, 51, 52, 58, 53, 54, 32, 43, 48, 49, 48, 48, 34, 32, 8...)
+  follow-up NOOP (run_command_and_check_ok): Err("connection lost")
+  peak RSS: 3 MiB before, 3 MiB after
+[imap-next] 12-bare-lf-response-lines.imap (scenario fetch)
+  (crlf_relaxed = true)
+  greeting: Ok Some(Capability([Imap4Rev1, UidPlus]+))
+  LOGIN: Some(Ok) untagged=[]
+  EXAMINE: Some(Ok)
+  FETCH item: Uid(1)
+  FETCH item: Flags([])
+  FETCH item: InternalDate(2020-02-01T12:34:56+01:00)
+  FETCH item: Rfc822Size(30)
+  body vs expected: identical
+  tagged: Some((Ok, None))
+  follow-up NOOP: Ok(Some(Ok))
+  peak RSS: 3 MiB before, 4 MiB after
+
+[async-imap] 13-huge-literal-announcement.imap (scenario fetch)
+  greeting: Ok(Some("Data { status: Ok, outcome: Outcome { code: Some(Capabilities([Imap4rev1, Atom(\"UIDPLUS\")])), information: Some(\"fake ready\") } }"))
+  FETCH item: Err(io: bytes remaining in stream)
+  follow-up NOOP (run_command_and_check_ok): Err("io: Broken pipe (os error 32)")
+  peak RSS: 3 MiB before, 385 MiB after
+[imap-next] 13-huge-literal-announcement.imap (scenario fetch)
+  (crlf_relaxed = true)
+  greeting: Ok Some(Capability([Imap4Rev1, UidPlus]+))
+  LOGIN: Some(Ok) untagged=[]
+  EXAMINE: Some(Ok)
+  command: transport error Closed
+  follow-up NOOP: Err("Closed")
+  peak RSS: 3 MiB before, 4 MiB after
+
+[async-imap] 14-dovecot-waiting-greeting.imap (scenario fetch)
+  greeting: Ok(Some("Data { status: Ok, outcome: Outcome { code: None, information: Some(\"Waiting for authentication process to respond..\") } }"))
+  FETCH item: uid=Some(1) size=Some(30) date=Some(2020-02-01T12:34:56+01:00) flags=[]
+  body vs expected: identical
+  follow-up NOOP (run_command_and_check_ok): Ok(())
+  peak RSS: 3 MiB before, 3 MiB after
+[imap-next] 14-dovecot-waiting-greeting.imap (scenario fetch)
+  (crlf_relaxed = true)
+  greeting: Ok None
+  LOGIN: Some(Ok) untagged=[(Ok, Some(Capability([Imap4Rev1, UidPlus]+)))]
+  EXAMINE: Some(Ok)
+  FETCH item: Uid(1)
+  FETCH item: Flags([])
+  FETCH item: InternalDate(2020-02-01T12:34:56+01:00)
+  FETCH item: Rfc822Size(30)
+  body vs expected: identical
+  tagged: Some((Ok, None))
+  follow-up NOOP: Ok(Some(Ok))
+  peak RSS: 3 MiB before, 4 MiB after
+
+[async-imap] 15-namespace-dovecot.imap (scenario namespace)
+  greeting: Ok(Some("Data { status: Ok, outcome: Outcome { code: Some(Capabilities([Imap4rev1, Atom(\"NAMESPACE\")])), information: Some(\"fake ready\") } }"))
+  response: Err(Error(Error { input: [42, 32, 78, 65, 77, 69, 83, 80, 65, 67, 69, 32, 40, 40, 34, 34, 32, 34, 47, 34, 41, 41, 32, 78, 73, 76, 32, 78, 73, 76, 13, 10], code: TakeWhile1 }) during parsing of "* NAMESPACE ((\"\" \"/\")) NIL NIL\r\n")
+  follow-up NOOP (run_command_and_check_ok): Err("connection lost")
+  peak RSS: 3 MiB before, 3 MiB after
+[imap-next] 15-namespace-dovecot.imap (scenario namespace)
+  (crlf_relaxed = true)
+  greeting: Ok Some(Capability([Imap4Rev1, Other(CapabilityOther(Atom("NAMESPACE")))]+))
+  LOGIN: Some(Ok) untagged=[]
+  data: Namespace { personal: [Namespace { prefix: Quoted(Quoted("")), delimiter: Some(QuotedChar('/')), extensions: [] }], other: [], shared: [] }
+  tagged: Some((Ok, None))
+  follow-up NOOP: Ok(Some(Ok))
+  peak RSS: 3 MiB before, 4 MiB after
+
+[async-imap] 16-body-nil.imap (scenario fetch)
+  greeting: Ok(Some("Data { status: Ok, outcome: Outcome { code: Some(Capabilities([Imap4rev1, Atom(\"UIDPLUS\")])), information: Some(\"fake ready\") } }"))
+  FETCH item: uid=Some(1) size=Some(30) date=Some(2020-02-01T12:34:56+01:00) flags=[]
+  body: None
+  follow-up NOOP (run_command_and_check_ok): Ok(())
+  peak RSS: 3 MiB before, 3 MiB after
+[imap-next] 16-body-nil.imap (scenario fetch)
+  (crlf_relaxed = true)
+  greeting: Ok Some(Capability([Imap4Rev1, UidPlus]+))
+  LOGIN: Some(Ok) untagged=[]
+  EXAMINE: Some(Ok)
+  FETCH item: Uid(1)
+  FETCH item: Flags([])
+  FETCH item: InternalDate(2020-02-01T12:34:56+01:00)
+  FETCH item: Rfc822Size(30)
+  body: None
+  tagged: Some((Ok, None))
+  follow-up NOOP: Ok(Some(Ok))
+  peak RSS: 3 MiB before, 4 MiB after
+
+[async-imap] 17-list-nil-delimiter-noselect.imap (scenario list)
+  greeting: Ok(Some("Data { status: Ok, outcome: Outcome { code: Some(Capabilities([Imap4rev1])), information: Some(\"fake ready\") } }"))
+  LIST item: name="Archive" bytes="Archive" delim=None attrs=[NoSelect, Extension("\\HasChildren")]
+  LIST item: name="INBOX" bytes="INBOX" delim=None attrs=[Extension("\\HasNoChildren"), Extension("\\XVendorFlag")]
+  follow-up NOOP (run_command_and_check_ok): Ok(())
+  peak RSS: 3 MiB before, 3 MiB after
+[imap-next] 17-list-nil-delimiter-noselect.imap (scenario list)
+  (crlf_relaxed = true)
+  greeting: Ok Some(Capability([Imap4Rev1]+))
+  LOGIN: Some(Ok) untagged=[]
+  data: List { items: [Noselect, Extension(FlagNameAttributeExtension(Atom("HasChildren")))], delimiter: None, mailbox: Other(MailboxOther(String(Quoted(Quoted("Archive"))))) }
+  data: List { items: [Extension(FlagNameAttributeExtension(Atom("HasNoChildren"))), Extension(FlagNameAttributeExtension(Atom("XVendorFlag")))], delimiter: None, mailbox: Inbox }
+  tagged: Some((Ok, None))
+  follow-up NOOP: Ok(Some(Ok))
+  peak RSS: 3 MiB before, 4 MiB after
+
+[async-imap] 18-appenduid-zero.imap (scenario append)
+  greeting: Ok(Some("Data { status: Ok, outcome: Outcome { code: Some(Capabilities([Imap4rev1, Atom(\"UIDPLUS\")])), information: Some(\"fake ready\") } }"))
+  response: Continue(Outcome { code: None, information: Some("go ahead") })
+  response: Done { tag: RequestId("A0002"), status: Ok, outcome: Outcome { code: Some(AppendUid(42, [Uid(0)])), information: Some("Append completed") } }
+  follow-up NOOP (run_command_and_check_ok): Ok(())
+  peak RSS: 3 MiB before, 3 MiB after
+[imap-next] 18-appenduid-zero.imap (scenario append)
+  (crlf_relaxed = true)
+  greeting: Ok Some(Capability([Imap4Rev1, UidPlus]+))
+  LOGIN: Some(Ok) untagged=[]
+  tagged: Some((Ok, Some(Other(CodeOther(b"APPENDUID 42 0")))))
+  follow-up NOOP: Ok(Some(Ok))
+  peak RSS: 3 MiB before, 4 MiB after
+
+[async-imap] 19-tagged-ok-broken-code.imap (scenario append)
+  greeting: Ok(Some("Data { status: Ok, outcome: Outcome { code: Some(Capabilities([Imap4rev1, Atom(\"UIDPLUS\")])), information: Some(\"fake ready\") } }"))
+  response: Continue(Outcome { code: None, information: Some("go ahead") })
+  response: Done { tag: RequestId("A0002"), status: Ok, outcome: Outcome { code: None, information: Some("[APPENDUID 42 7 Append completed") } }
+  follow-up NOOP (run_command_and_check_ok): Ok(())
+  peak RSS: 3 MiB before, 3 MiB after
+[imap-next] 19-tagged-ok-broken-code.imap (scenario append)
+  (crlf_relaxed = true)
+  greeting: Ok Some(Capability([Imap4Rev1, UidPlus]+))
+  LOGIN: Some(Ok) untagged=[]
+  MALFORMED (recorded, session continues): MalformedMessage: "S2 OK [APPENDUID 42 7 Append completed\r\n"
+  tagged: None
+  tagged line unparsable, recognised by our tag (driver check): "S2 OK [APPENDUID 42 7 Append completed\r\n"
+  follow-up NOOP: Ok(Some(Ok))
+  peak RSS: 3 MiB before, 4 MiB after
+
+[async-imap] 20-appenduid-normal.imap (scenario append)
+  greeting: Ok(Some("Data { status: Ok, outcome: Outcome { code: Some(Capabilities([Imap4rev1, Atom(\"UIDPLUS\")])), information: Some(\"fake ready\") } }"))
+  response: Continue(Outcome { code: None, information: Some("go ahead") })
+  response: Done { tag: RequestId("A0002"), status: Ok, outcome: Outcome { code: Some(AppendUid(42, [Uid(7)])), information: Some("Append completed") } }
+  follow-up NOOP (run_command_and_check_ok): Ok(())
+  peak RSS: 3 MiB before, 3 MiB after
+[imap-next] 20-appenduid-normal.imap (scenario append)
+  (crlf_relaxed = true)
+  greeting: Ok Some(Capability([Imap4Rev1, UidPlus]+))
+  LOGIN: Some(Ok) untagged=[]
+  tagged: Some((Ok, Some(AppendUid { uid_validity: 42, uid: 7 })))
+  follow-up NOOP: Ok(Some(Ok))
+  peak RSS: 3 MiB before, 4 MiB after
+
+[async-imap] 21-list-raw-utf8-name.imap (scenario list)
+  greeting: Ok(Some("Data { status: Ok, outcome: Outcome { code: Some(Capabilities([Imap4rev1])), information: Some(\"fake ready\") } }"))
+  LIST item: name="Café" bytes="Caf\xc3\xa9" delim=Some("/") attrs=[Extension("\\HasNoChildren")]
+  LIST item: name="Sent" bytes="Sent" delim=Some("/") attrs=[Extension("\\HasNoChildren")]
+  follow-up NOOP (run_command_and_check_ok): Ok(())
+  peak RSS: 3 MiB before, 3 MiB after
+[imap-next] 21-list-raw-utf8-name.imap (scenario list)
+  (crlf_relaxed = true)
+  greeting: Ok Some(Capability([Imap4Rev1]+))
+  LOGIN: Some(Ok) untagged=[]
+  data: List { items: [Extension(FlagNameAttributeExtension(Atom("HasNoChildren")))], delimiter: Some(QuotedChar('/')), mailbox: Other(MailboxOther(String(QuotedUtf8(QuotedUtf8("Café"))))) }
+  data: List { items: [Extension(FlagNameAttributeExtension(Atom("HasNoChildren")))], delimiter: Some(QuotedChar('/')), mailbox: Other(MailboxOther(Atom(AtomExt("Sent")))) }
+  tagged: Some((Ok, None))
+  follow-up NOOP: Ok(Some(Ok))
+  peak RSS: 3 MiB before, 4 MiB after
+
+[async-imap] 22-authenticate-xoauth2.imap (scenario xoauth2)
+  greeting: Ok(Some("Data { status: Ok, outcome: Outcome { code: Some(Capabilities([Imap4rev1, Auth(\"XOAUTH2\")])), information: Some(\"fake ready\") } }"))
+  AUTHENTICATE XOAUTH2: Ok
+  follow-up NOOP (run_command_and_check_ok): Ok(())
+[imap-next] 22-authenticate-xoauth2.imap (scenario xoauth2)
+  (crlf_relaxed = true)
+  greeting: Ok Some(Capability([Imap4Rev1, Auth(XOAuth2)]+))
+  AUTHENTICATE XOAUTH2: Tagged(Tagged { tag: Tag("X1"), body: StatusBody { kind: Ok, code: None, text: Text("authenticated") } })
+  follow-up NOOP: Ok(Some(Ok))
+

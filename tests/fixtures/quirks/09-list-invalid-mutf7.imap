@@ -1,0 +1,10 @@
+# ASCII names that are not valid modified UTF-7: unterminated shift and bad base64 (spec LG-6).
+# scenario: list
+S: * OK [CAPABILITY IMAP4rev1] fake ready
+C: LOGIN
+S: {tag} OK logged in
+C: LIST
+S: * LIST (\HasNoChildren) "/" "&AOk"
+S: * LIST (\HasNoChildren) "/" "Bad&-x&Jjo!-"
+S: * LIST (\HasNoChildren) "/" "&ZeVnLIqe-"
+S: {tag} OK list done

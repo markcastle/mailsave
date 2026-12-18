@@ -1,0 +1,67 @@
+# Throwaway Dovecot for the MailSave IMAP client spike.
+# 127.0.0.1 only: port @PORT@ plaintext with STARTTLS offered, port @TLSPORT@ implicit TLS.
+# The certificate is a throwaway self-signed one made by start.sh. Synthetic users and mail only.
+# @RUNDIR@ is replaced by start.sh with a temporary directory.
+protocols = imap
+listen = 127.0.0.1
+base_dir = @RUNDIR@/run
+state_dir = @RUNDIR@/state
+instance_name = mailsave-spike
+log_path = @RUNDIR@/dovecot.log
+info_log_path = @RUNDIR@/dovecot.log
+ssl = yes
+ssl_cert = <@RUNDIR@/cert.pem
+ssl_key = <@RUNDIR@/key.pem
+disable_plaintext_auth = no
+auth_mechanisms = plain login
+mail_location = maildir:@RUNDIR@/mail/%u/Maildir
+default_internal_user = dovenull
+default_login_user = dovenull
+default_internal_group = dovenull
+first_valid_uid = 1
+first_valid_gid = 1
+
+passdb {
+  driver = passwd-file
+  args = scheme=PLAIN username_format=%u @RUNDIR@/users
+}
+userdb {
+  driver = passwd-file
+  args = username_format=%u @RUNDIR@/users
+}
+
+service imap-login {
+  inet_listener imap {
+    address = 127.0.0.1
+    port = @PORT@
+  }
+  inet_listener imaps {
+    address = 127.0.0.1
+    port = @TLSPORT@
+    ssl = yes
+  }
+}
+
+namespace inbox {
+  inbox = yes
+  separator = /
+  mailbox Drafts {
+    special_use = \Drafts
+    auto = create
+  }
+  mailbox Sent {
+    special_use = \Sent
+    auto = create
+  }
+  mailbox Trash {
+    special_use = \Trash
+    auto = create
+  }
+  mailbox Junk {
+    special_use = \Junk
+    auto = create
+  }
+}
+
+# Allow 60 MiB+ literals for the large-message test.
+imap_max_line_length = 64k

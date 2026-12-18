@@ -1,0 +1,43 @@
+Dec 18 16:28:26 master: Info: Dovecot v2.3.21 (47349e2482) starting up for imap (core dumps disabled)
+Dec 18 16:28:27 imap-login: Info: Login: user=<spike>, method=PLAIN, rip=127.0.0.1, lip=127.0.0.1, mpid=21385, secured, session=<nKJu/+piRs5/AAAB>
+Dec 18 16:28:27 imap(spike)<21385><nKJu/+piRs5/AAAB>: Info: Disconnected: Logged out in=30 out=942 deleted=0 expunged=0 trashed=0 hdr_count=0 hdr_bytes=0 body_count=0 body_bytes=0
+Dec 18 16:28:27 imap-login: Info: Login: user=<spike>, method=PLAIN, rip=127.0.0.1, lip=127.0.0.1, mpid=21387, TLS, session=<3AJv/+piUM5/AAAB>
+Dec 18 16:28:27 imap(spike)<21387><3AJv/+piUM5/AAAB>: Info: Disconnected: Logged out in=30 out=942 deleted=0 expunged=0 trashed=0 hdr_count=0 hdr_bytes=0 body_count=0 body_bytes=0
+Dec 18 16:28:27 imap-login: Info: Login: user=<spike>, method=PLAIN, rip=127.0.0.1, lip=127.0.0.1, mpid=21389, TLS, session=<s2Nv/+piFq5/AAAB>
+Dec 18 16:28:27 imap(spike)<21389><s2Nv/+piFq5/AAAB>: Info: Disconnected: Logged out in=30 out=942 deleted=0 expunged=0 trashed=0 hdr_count=0 hdr_bytes=0 body_count=0 body_bytes=0
+Dec 18 16:28:27 imap-login: Info: Login: user=<spike>, method=PLAIN, rip=127.0.0.1, lip=127.0.0.1, mpid=21391, TLS, session=<aAtw/+piJK5/AAAB>
+Dec 18 16:28:27 imap(spike)<21391><aAtw/+piJK5/AAAB>: Info: Disconnected: Logged out in=30 out=942 deleted=0 expunged=0 trashed=0 hdr_count=0 hdr_bytes=0 body_count=0 body_bytes=0
+Dec 18 16:28:27 imap-login: Info: Login: user=<spike>, method=PLAIN, rip=127.0.0.1, lip=127.0.0.1, mpid=21393, secured, session=<RVJw/+piWM5/AAAB>
+Dec 18 16:28:27 imap(spike)<21393><RVJw/+piWM5/AAAB>: Info: Disconnected: Logged out in=12 out=488 deleted=0 expunged=0 trashed=0 hdr_count=0 hdr_bytes=0 body_count=0 body_bytes=0
+Dec 18 16:28:27 imap-login: Info: Login: user=<spike>, method=PLAIN, rip=127.0.0.1, lip=127.0.0.1, mpid=21395, secured, session=<ik1x/+piZs5/AAAB>
+Dec 18 16:28:27 imap-login: Info: Login: user=<spike>, method=PLAIN, rip=127.0.0.1, lip=127.0.0.1, mpid=21397, secured, session=<xH9x/+pidM5/AAAB>
+Dec 18 16:28:27 imap(spike)<21395><ik1x/+piZs5/AAAB>: Info: Disconnected: Connection closed: read(size=8145) failed: Connection reset by peer (NOOP finished 0.010 secs ago) in=47 out=1005 deleted=0 expunged=0 trashed=0 hdr_count=0 hdr_bytes=0 body_count=0 body_bytes=0
+Dec 18 16:28:27 imap(spike)<21397><xH9x/+pidM5/AAAB>: Info: Disconnected: Logged out in=403195 out=205456 deleted=0 expunged=0 trashed=0 hdr_count=0 hdr_bytes=0 body_count=7 body_bytes=200526
+Dec 18 16:28:27 imap-login: Info: Login: user=<spike>, method=PLAIN, rip=127.0.0.1, lip=127.0.0.1, mpid=21404, secured, session=<j7ly/+pifM5/AAAB>
+Dec 18 16:28:27 imap(spike)<21404><j7ly/+pifM5/AAAB>: Info: Disconnected: Logged out in=24 out=933 deleted=0 expunged=0 trashed=0 hdr_count=0 hdr_bytes=0 body_count=0 body_bytes=0
+Dec 18 16:28:27 imap-login: Info: Login: user=<spike>, method=PLAIN, rip=127.0.0.1, lip=127.0.0.1, mpid=21406, TLS, session=<pA9z/+piis5/AAAB>
+Dec 18 16:28:27 imap(spike)<21406><pA9z/+piis5/AAAB>: Info: Disconnected: Logged out in=24 out=933 deleted=0 expunged=0 trashed=0 hdr_count=0 hdr_bytes=0 body_count=0 body_bytes=0
+Dec 18 16:28:27 imap-login: Info: Login: user=<spike>, method=PLAIN, rip=127.0.0.1, lip=127.0.0.1, mpid=21408, TLS, session=<Y3Rz/+piMq5/AAAB>
+Dec 18 16:28:27 imap(spike)<21408><Y3Rz/+piMq5/AAAB>: Info: Disconnected: Logged out in=24 out=933 deleted=0 expunged=0 trashed=0 hdr_count=0 hdr_bytes=0 body_count=0 body_bytes=0
+Dec 18 16:28:27 imap-login: Info: Login: user=<spike>, method=PLAIN, rip=127.0.0.1, lip=127.0.0.1, mpid=21410, TLS, session=</1V0/+piOq5/AAAB>
+Dec 18 16:28:27 imap(spike)<21410></1V0/+piOq5/AAAB>: Info: Disconnected: Logged out in=24 out=933 deleted=0 expunged=0 trashed=0 hdr_count=0 hdr_bytes=0 body_count=0 body_bytes=0
+Dec 18 16:28:27 imap-login: Info: Login: user=<spike>, method=PLAIN, rip=127.0.0.1, lip=127.0.0.1, mpid=21412, secured, session=<gaZ0/+pils5/AAAB>
+Dec 18 16:28:27 imap(spike)<21412><gaZ0/+pils5/AAAB>: Info: Disconnected: Connection closed (No commands sent) in=0 out=417 deleted=0 expunged=0 trashed=0 hdr_count=0 hdr_bytes=0 body_count=0 body_bytes=0
+Dec 18 16:28:27 imap-login: Info: Login: user=<spike>, method=PLAIN, rip=127.0.0.1, lip=127.0.0.1, mpid=21414, secured, session=<KNd0/+pips5/AAAB>
+Dec 18 16:28:28 imap(spike)<21414><KNd0/+pips5/AAAB>: Info: Disconnected: Logged out in=201852 out=204326 deleted=0 expunged=0 trashed=0 hdr_count=0 hdr_bytes=0 body_count=7 body_bytes=200526
+Dec 18 16:28:28 imap-login: Info: Login: user=<spike>, method=PLAIN, rip=127.0.0.1, lip=127.0.0.1, mpid=21421, secured, session=<EsZ1/+pits5/AAAB>
+Dec 18 16:28:28 imap(spike)<21421><EsZ1/+pits5/AAAB>: Info: Disconnected: Connection closed (APPEND finished 0.114 secs ago) in=52428871 out=565 deleted=0 expunged=0 trashed=0 hdr_count=0 hdr_bytes=0 body_count=0 body_bytes=0
+Dec 18 16:28:28 imap-login: Info: Login: user=<spike>, method=PLAIN, rip=127.0.0.1, lip=127.0.0.1, mpid=21428, secured, session=<z4h5/+pixs5/AAAB>
+Dec 18 16:28:28 imap(spike)<21428><z4h5/+pixs5/AAAB>: Info: Disconnected: Connection closed (UID FETCH finished 0.107 secs ago) in=67 out=52429608 deleted=0 expunged=0 trashed=0 hdr_count=0 hdr_bytes=0 body_count=1 body_bytes=52428800
+Dec 18 16:28:28 imap-login: Info: Login: user=<spike>, method=PLAIN, rip=127.0.0.1, lip=127.0.0.1, mpid=21435, secured, session=<xtB7/+piyM5/AAAB>
+Dec 18 16:28:28 imap(spike)<21435><xtB7/+piyM5/AAAB>: Info: Disconnected: Connection closed (APPEND finished 0.120 secs ago) in=52428842 out=508 deleted=0 expunged=0 trashed=0 hdr_count=0 hdr_bytes=0 body_count=0 body_bytes=0
+Dec 18 16:28:28 imap-login: Info: Login: user=<spike>, method=PLAIN, rip=127.0.0.1, lip=127.0.0.1, mpid=21442, secured, session=<fER+/+piHtN/AAAB>
+Dec 18 16:28:28 imap(spike)<21442><fER+/+piHtN/AAAB>: Info: Disconnected: Connection closed (NOOP finished 0.004 secs ago) in=68 out=52429643 deleted=0 expunged=0 trashed=0 hdr_count=0 hdr_bytes=0 body_count=1 body_bytes=52428800
+Dec 18 16:28:28 imap-login: Info: Login: user=<spike>, method=PLAIN, rip=127.0.0.1, lip=127.0.0.1, mpid=21458, secured, session=<uYeD/+piItN/AAAB>
+Dec 18 16:28:29 imap(spike)<21458><uYeD/+piItN/AAAB>: Info: Disconnected: Connection closed (NOOP finished 0.000 secs ago) in=68 out=52429643 deleted=0 expunged=0 trashed=0 hdr_count=0 hdr_bytes=0 body_count=1 body_bytes=52428800
+Dec 18 16:28:29 imap-login: Info: Login: user=<spike>, method=PLAIN, rip=127.0.0.1, lip=127.0.0.1, mpid=21474, secured, session=<dUGF/+piKNN/AAAB>
+Dec 18 16:28:29 imap(spike)<21474><dUGF/+piKNN/AAAB>: Info: Disconnected: Connection closed (APPEND finished 0.067 secs ago) in=52428837 out=502 deleted=0 expunged=0 trashed=0 hdr_count=0 hdr_bytes=0 body_count=0 body_bytes=0
+Dec 18 16:28:29 imap-login: Info: Login: user=<spike>, method=PLAIN, rip=127.0.0.1, lip=127.0.0.1, mpid=21477, secured, session=<k/uJ/+piMtN/AAAB>
+Dec 18 16:28:29 imap(spike)<21477><k/uJ/+piMtN/AAAB>: Info: Disconnected: Connection closed (APPEND finished 0.057 secs ago) in=52428920 out=52429748 deleted=0 expunged=0 trashed=0 hdr_count=0 hdr_bytes=0 body_count=1 body_bytes=52428800
+Dec 18 16:28:29 imap-login: Info: Login: user=<spike>, method=PLAIN, rip=127.0.0.1, lip=127.0.0.1, mpid=21486, secured, session=<IemN/+piNNN/AAAB>
+Dec 18 16:28:29 imap(spike)<21486><IemN/+piNNN/AAAB>: Info: Disconnected: Connection closed (EXAMINE finished 0.000 secs ago) in=114 out=1083 deleted=0 expunged=0 trashed=0 hdr_count=0 hdr_bytes=0 body_count=0 body_bytes=0

@@ -1,0 +1,16 @@
+# Unknown response codes in an untagged OK and in the tagged OK.
+# scenario: fetch
+# expect-body: From: a@example.test\r\n\r\nbody\r\n
+S: * OK [CAPABILITY IMAP4rev1 UIDPLUS] fake ready
+C: LOGIN
+S: {tag} OK logged in
+C: EXAMINE
+S: * 1 EXISTS
+S: * OK [UIDVALIDITY 42] UIDs valid
+S: {tag} OK [READ-ONLY] examined
+C: FETCH
+S: * OK [XUNKNOWN-CODE 1 (a b) "c"] something vendor specific
+S: * 1 FETCH (UID 1 FLAGS () INTERNALDATE "01-Feb-2020 12:34:56 +0100" RFC822.SIZE 30 BODY[] {len:next}
+SR: From: a@example.test\r\n\r\nbody\r\n
+S: )
+S: {tag} OK [X-VENDOR-THING 7] fetch done

@@ -1,0 +1,558 @@
+name: Release
+
+# Two ways in.
+#
+# The button: Actions, Release, Run workflow, press Run. Leave the version
+# blank and the changelog decides it: a minor release if anything is listed
+# as Added or Removed under Unreleased, otherwise a patch. Type one to choose
+# yourself. This workflow then dates the changelog, sets the version,
+# commits, tags, builds the command line and the desktop installers for
+# Windows, macOS and Linux, signs them, and publishes the GitHub Release.
+# Only people with write access to the repository can press it. Tick
+# "Rehearse" to see what it would do without pushing, building or
+# publishing anything.
+#
+# The terminal: `cargo xtask release` and a tag push, which lands here at
+# the build step with the commit and tag already made. If the commit reached
+# main but the tag did not, press the button again: the workflow sees it is
+# already cut, tags it and builds.
+#
+# The Roll back workflow calls this one for the roll-forward release.
+#
+# The build runs in this same workflow rather than off the tag push, because
+# a tag pushed with the workflow's own token does not start other workflows.
+#
+# The release is created as a draft before the builds start and published
+# after every build, every signature, latest.json and the checksum file are
+# on it. Two reasons. "latest" never points at a release with something
+# missing, so the installers, `mailsave update` and the desktop updater can
+# never fetch half a release. And the workflow token may only create a
+# release for a commit that matches the head of main in its workflow files,
+# so the release is created the moment the tag is fresh, not twenty minutes
+# later when main may have moved on.
+#
+# Signing: the updater key (TAURI_SIGNING_PRIVATE_KEY and
+# TAURI_SIGNING_PRIVATE_KEY_PASSWORD, repository secrets) is given only to
+# the two steps that sign: the desktop installer builds, where `tauri build`
+# signs the update files, and the publish job, where the same key signs the
+# command-line builds as `<asset>.minisig`. See docs/developing.md, "The
+# updater key". The full story and its traps: Task Rail's
+# docs/release-playbook.md, which this workflow follows.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Leave blank and the changelog decides: minor if anything was Added or Removed, otherwise a patch. Or type a version, such as 0.3.0, to choose yourself.'
+        required: false
+        type: string
+      dry_run:
+        description: 'Rehearse: do everything except push, build and publish'
+        type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+      skip_ci_check:
+        description: 'The tree on main was released before, so CI need not have run on this commit'
+        type: boolean
+        default: false
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+# One release at a time, and never cancel one that has started.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  # Keep in step with rust-toolchain.toml.
+  RUST_TOOLCHAIN: 1.97.0
+  # As in ci.yml.
+  LINUX_DESKTOP_PACKAGES: libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev libxdo-dev libssl-dev file xdg-utils libdbus-1-dev pkg-config
+
+jobs:
+  prepare:
+    name: Prepare ${{ inputs.version || (github.event_name == 'push' && github.ref_name) || 'the next version' }}
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      # Called by Roll back, the commit to release is the one that workflow
+      # has just pushed to main, which is newer than the commit it started
+      # from (and so newer than github.sha here). Otherwise the default.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          ref: ${{ inputs.skip_ci_check && 'main' || '' }}
+
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master, 2026-12
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      # Without the real keys a release would build, then be refused by
+      # every installed copy, so it stops here, before anything is cut.
+      # A rehearsal only warns, so the next number can be asked for before
+      # the keys exist.
+      - name: The release keys are set and agree
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          signature=crates/mailsave-update/src/signature.rs
+          cli_key=$(sed -n 's/^pub const RELEASE_PUBLIC_KEY: &str = "\(RW[A-Za-z0-9+/=]*\)";$/\1/p' "$signature")
+          app_key=$(jq -r '.plugins.updater.pubkey' src-tauri/tauri.conf.json | base64 -d 2>/dev/null | sed -n 2p || true)
+          if [ -n "$cli_key" ] && [ "$cli_key" = "$app_key" ]; then
+            echo "The command line and the desktop app trust the same release key: $cli_key"
+            exit 0
+          fi
+          level=error
+          if [ "$DRY_RUN" = "true" ]; then level=warning; fi
+          if [ -z "$cli_key" ]; then
+            echo "::$level::RELEASE_PUBLIC_KEY in $signature is still the placeholder, so \`mailsave update\` could not check a download. Follow docs/developing.md, \"The updater key\"."
+          else
+            echo "::$level::The public key in $signature and the updater pubkey in src-tauri/tauri.conf.json must be the same key. Follow docs/developing.md, \"The updater key\"."
+          fi
+          if [ "$level" = error ]; then exit 1; fi
+
+      - name: Decide the version
+        id: version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" = "push" ]; then
+            # A tag someone pushed by hand: the commit is already cut.
+            version="${GITHUB_REF_NAME#v}"
+            manifest=$(cargo xtask version)
+            if [ "$version" != "$manifest" ]; then
+              echo "::error::Tag v$version does not match the version in Cargo.toml ($manifest). Run: cargo xtask release $version"
+              exit 1
+            fi
+            echo "cut=false" >> "$GITHUB_OUTPUT"
+          else
+            highest=$(git tag -l 'v*' | sed 's/^v//' | sort -V | tail -1)
+            version="$INPUT_VERSION"
+            why="as asked"
+            # A release whose commit reached main but whose tag did not (the
+            # tag push can fail by itself). Nobody should have to know the
+            # number to finish it: if the version in Cargo.toml has notes and
+            # no tag, that is the release to finish.
+            manifest=$(cargo xtask version)
+            if [ -z "$version" ] && ! git rev-parse -q --verify "refs/tags/v$manifest" >/dev/null \
+              && [ -n "$(cargo xtask changelog section "$manifest")" ] \
+              && [ "$(printf '%s\n%s\n' "${highest:-0.0.0}" "$manifest" | sort -V | tail -1)" = "$manifest" ] \
+              && [ "$manifest" != "${highest:-0.0.0}" ]; then
+              version="$manifest"
+            fi
+            if [ -z "$version" ]; then
+              # Nobody chose, so the changelog does. The reason comes back on
+              # stderr and the number on stdout.
+              if ! version=$(cargo xtask changelog next "${highest:-0.0.0}" 2> "$RUNNER_TEMP/reason.txt"); then
+                echo "::error::$(tail -1 "$RUNNER_TEMP/reason.txt")"
+                exit 1
+              fi
+              why=$(tail -1 "$RUNNER_TEMP/reason.txt" | sed -E 's/^After [^ ]+ comes [^:]+: //; s/\.$//')
+            fi
+            if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "::error::\"$version\" is not a version. Use major.minor.patch, such as 0.3.0."
+              exit 1
+            fi
+            if [ "$GITHUB_REF" != "refs/heads/main" ] && [ "$DRY_RUN" != "true" ]; then
+              echo "::error::Releases are cut from main, not from $GITHUB_REF_NAME. Pick main under \"Use workflow from\"."
+              exit 1
+            fi
+            if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
+              echo "::error::v$version already exists."
+              exit 1
+            fi
+            if [ -n "$highest" ] && [ "$(printf '%s\n%s\n' "$highest" "$version" | sort -V | tail -1)" != "$version" ]; then
+              echo "::error::$version is not higher than $highest. Installed copies only ever move to a higher version, so a release must go up."
+              exit 1
+            fi
+            # A release that was cut on main (changelog dated, version set)
+            # but never tagged. There is nothing left to commit: tag it and
+            # carry on.
+            if [ "$version" = "$manifest" ] && [ -n "$(cargo xtask changelog section "$version")" ]; then
+              echo "cut=false" >> "$GITHUB_OUTPUT"
+              echo "resume=true" >> "$GITHUB_OUTPUT"
+              why="already cut on main, tagging it now"
+            else
+              echo "cut=true" >> "$GITHUB_OUTPUT"
+            fi
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Releasing MailSave $version${why:+ ($why)}"
+          # On the run's own page, so the number is there to read without opening a log.
+          echo "### MailSave $version${why:+: $why}" >> "$GITHUB_STEP_SUMMARY"
+
+      # The commit being released must have passed CI. A rehearsal skips this
+      # so it can run from any branch; a roll back skips it because the tree
+      # it releases was released before.
+      - name: CI must be green on this commit
+        if: (steps.version.outputs.cut == 'true' || steps.version.outputs.resume == 'true') && !inputs.dry_run && !inputs.skip_ci_check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          # CI does not run on the "Release vX" commit this workflow pushes
+          # (it only changes the version and dates the changelog), so when
+          # finishing such a release the commit to judge is the one before.
+          sha="$GITHUB_SHA"
+          if [ "$(git log -1 --format=%s)" = "Release v$VERSION" ]; then
+            sha=$(git rev-parse HEAD~1)
+          fi
+          state=$(gh run list --workflow ci.yml --commit "$sha" --limit 1 --json status,conclusion --jq '.[0] | "\(.status) \(.conclusion)"')
+          case "$state" in
+            "completed success") echo "CI passed on ${sha:0:7}." ;;
+            "") echo "::error::CI has not run on ${sha:0:7}. Push a commit to main and wait for CI before releasing."; exit 1 ;;
+            "completed "*) echo "::error::CI did not pass on ${sha:0:7} (${state#completed }). Fix main first."; exit 1 ;;
+            *) echo "::error::CI is still running on ${sha:0:7} ($state). Wait for it, then press Run again."; exit 1 ;;
+          esac
+
+      # The same command a person runs in the terminal, so the two routes
+      # cannot drift: it dates the changelog, sets the version, commits and
+      # tags. It refuses an empty changelog.
+      - name: Cut the release
+        if: steps.version.outputs.cut == 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # Building the tooling above must not count as an uncommitted change.
+          git checkout -- Cargo.lock
+          cargo xtask release "$VERSION"
+          echo
+          git show --stat --format='%h %s' HEAD
+
+      - name: Push the commit and the tag
+        if: steps.version.outputs.cut == 'true' && !inputs.dry_run
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          git push origin HEAD:main
+          # GitHub sometimes refuses a tag for a commit it received a moment
+          # ago ("missing necessary objects"). Waiting and asking again works.
+          for attempt in 1 2 3 4; do
+            git push origin "v$VERSION" && exit 0
+            echo "The tag was refused (attempt $attempt). Waiting before trying again."
+            sleep $((attempt * 15))
+          done
+          echo "::error::The commit is on main but the tag could not be pushed. Press Run again to finish this release."
+          exit 1
+
+      - name: Tag the release that was already cut
+        if: steps.version.outputs.resume == 'true' && !inputs.dry_run
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "v$VERSION" -m "MailSave v$VERSION"
+          for attempt in 1 2 3 4; do
+            git push origin "v$VERSION" && exit 0
+            echo "The tag was refused (attempt $attempt). Waiting before trying again."
+            sleep $((attempt * 15))
+          done
+          echo "::error::The tag could not be pushed. Press Run again to finish this release."
+          exit 1
+
+      - name: Rehearsal only
+        if: inputs.dry_run
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          echo "Rehearsal: nothing was pushed, built or published."
+          echo "A real run would push the commit above and the tag v$VERSION, then build, sign and publish."
+
+      # The version's section of CHANGELOG.md is the release body, and the
+      # notes in latest.json. It is what `mailsave update` and the desktop
+      # app link to as "What's new", so it is written for the person using
+      # MailSave. A hand-pushed tag with no section falls back to the commit
+      # headlines since the previous release.
+      - name: Write the release notes
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          notes=$(cargo xtask changelog section "$VERSION")
+          if [ -z "$notes" ]; then
+            echo "CHANGELOG.md has no section for $VERSION; using the commit headlines instead."
+            previous=$(git describe --tags --abbrev=0 "v$VERSION^" 2>/dev/null || true)
+            if [ -n "$previous" ]; then range="$previous..v$VERSION"; else range="v$VERSION"; fi
+            notes=$(git log "$range" --no-merges --pretty=format:'- %s' | grep -v -- '- Release v' | grep -v -i -- '- Merge ' || true)
+          fi
+          if [ -z "$notes" ]; then notes="- Small fixes and improvements."; fi
+          {
+            printf '%s\n\n' "$notes"
+            echo "Every version's notes are in [CHANGELOG.md](https://github.com/$REPOSITORY/blob/main/CHANGELOG.md). Already have MailSave? The app offers this update by itself, and \`mailsave update\` updates the command line. New here? The one-line install is in the [README](https://github.com/$REPOSITORY#install)."
+          } > "$RUNNER_TEMP/release-notes.md"
+          cat "$RUNNER_TEMP/release-notes.md"
+
+      # A draft, so nothing sees it until everything is on it. The build jobs
+      # upload to it by tag; the publish job opens it.
+      - name: Create the release as a draft
+        if: ${{ !inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if gh release view "v$VERSION" --json isDraft >/dev/null 2>&1; then
+            echo "Release v$VERSION already exists; the builds will upload to it."
+            exit 0
+          fi
+          if ! gh release create "v$VERSION" --draft --verify-tag --title "MailSave v$VERSION" --notes-file "$RUNNER_TEMP/release-notes.md"; then
+            echo "::error::GitHub refused to create the release. This happens when main has moved on with workflow changes since the tag was made. Create it by hand from a checkout: gh release create v$VERSION --draft --title \"MailSave v$VERSION\" --notes-file <(cargo xtask changelog section $VERSION) and then re-run the failed jobs."
+            exit 1
+          fi
+          echo "Created draft release v$VERSION."
+
+  # The `mailsave` command line, one file per platform.
+  cli:
+    name: Command line (${{ matrix.name }})
+    needs: prepare
+    if: ${{ !inputs.dry_run }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows x64
+            os: windows-latest
+            asset: mailsave-windows-x64.exe
+          - name: macOS universal
+            os: macos-latest
+            asset: mailsave-macos-universal
+          # Built on the oldest supported Ubuntu on purpose: a program built
+          # there runs on newer systems, but not the other way round.
+          - name: Linux x64
+            os: ubuntu-22.04
+            asset: mailsave-linux-x64
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: refs/tags/v${{ needs.prepare.outputs.version }}
+
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master, 2026-12
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+          targets: ${{ runner.os == 'macOS' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Build (Windows)
+        if: runner.os == 'Windows'
+        env:
+          # Build the C runtime in, so the program runs on a PC that has
+          # never had Visual Studio's redistributable installed.
+          RUSTFLAGS: -C target-feature=+crt-static
+        run: |
+          cargo build --release --locked -p mailsave-cli
+          cp target/release/mailsave.exe "${{ matrix.asset }}"
+
+      - name: Build (macOS, Apple silicon and Intel in one file)
+        if: runner.os == 'macOS'
+        run: |
+          cargo build --release --locked -p mailsave-cli --target aarch64-apple-darwin
+          cargo build --release --locked -p mailsave-cli --target x86_64-apple-darwin
+          lipo -create -output "${{ matrix.asset }}" \
+            target/aarch64-apple-darwin/release/mailsave \
+            target/x86_64-apple-darwin/release/mailsave
+          # Apple silicon refuses to run a program with no signature at all.
+          # This is the free "ad-hoc" kind; a Developer ID replaces it later.
+          # It changes the file, so it happens before the release signature.
+          codesign --force --sign - "${{ matrix.asset }}"
+          lipo -info "${{ matrix.asset }}"
+
+      - name: Build (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          cargo build --release --locked -p mailsave-cli
+          cp target/release/mailsave "${{ matrix.asset }}"
+
+      # The file about to be published must run, and must say it is the
+      # version being released.
+      - name: Check the build says the right version
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          chmod +x "${{ matrix.asset }}"
+          said=$("./${{ matrix.asset }}" --version)
+          echo "$said"
+          if [ "$said" != "mailsave $VERSION" ]; then
+            echo "::error::Expected \"mailsave $VERSION\" but the build says \"$said\"."
+            exit 1
+          fi
+
+      - name: Upload to the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "v${{ needs.prepare.outputs.version }}" "${{ matrix.asset }}" --clobber
+
+  # The desktop app's installers, built the same way CI builds them, but
+  # with the updater key so the update files are signed.
+  app:
+    name: Installer (${{ matrix.name }})
+    needs: prepare
+    if: ${{ !inputs.dry_run }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows x64
+            os: windows-latest
+            args: ''
+          - name: macOS universal
+            os: macos-latest
+            args: '--target universal-apple-darwin'
+          - name: Linux x64
+            os: ubuntu-22.04
+            args: ''
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: refs/tags/v${{ needs.prepare.outputs.version }}
+
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master, 2026-12
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+          targets: ${{ runner.os == 'macOS' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: installer
+
+      - name: Install the libraries the desktop app needs
+        if: runner.os == 'Linux'
+        run: |
+          # shellcheck disable=SC2086 # the list splits into package names on purpose
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends $LINUX_DESKTOP_PACKAGES
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      # The script refuses an installer for any other version, and refuses
+      # to build at all without the key.
+      - name: Build and sign the installer
+        env:
+          MAILSAVE_VERSION: ${{ needs.prepare.outputs.version }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: scripts/build-installer.sh ${{ matrix.args }}
+
+      - name: Upload to the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "v${{ needs.prepare.outputs.version }}" installers/* --clobber
+
+  publish:
+    name: Sign and publish
+    needs: [prepare, cli, app]
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      # The tag, for the release tooling and the changelog.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: refs/tags/v${{ needs.prepare.outputs.version }}
+
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master, 2026-12
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      # The Tauri command line signs the command-line builds, with the same
+      # key `tauri build` used for the update files.
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      - name: Everything is on the draft
+        run: |
+          mkdir assets
+          gh release download "v$VERSION" --dir assets --pattern 'mailsave-*' --pattern 'MailSave-*'
+          for needed in \
+            mailsave-windows-x64.exe mailsave-macos-universal mailsave-linux-x64 \
+            MailSave-windows-x64-setup.exe MailSave-windows-x64-setup.exe.sig \
+            MailSave-macos-universal.dmg MailSave-macos-universal.app.tar.gz MailSave-macos-universal.app.tar.gz.sig \
+            MailSave-linux-x64.AppImage MailSave-linux-x64.AppImage.sig MailSave-linux-x64.deb; do
+            if [ ! -s "assets/$needed" ]; then
+              echo "::error::v$VERSION has no $needed on it, so it stays a draft. Check the build jobs."
+              exit 1
+            fi
+          done
+          ls -la assets
+
+      # minisign signatures for `mailsave update` (spec UP-8). The signature
+      # records the file's name and the version, and `mailsave update` checks
+      # both. `tauri signer sign` writes base64 text; the .minisig is that
+      # decoded, a standard minisign signature anyone can check with
+      # `minisign -V`.
+      - name: Sign the command-line builds
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          for asset in mailsave-windows-x64.exe mailsave-macos-universal mailsave-linux-x64; do
+            npx tauri signer sign --app-version "$VERSION" "assets/$asset" >/dev/null
+            base64 -d "assets/$asset.sig" > "assets/$asset.minisig"
+            rm "assets/$asset.sig"
+          done
+
+      # Checked with the key built into `mailsave`, by a tool that is not the
+      # one that signed, so a release `mailsave update` would refuse cannot
+      # go out.
+      - name: The signatures check out with the command line's key
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends minisign
+          key=$(sed -n 's/^pub const RELEASE_PUBLIC_KEY: &str = "\(RW[A-Za-z0-9+/=]*\)";$/\1/p' crates/mailsave-update/src/signature.rs)
+          for asset in mailsave-windows-x64.exe mailsave-macos-universal mailsave-linux-x64; do
+            minisign -V -P "$key" -m "assets/$asset" -x "assets/$asset.minisig"
+          done
+
+      # The desktop updater's feed: each update file's address and signature,
+      # and this version's notes. It refuses unless every platform is there.
+      - name: Write latest.json
+        run: |
+          cargo xtask latest-json "$VERSION" assets
+          cat assets/latest.json
+
+      - name: Add checksums and signatures, and open the release
+        run: |
+          cd assets
+          # The installers and `mailsave update` refuse a download that does
+          # not match this file, so it goes up before the release is opened.
+          sha256sum mailsave-* MailSave-* latest.json > SHA256SUMS
+          cat SHA256SUMS
+          gh release upload "v$VERSION" ./*.minisig latest.json SHA256SUMS --clobber
+          if ! gh release edit "v$VERSION" --draft=false --latest; then
+            echo "::error::Everything is on the draft but GitHub refused to publish it. Open https://github.com/${GH_REPO}/releases and press Publish release on v$VERSION."
+            exit 1
+          fi
+          echo "MailSave v$VERSION is published: https://github.com/${GH_REPO}/releases/tag/v$VERSION"
+          echo "Running apps will see it within the hour."
+          echo "### Published: https://github.com/${GH_REPO}/releases/tag/v$VERSION" >> "$GITHUB_STEP_SUMMARY"

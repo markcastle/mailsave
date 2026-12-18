@@ -1,0 +1,87 @@
+# 📬 MailSave
+
+**Your email. Your data. Your control.**
+
+[![CI](https://github.com/markcastle/mailsave/actions/workflows/ci.yml/badge.svg)](https://github.com/markcastle/mailsave/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/markcastle/mailsave?include_prereleases&label=release)](https://github.com/markcastle/mailsave/releases)
+[![Licence: MIT OR Apache-2.0](https://img.shields.io/badge/licence-MIT%20OR%20Apache--2.0-blue)](#licence)
+![Rust](https://img.shields.io/badge/rust-1.97-orange)
+![Status](https://img.shields.io/badge/status-early%20development-red)
+
+MailSave is a free, open-source desktop tool that backs up, restores and migrates email over IMAP. It runs on your own computer. There is no account to create, no subscription and no telemetry.
+
+> 🚧 **MailSave is at the start of its build.** It cannot back up or move mail yet. [docs/STATUS.md](docs/STATUS.md) says exactly what exists and what has been tested. Please do not point it at mail you care about until a release says you can.
+
+## What it is for
+
+- 💾 **Back up** a mailbox to a folder on your disk. Every message is an ordinary `.eml` file you can open without MailSave.
+- ♻️ **Restore** a backup to any IMAP account, even when the original server is gone.
+- 🚚 **Migrate** from one mail server to another without touching the old mailbox.
+- 🕰️ **Read from old servers.** Outdated TLS, broken certificates or no encryption at all can each be allowed for one account, by you, with a clear warning. Never automatically.
+
+Later releases add a small local IMAP service so an ordinary mail client can read a backup.
+
+## The promises it is built around
+
+- It never deletes mail from the source and never marks it read.
+- It never deletes or overwrites mail at the destination.
+- It stores exactly the bytes the server sent.
+- It tells you how well each message was verified, and never says "verified" when it only means "sent".
+- Anything it is unsure about is shown to you, not hidden.
+
+## How it fits together
+
+```mermaid
+flowchart LR
+  UI[Desktop app<br/>Tauri + React] --> CORE
+  CLI[mailsave CLI] --> CORE
+  CORE[mailsave-core<br/>Rust engine] --> IMAP[IMAP servers]
+  CORE --> ARCH[(Archive folder<br/>.eml files + index)]
+  CORE --> KEY[OS credential store]
+  UPD[mailsave-update] --> GH[GitHub Releases]
+  UI --> UPD
+  CLI --> UPD
+```
+
+| Part | Where | What it does |
+|---|---|---|
+| Engine | `crates/mailsave-core` | Accounts, archives, transfers, jobs. No user interface. |
+| Command line | `crates/mailsave-cli` | The `mailsave` program. |
+| Updater | `crates/mailsave-update` | Finds, checks and installs a newer release. |
+| Project tooling | `crates/xtask` | Changelog, version numbers, cutting a release. |
+| Desktop app | `src-tauri`, `ui` | The window you click in. |
+
+## Documentation
+
+| Read this | When you want to |
+|---|---|
+| [docs/SPECIFICATION.md](docs/SPECIFICATION.md) | Know what MailSave will do and why |
+| [docs/STATUS.md](docs/STATUS.md) | Know what is built and tested today |
+| [docs/developing.md](docs/developing.md) | Build, test and release it |
+| [docs/ARCHIVE_FORMAT.md](docs/ARCHIVE_FORMAT.md) | Read a backup without MailSave |
+| [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) | See which servers it has really been tested with |
+| [docs/adr/](docs/adr/) | See why a technical choice was made |
+| [SECURITY.md](SECURITY.md) | Report a security problem |
+| [AGENTS.md](AGENTS.md) | Work on the code, as a person or a coding agent |
+
+## Building from source
+
+You need Rust (the version in `rust-toolchain.toml` installs itself) and Node 22.
+
+```bash
+npm ci
+```
+
+```bash
+cargo test --workspace
+```
+
+```bash
+npm run tauri dev
+```
+
+[docs/developing.md](docs/developing.md) has the full guide, including the extra packages Linux needs.
+
+## Licence
+
+MailSave is released under either the [MIT licence](LICENSE-MIT) or the [Apache Licence 2.0](LICENSE-APACHE), whichever you prefer.

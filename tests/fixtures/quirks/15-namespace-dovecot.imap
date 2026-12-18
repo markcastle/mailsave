@@ -1,0 +1,8 @@
+# The exact NAMESPACE response Dovecot 2.3.21 sent in this spike.
+# scenario: namespace
+S: * OK [CAPABILITY IMAP4rev1 NAMESPACE] fake ready
+C: LOGIN
+S: {tag} OK logged in
+C: NAMESPACE
+S: * NAMESPACE (("" "/")) NIL NIL
+S: {tag} OK Namespace completed (0.001 + 0.000 secs).

@@ -1,0 +1,10 @@
+/target
+/spikes/*/target
+*.profraw
+lcov.info
+.DS_Store
+Thumbs.db
+node_modules
+/dist
+/src-tauri/gen
+/installers

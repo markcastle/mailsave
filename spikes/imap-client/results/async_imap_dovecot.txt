@@ -1,0 +1,85 @@
+== async-imap 0.12.0 (imap-proto 0.17.0), runtime-tokio
+
+-- transports (LOGIN, CAPABILITY, LOGOUT over each)
+  plain TCP: OK, 38 capabilities, UIDPLUS=true
+  STARTTLS (by caller) + tokio-rustls: OK, 38 capabilities, UIDPLUS=true
+  implicit TLS, tokio-rustls: OK, 38 capabilities, UIDPLUS=true
+  implicit TLS, tokio-openssl: OK, 38 capabilities, UIDPLUS=true
+
+-- AUTHENTICATE PLAIN
+  AUTHENTICATE PLAIN: OK
+
+-- CAPABILITY after login: Atom("BINARY") Atom("CATENATE") Atom("CHILDREN") Atom("CONDSTORE") Atom("CONTEXT=SEARCH") Atom("ENABLE") Atom("ESEARCH") Atom("ESORT") Atom("I18NLEVEL=1") Atom("ID") Atom("IDLE") Atom("LIST-EXTENDED") Atom("LIST-STATUS") Atom("LITERAL+") Atom("LOGIN-REFERRALS") Atom("MOVE") Atom("MULTIAPPEND") Atom("NAMESPACE") Atom("NOTIFY") Atom("PREVIEW") Atom("PREVIEW=FUZZY") Atom("QRESYNC") Atom("SASL-IR") Atom("SAVEDATE") Atom("SEARCHRES") Atom("SNIPPET=FUZZY") Atom("SORT") Atom("SORT=DISPLAY") Atom("SPECIAL-USE") Atom("STATUS=SIZE") Atom("THREAD=ORDEREDSUBJECT") Atom("THREAD=REFERENCES") Atom("THREAD=REFS") Atom("UIDPLUS") Atom("UNSELECT") Atom("URL-PARTIAL") Atom("WITHIN") Imap4rev1
+
+-- NAMESPACE (no typed API; raw command)
+    NAMESPACE response failed to parse: Error(Error { input: [42, 32, 78, 65, 77, 69, 83, 80, 65, 67, 69, 32, 40, 40, 34, 34, 32, 34, 47, 34, 41, 41, 32, 78, 73, 76, 32, 78, 73, 76, 13, 10, 65, 48, 48, 48, 51, 32, 79, 75, 32, 78, 97, 109, 101, 115, 112, 97, 99, 101, 32, 99, 111, 109, 112, 108, 101, 116, 101, 100, 32, 40, 48, 46, 48, 48, 49, 32, 43, 32, 48, 46, 48, 48, 49, 32, 115, 101, 99, 115, 41, 46, 13, 10], code: TakeWhile1 }) during parsing of "* NAMESPACE ((\"\" \"/\")) NIL NIL\r\nA0003 OK Namespace completed (0.001 + 0.001 secs).\r\n"
+    NOOP on the same session afterwards: Ok(())
+    reconnecting
+
+-- LIST "" "*" (typed API)
+    "Drafts" delim=Some("/") attrs=[Extension("\\HasNoChildren"), Drafts]
+    "Sent" delim=Some("/") attrs=[Extension("\\HasNoChildren"), Sent]
+    "Trash" delim=Some("/") attrs=[Extension("\\HasNoChildren"), Trash]
+    "Junk" delim=Some("/") attrs=[Extension("\\HasNoChildren"), Junk]
+    "INBOX" delim=Some("/") attrs=[Extension("\\HasNoChildren")]
+
+-- LIST (SPECIAL-USE) "" "*" (raw command)
+    MailboxData(List(MailboxListData { name_attributes: [Drafts], delimiter: Some("/"), name: "Drafts" }))
+    MailboxData(List(MailboxListData { name_attributes: [Sent], delimiter: Some("/"), name: "Sent" }))
+    MailboxData(List(MailboxListData { name_attributes: [Trash], delimiter: Some("/"), name: "Trash" }))
+    MailboxData(List(MailboxListData { name_attributes: [Junk], delimiter: Some("/"), name: "Junk" }))
+    Done { tag: RequestId("A0003"), status: Ok, outcome: Outcome { code: None, information: Some("List completed (0.001 + 0.001 secs).") } }
+
+-- CREATE "Spike-&AOk-t&AOk-": Ok("OK")
+-- CREATE raw UTF-8 "Spike-Café": Err(No("code: None, info: Some(\"Mailbox name is not valid mUTF-7 (0.001 + 0.001 secs).\")"))
+
+-- APPEND via Session::append (flags + INTERNALDATE)
+  plain_crlf         -> Ok("Ok(()) [returns unit: no UID]")
+  bare_lf            -> Ok("Ok(()) [returns unit: no UID]")
+  mixed_endings      -> Ok("Ok(()) [returns unit: no UID]")
+  nul_byte           -> Ok("Ok(()) [returns unit: no UID]")
+  eight_bit_header   -> Ok("Ok(()) [returns unit: no UID]")
+  no_final_newline   -> Ok("Ok(()) [returns unit: no UID]")
+  long_line_200k     -> Ok("Ok(()) [returns unit: no UID]")
+
+-- APPEND via run_command + read_response + get_mut (raw path)
+  plain_crlf         -> Ok(Some((1797611307, 8)))
+  bare_lf            -> Ok(Some((1797611307, 9)))
+  mixed_endings      -> Ok(Some((1797611307, 10)))
+  nul_byte           -> Ok(Some((1797611307, 11)))
+  eight_bit_header   -> Ok(Some((1797611307, 12)))
+  no_final_newline   -> Ok(Some((1797611307, 13)))
+  long_line_200k     -> Ok(Some((1797611307, 14)))
+
+-- EXAMINE + UID FETCH (UID FLAGS INTERNALDATE RFC822.SIZE BODY.PEEK[])
+  EXAMINE: exists=14 uidvalidity=Some(1797611307) uidnext=Some(15)
+  plain_crlf         uid=8 size=Some(165) fetched_len=165 date=Some("2020-02-01T11:34:56+00:00") flags=["Answered", "Flagged", "Recent", "Custom(\"$SpikeKeyword\")"]
+                     bytes: identical (sent 8141f10e35db57d0 got 8141f10e35db57d0)
+  bare_lf            uid=9 size=Some(67) fetched_len=67 date=Some("2020-02-01T11:34:56+00:00") flags=["Answered", "Flagged", "Recent", "Custom(\"$SpikeKeyword\")"]
+                     bytes: differs: len 62 vs 67, first difference at byte 20 (expected "test\nSubject" got "test\r\nSubjec") (sent d024da7929ac1996 got df69b6eb624eebe5)
+  mixed_endings      uid=10 size=Some(81) fetched_len=81 date=Some("2020-02-01T11:34:56+00:00") flags=["Answered", "Flagged", "Recent", "Custom(\"$SpikeKeyword\")"]
+                     bytes: differs: len 80 vs 81, first difference at byte 66 (expected "line\nlone cr" got "line\r\nlone c") (sent 170aa5273462fa7d got 54e3b99b3555462a)
+  nul_byte           uid=11 size=Some(56) fetched_len=56 date=Some("2020-02-01T11:34:56+00:00") flags=["Answered", "Flagged", "Recent", "Custom(\"$SpikeKeyword\")"]
+                     bytes: differs: len 56 vs 56, first difference at byte 48 (expected "fore\x00after\r\n" got "fore\x80after\r\n") (sent 0009d595dc8f0910 got 5ee9c80867b35cc5)
+  eight_bit_header   uid=12 size=Some(51) fetched_len=51 date=Some("2020-02-01T11:34:56+00:00") flags=["Answered", "Flagged", "Recent", "Custom(\"$SpikeKeyword\")"]
+                     bytes: identical (sent 8ee0e9788e9d351a got 8ee0e9788e9d351a)
+  no_final_newline   uid=13 size=Some(60) fetched_len=60 date=Some("2020-02-01T11:34:56+00:00") flags=["Answered", "Flagged", "Recent", "Custom(\"$SpikeKeyword\")"]
+                     bytes: identical (sent f7016702264f395c got f7016702264f395c)
+  long_line_200k     uid=14 size=Some(200046) fetched_len=200046 date=Some("2020-02-01T11:34:56+00:00") flags=["Answered", "Flagged", "Recent", "Custom(\"$SpikeKeyword\")"]
+                     bytes: identical (sent 910522ce4f465598 got 910522ce4f465598)
+
+-- \Seen after BODY.PEEK[] (fresh FETCH FLAGS)
+  uid=Some(1) seen=false
+  uid=Some(2) seen=false
+  uid=Some(3) seen=false
+  uid=Some(4) seen=false
+  uid=Some(5) seen=false
+  uid=Some(6) seen=false
+  uid=Some(7) seen=false
+  uid=Some(8) seen=false
+  uid=Some(9) seen=false
+  uid=Some(10) seen=false
+  uid=Some(11) seen=false
+  uid=Some(12) seen=false
+  uid=Some(13) seen=false
+  uid=Some(14) seen=false

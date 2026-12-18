@@ -1,0 +1,12 @@
+# BODY[] NIL: some servers answer this for a message they cannot read.
+# scenario: fetch
+S: * OK [CAPABILITY IMAP4rev1 UIDPLUS] fake ready
+C: LOGIN
+S: {tag} OK logged in
+C: EXAMINE
+S: * 1 EXISTS
+S: * OK [UIDVALIDITY 42] UIDs valid
+S: {tag} OK [READ-ONLY] examined
+C: FETCH
+S: * 1 FETCH (UID 1 FLAGS () INTERNALDATE "01-Feb-2020 12:34:56 +0100" RFC822.SIZE 30 BODY[] NIL)
+S: {tag} OK fetch done

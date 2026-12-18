@@ -1,0 +1,38 @@
+  greeting: Ok(10)
+  login: Ok(38)
+  examine: Ok("OK")
+  stream FETCH: 52428800 bytes sha 0dcfcc84e8e19f1f result Ok(()); peak RSS before 3 MiB after 3 MiB; 0.06s
+  stream APPEND from file: (EXISTS, APPENDUID)=Ok((Some(4), Some((1797611312, 4)))); peak RSS before 53 MiB after 53 MiB
+
+  greeting: Ok(10)
+  login: Ok(38)
+  EXAMINE via typed coroutine, name "Spike-&AOk-t&AOk-": Err("IMAP EXAMINE failed: NO Mailbox doesn't exist: Spike-&AOk-t&AOk- (0.001 + 0.000 secs).")
+  EXAMINE via typed coroutine, name "Spike-été": Ok("OK")
+  raw: "* OK [CLOSED] Previous mailbox closed.\r\n"
+  raw: "* FLAGS (\\Answered \\Flagged \\Deleted \\Seen \\Draft)\r\n"
+  raw: "* OK [PERMANENTFLAGS ()] Read-only mailbox.\r\n"
+  raw: "* 0 EXISTS\r\n"
+  raw: "* 0 RECENT\r\n"
+  raw: "* OK [UIDVALIDITY 1797611308] UIDs valid\r\n"
+  raw: "* OK [UIDNEXT 1] Predicted next UID\r\n"
+  raw: "r1 OK [READ-ONLY] Examine completed (0.001 + 0.000 secs).\r\n"
+== fake 01
+  greeting: Ok(2)
+  login: Ok(0)
+  examine: Ok("OK")
+  stream FETCH: 42 bytes sha 0ccdc00163d71c62 result Ok(())
+== fake 10
+  greeting: Ok(2)
+  login: Ok(0)
+  examine: Ok("OK")
+  stream FETCH: 33 bytes sha 177fc73884a0054e result Ok(())
+== fake 11
+  greeting: Ok(2)
+  login: Ok(0)
+  examine: Ok("OK")
+  stream FETCH: 93 bytes sha c867a75b75c53931 result Ok(())
+== fake 13
+  greeting: Ok(2)
+  login: Ok(0)
+  examine: Ok("OK")
+  stream FETCH: 0 bytes sha e3b0c44298fc1c14 result Err(LiteralTooLong { len: 400000000, max: 104857600 })

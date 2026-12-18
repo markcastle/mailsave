@@ -1,0 +1,25 @@
+[package]
+name = "mailsave-core"
+description = "MailSave's engine: accounts, archives, transfers and jobs, with no user interface."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+# "limits" lets the archive index cap the size of any value read from an
+# untrusted index.sqlite (specification AF-9).
+rusqlite = { workspace = true, features = ["limits"] }
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

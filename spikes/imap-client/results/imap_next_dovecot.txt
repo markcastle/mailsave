@@ -1,0 +1,64 @@
+== imap-next 0.3.4 / imap-codec 2.0.0-alpha.10 / imap-types 2.0.0-alpha.8
+
+-- transports (LOGIN, CAPABILITY, LOGOUT over each)
+  plain TCP: Ok("OK, 38 capabilities")
+  STARTTLS (by caller) + tokio-rustls: Ok("OK, 38 capabilities")
+  implicit TLS, tokio-rustls: Ok("OK, 38 capabilities")
+  implicit TLS, tokio-openssl: Ok("OK, 38 capabilities")
+
+-- AUTHENTICATE PLAIN (challenge/response, no SASL-IR)
+  AUTHENTICATE PLAIN: Ok "Logged in"
+
+-- NAMESPACE
+  data=[Namespace { personal: [Namespace { prefix: Quoted(Quoted("")), delimiter: Some(QuotedChar('/')), extensions: [] }], other: [], shared: [] }]
+  tagged=Ok code=None text="Namespace completed (0.001 + 0.000 secs)."
+
+-- LIST "" "*" (no LIST-EXTENDED in this version, so no `(SPECIAL-USE)` selector)
+    Other(MailboxOther(Atom(AtomExt("Spike-&AOk-t&AOk-")))) delim=Some(QuotedChar('/')) attrs=[Extension(FlagNameAttributeExtension(Atom("HasNoChildren")))]
+    Other(MailboxOther(Atom(AtomExt("SpikeAsync21377")))) delim=Some(QuotedChar('/')) attrs=[Extension(FlagNameAttributeExtension(Atom("HasNoChildren")))]
+    Other(MailboxOther(Atom(AtomExt("Drafts")))) delim=Some(QuotedChar('/')) attrs=[Extension(FlagNameAttributeExtension(Atom("HasNoChildren"))), Extension(FlagNameAttributeExtension(Atom("Drafts")))]
+    Other(MailboxOther(Atom(AtomExt("Sent")))) delim=Some(QuotedChar('/')) attrs=[Extension(FlagNameAttributeExtension(Atom("HasNoChildren"))), Extension(FlagNameAttributeExtension(Atom("Sent")))]
+    Other(MailboxOther(Atom(AtomExt("Trash")))) delim=Some(QuotedChar('/')) attrs=[Extension(FlagNameAttributeExtension(Atom("HasNoChildren"))), Extension(FlagNameAttributeExtension(Atom("Trash")))]
+    Other(MailboxOther(Atom(AtomExt("Junk")))) delim=Some(QuotedChar('/')) attrs=[Extension(FlagNameAttributeExtension(Atom("HasNoChildren"))), Extension(FlagNameAttributeExtension(Atom("Junk")))]
+    Inbox delim=Some(QuotedChar('/')) attrs=[Extension(FlagNameAttributeExtension(Atom("HasNoChildren")))]
+
+-- CREATE SpikeNext21398: Ok code=None text="Create completed (0.005 + 0.000 + 0.004 secs)."
+-- CREATE "Spike-&AOk-t&AOk-x" (hand-encoded mUTF-7): Ok code=None text="Create completed (0.006 + 0.000 + 0.005 secs)."
+-- CommandBody::create("Spike-Café") (raw UTF-8): Ok("accepted by imap-types")
+-- CREATE raw 8-bit bytes as a literal: No code=None text="Mailbox name is not valid mUTF-7 (0.001 + 0.001 secs)."
+
+-- APPEND (flags + INTERNALDATE); tagged response code read directly
+  plain_crlf         -> Ok code=Some(AppendUid { uid_validity: 1797611310, uid: 1 }) text="Append completed (0.005 + 0.001 + 0.003 secs)."
+  bare_lf            -> Ok code=Some(AppendUid { uid_validity: 1797611310, uid: 2 }) text="Append completed (0.003 + 0.001 + 0.001 secs)."
+  mixed_endings      -> Ok code=Some(AppendUid { uid_validity: 1797611310, uid: 3 }) text="Append completed (0.003 + 0.001 + 0.002 secs)."
+  nul_byte           -> imap-types refused to build APPEND: Data(ValidationError { kind: InvalidByteAt { byte: 0, at: 48 } })
+  nul_byte           -> APPEND with literal8 ~{n}: Ok code=Some(AppendUid { uid_validity: 1797611310, uid: 4 }) text="Append completed (0.003 + 0.001 + 0.001 secs)."
+  eight_bit_header   -> Ok code=Some(AppendUid { uid_validity: 1797611310, uid: 5 }) text="Append completed (0.002 + 0.001 secs)."
+  no_final_newline   -> Ok code=Some(AppendUid { uid_validity: 1797611310, uid: 6 }) text="Append completed (0.003 + 0.001 + 0.002 secs)."
+  long_line_200k     -> Ok code=Some(AppendUid { uid_validity: 1797611310, uid: 7 }) text="Append completed (0.003 + 0.001 + 0.001 secs)."
+
+-- EXAMINE + UID FETCH (UID FLAGS INTERNALDATE RFC822.SIZE BODY.PEEK[])
+  EXAMINE: Ok code=Some(ReadOnly) text="Examine completed (0.001 + 0.000 secs)."
+  plain_crlf         uid=1 flags=[Flag(Answered), Flag(Flagged), Recent, Flag(Keyword(Atom("$SpikeKeyword")))] date=2020-02-01T11:34:56+00:00 size=165 fetched_len=165
+                     bytes: identical (sent 8141f10e35db57d0 got 8141f10e35db57d0)
+  bare_lf            uid=2 flags=[Flag(Answered), Flag(Flagged), Recent, Flag(Keyword(Atom("$SpikeKeyword")))] date=2020-02-01T11:34:56+00:00 size=67 fetched_len=67
+                     bytes: differs: len 62 vs 67, first difference at byte 20 (expected "test\nSubject" got "test\r\nSubjec") (sent d024da7929ac1996 got df69b6eb624eebe5)
+  mixed_endings      uid=3 flags=[Flag(Answered), Flag(Flagged), Recent, Flag(Keyword(Atom("$SpikeKeyword")))] date=2020-02-01T11:34:56+00:00 size=81 fetched_len=81
+                     bytes: differs: len 80 vs 81, first difference at byte 66 (expected "line\nlone cr" got "line\r\nlone c") (sent 170aa5273462fa7d got 54e3b99b3555462a)
+  nul_byte           uid=4 flags=[Flag(Answered), Flag(Flagged), Recent, Flag(Keyword(Atom("$SpikeKeyword")))] date=2020-02-01T11:34:56+00:00 size=56 fetched_len=56
+                     bytes: differs: len 56 vs 56, first difference at byte 48 (expected "fore\x00after\r\n" got "fore\x80after\r\n") (sent 0009d595dc8f0910 got 5ee9c80867b35cc5)
+  eight_bit_header   uid=5 flags=[Flag(Answered), Flag(Flagged), Recent, Flag(Keyword(Atom("$SpikeKeyword")))] date=2020-02-01T11:34:56+00:00 size=51 fetched_len=51
+                     bytes: identical (sent 8ee0e9788e9d351a got 8ee0e9788e9d351a)
+  no_final_newline   uid=6 flags=[Flag(Answered), Flag(Flagged), Recent, Flag(Keyword(Atom("$SpikeKeyword")))] date=2020-02-01T11:34:56+00:00 size=60 fetched_len=60
+                     bytes: identical (sent f7016702264f395c got f7016702264f395c)
+  long_line_200k     uid=7 flags=[Flag(Answered), Flag(Flagged), Recent, Flag(Keyword(Atom("$SpikeKeyword")))] date=2020-02-01T11:34:56+00:00 size=200046 fetched_len=200046
+                     bytes: identical (sent 910522ce4f465598 got 910522ce4f465598)
+
+-- \Seen after BODY.PEEK[]
+  uid=Some(1) seen=false
+  uid=Some(2) seen=false
+  uid=Some(3) seen=false
+  uid=Some(4) seen=false
+  uid=Some(5) seen=false
+  uid=Some(6) seen=false
+  uid=Some(7) seen=false

@@ -1,0 +1,7 @@
+# XOAUTH2 exchange without SASL-IR. Synthetic token; checks what each client sends.
+# scenario: xoauth2
+S: * OK [CAPABILITY IMAP4rev1 AUTH=XOAUTH2] fake ready
+C: AUTHENTICATE
+S: + 
+CL: (base64 initial response)
+S: {tag} OK authenticated

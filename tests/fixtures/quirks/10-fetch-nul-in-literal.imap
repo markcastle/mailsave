@@ -1,0 +1,15 @@
+# A NUL byte inside the BODY[] literal. Illegal in IMAP4rev1 literals, seen in the wild (spec LG-3).
+# scenario: fetch
+# expect-body: From: a@example.test\r\n\r\nbe\0fore\r\n
+S: * OK [CAPABILITY IMAP4rev1 UIDPLUS] fake ready
+C: LOGIN
+S: {tag} OK logged in
+C: EXAMINE
+S: * 1 EXISTS
+S: * OK [UIDVALIDITY 42] UIDs valid
+S: {tag} OK [READ-ONLY] examined
+C: FETCH
+S: * 1 FETCH (UID 1 FLAGS () INTERNALDATE "01-Feb-2020 12:34:56 +0100" RFC822.SIZE 33 BODY[] {len:next}
+SR: From: a@example.test\r\n\r\nbe\0fore\r\n
+S: )
+S: {tag} OK fetch done

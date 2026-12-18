@@ -1,0 +1,9 @@
+# Flat hierarchy (NIL delimiter) and a \Noselect parent.
+# scenario: list
+S: * OK [CAPABILITY IMAP4rev1] fake ready
+C: LOGIN
+S: {tag} OK logged in
+C: LIST
+S: * LIST (\Noselect \HasChildren) NIL "Archive"
+S: * LIST (\HasNoChildren \XVendorFlag) NIL INBOX
+S: {tag} OK list done

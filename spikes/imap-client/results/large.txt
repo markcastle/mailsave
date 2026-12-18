@@ -1,0 +1,15 @@
+setup: appended 52428800 bytes (0dcfcc84e8e19f1f) to SpikeLarge50
+async-imap fetched 52428800 bytes (0dcfcc84e8e19f1f)
+async-imap fetch: peak RSS before op 3 MiB, after op 53 MiB (delta 50 MiB), RSS now 53 MiB, 0.13s
+async-imap append (message buffer already allocated by caller): peak RSS before op 53 MiB, after op 53 MiB (delta 0 MiB), RSS now 53 MiB, 0.12s
+imap-next fetched 52428800 bytes (0dcfcc84e8e19f1f)
+malformed/errors: []
+tagged: Some((Ok, "Fetch completed (0.046 + 0.129 + 0.001 secs)."))
+imap-next fetch (max_response_size None MiB): peak RSS before op 4 MiB, after op 104 MiB (delta 100 MiB), RSS now 104 MiB, 0.32s
+NOOP afterwards: Some(Ok)
+malformed/errors: ["ResponseTooLong: 10485760 bytes kept of the oversized response"]
+tagged: Some((Ok, "Fetch completed (0.046 + 0.036 + 0.004 secs)."))
+imap-next fetch (max_response_size Some(10) MiB): peak RSS before op 4 MiB, after op 34 MiB (delta 29 MiB), RSS now 24 MiB, 0.10s
+NOOP afterwards: Some(Ok)
+tagged: Some((Ok, Some(AppendUid { uid_validity: 1797611312, uid: 3 })))
+imap-next append (message buffer already allocated by caller): peak RSS before op 54 MiB, after op 204 MiB (delta 149 MiB), RSS now 54 MiB, 0.26s

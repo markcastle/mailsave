@@ -1,0 +1,8 @@
+# Throwaway keys and certificates are generated into a temp dir at run time.
+# These patterns are a safety net in case someone points the scripts here.
+*.key
+*.pem
+*.csr
+*.sha256
+ca-db/
+target/

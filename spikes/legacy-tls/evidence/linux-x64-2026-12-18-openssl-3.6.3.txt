@@ -1,0 +1,231 @@
+## Environment
+
+- date: 2026-12-18T16:31Z
+- rustc 1.97.0 (2d8144b78 2026-07-07)
+- system OpenSSL 3.0.13 30 Jan 2024 (Library: OpenSSL 3.0.13 30 Jan 2024)
+
+## Probe matrix (legacy provider loaded)
+
+Linked OpenSSL: OpenSSL 3.6.3 9 Jun 2026
+
+| Case | Profile | Expected | Observed | Protocol | Cipher | Suggested profile | Bytes | ms | Check |
+|---|---|---|---|---|---|---|---|---|---|
+| S1 modern | Strict | ok | ok | TLSv1_3 | TLS13_AES_256_GCM_SHA384 |  | ping reversed | 41 | pass |
+| S2 tls1.0 | Strict | ProtocolTooOld | ProtocolTooOld |  |  | Legacy TLS |  | 0 | pass |
+| S3 tls1.1 | Strict | ProtocolTooOld | ProtocolTooOld |  |  | Legacy TLS |  | 0 | pass |
+| S4 tls1.2 RSA-kx AES-CBC-SHA1 | Strict | NoSharedCipher | NoSharedCipher |  |  | Legacy TLS |  | 0 | pass |
+| S5 tls1.2 DHE-1024 | Strict | NoSharedCipher | NoSharedCipher |  |  | Legacy TLS |  | 0 | pass |
+| S6 tls1.0 3DES | Strict | ProtocolTooOld | ProtocolTooOld |  |  | Legacy TLS |  | 0 | pass |
+| S7 self-signed | Strict | Cert[SelfSigned] | Cert[SelfSigned] |  |  | Pin certificate |  | 4 | pass |
+| S8 expired | Strict | Cert[Expired] | Cert[Expired] |  |  | Pin certificate |  | 5 | pass |
+| S9 wrong name | Strict | Cert[WrongHostName] | Cert[WrongHostName] |  |  | Pin certificate |  | 4 | pass |
+| S10 unknown issuer | Strict | Cert[UnknownIssuer] | Cert[UnknownIssuer] |  |  | Pin certificate |  | 4 | pass |
+| L1 tls1.0 | Legacy TLS | ok | ok | TLSv1 | TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA |  | ping reversed | 6 | pass |
+| L2 tls1.1 | Legacy TLS | ok | ok | TLSv1.1 | TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA |  | ping reversed | 4 | pass |
+| L3 tls1.2 RSA-kx AES-CBC-SHA1 | Legacy TLS | ok | ok | TLSv1.2 | TLS_RSA_WITH_AES_128_CBC_SHA |  | ping reversed | 4 | pass |
+| L4 tls1.2 DHE-1024 | Legacy TLS | ok | ok | TLSv1.2 | TLS_DHE_RSA_WITH_AES_128_CBC_SHA |  | ping reversed | 4 | pass |
+| L5 tls1.0 DHE-512 | Legacy TLS | ? | TCP error: Connection refused (os error 111) | | | | | | recorded |
+| L6 tls1.0 3DES | Legacy TLS | ok | ok | TLSv1 | TLS_RSA_WITH_3DES_EDE_CBC_SHA |  | greeting+NOOP | 2 | pass |
+| L7 tls1.0 RC4 | Legacy TLS | ok | ok | TLSv1 | TLS_RSA_WITH_RC4_128_SHA |  | greeting+NOOP | 4 | pass |
+| L8 modern server via legacy backend | Legacy TLS | ok | ok | TLSv1.3 | TLS_AES_256_GCM_SHA384 |  | ping reversed | 3 | pass |
+| L9 tls1.0 RSA-1024 SHA-1 cert, OS trust | Legacy TLS | ? | Cert[ObsoleteAlgorithm] |  |  | Legacy TLS + pin |  | 2 | recorded |
+| L10 tls1.0 RSA-1024 SHA-1 cert, pinned | Legacy TLS + pinned certificate | ok | ok | TLSv1 | TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA |  | ping reversed | 3 | pass |
+| L11 self-signed, OS trust | Legacy TLS | Cert[SelfSigned] | Cert[SelfSigned] |  |  | Pin certificate |  | 2 | pass |
+| L12 expired, OS trust | Legacy TLS | Cert[Expired] | Cert[Expired] |  |  | Pin certificate |  | 3 | pass |
+| L13 wrong name, OS trust | Legacy TLS | Cert[WrongHostName] | Cert[WrongHostName] |  |  | Pin certificate |  | 2 | pass |
+| L14 unknown issuer, OS trust | Legacy TLS | Cert[UnknownIssuer] | Cert[UnknownIssuer] |  |  | Pin certificate |  | 2 | pass |
+| K1 tls1.0 without SECLEVEL=0 | Legacy TLS | ? | ProtocolTooOld |  |  | none |  | 2 | recorded |
+| K2 tls1.0 with min TLS 1.2 | Legacy TLS | ProtocolTooOld | ProtocolTooOld |  |  | none |  | 1 | pass |
+| K3 DHE-1024 without SECLEVEL=0 | Legacy TLS | ? | WeakKeyExchange |  |  | none |  | 2 | recorded |
+| K4 3DES without SECLEVEL=0 | Legacy TLS | ? | ProtocolTooOld |  |  | none |  | 1 | recorded |
+| R1 no-RFC5746 server, strict | Strict | ? | ok | TLSv1_2 | TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256 |  | ping reversed | 37 | recorded |
+| R2 no-RFC5746 server, legacy profile | Legacy TLS | ok | ok | TLSv1.2 | TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256 |  | ping reversed | 16 | pass |
+| R3 no-RFC5746 server, legacy without LEGACY_SERVER_CONNECT | Legacy TLS | InsecureRenegotiation | InsecureRenegotiation |  |  | none |  | 11 | pass |
+| P1 rustls pin self-signed | Pinned certificate | ok | ok | TLSv1_3 | TLS13_AES_256_GCM_SHA384 |  | ping reversed | 3 | pass |
+| P2 rustls pin expired | Pinned certificate | ok | ok | TLSv1_3 | TLS13_AES_256_GCM_SHA384 |  | ping reversed | 5 | pass |
+| P3 rustls pin wrong name | Pinned certificate | ok | ok | TLSv1_3 | TLS13_AES_256_GCM_SHA384 |  | ping reversed | 4 | pass |
+| P4 rustls pin unknown issuer | Pinned certificate | ok | ok | TLSv1_3 | TLS13_AES_256_GCM_SHA384 |  | ping reversed | 4 | pass |
+| P5 rustls wrong pin | Pinned certificate | PinMismatch | PinMismatch |  |  | Review new certificate |  | 3 | pass |
+| P6 openssl pin self-signed | Legacy TLS + pinned certificate | ok | ok | TLSv1.3 | TLS_AES_256_GCM_SHA384 |  | ping reversed | 2 | pass |
+| P7 openssl pin expired | Legacy TLS + pinned certificate | ok | ok | TLSv1.3 | TLS_AES_256_GCM_SHA384 |  | ping reversed | 2 | pass |
+| P8 openssl pin wrong name | Legacy TLS + pinned certificate | ok | ok | TLSv1.3 | TLS_AES_256_GCM_SHA384 |  | ping reversed | 2 | pass |
+| P9 openssl wrong pin | Legacy TLS + pinned certificate | PinMismatch | PinMismatch |  |  | Review new certificate |  | 2 | pass |
+| P10 openssl pin on tls1.0 server | Legacy TLS + pinned certificate | ok | ok | TLSv1 | TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA |  | ping reversed | 2 | pass |
+| P11 rustls pin, impostor key | Pinned certificate | BadHandshakeSignature | BadHandshakeSignature |  |  | none |  | 31 | pass |
+| P12 openssl pin, impostor key | Legacy TLS + pinned certificate | BadHandshakeSignature | BadHandshakeSignature |  |  | none |  | 12 | pass |
+| T1 STARTTLS modern, rustls | Strict | ok | ok | TLSv1_3 | TLS13_AES_256_GCM_SHA384 |  | CAPABILITY after TLS | 3 | pass |
+| T2 no STARTTLS offered, rustls | Strict | StartTlsNotOffered | StartTlsNotOffered |  |  | none |  | 1 | pass |
+| T3 no STARTTLS offered, openssl | Legacy TLS | StartTlsNotOffered | StartTlsNotOffered |  |  | none |  | 0 | pass |
+| T4 STARTTLS to tls1.0, rustls | Strict | ProtocolTooOld | ProtocolTooOld |  |  | Legacy TLS |  | 1 | pass |
+| T5 STARTTLS to tls1.0, openssl | Legacy TLS | ok | ok | TLSv1 | TLS_RSA_WITH_AES_128_CBC_SHA |  | CAPABILITY after TLS | 5 | pass |
+| T6 STARTTLS injection, rustls | Strict | StartTlsInjection | StartTlsInjection |  |  | none |  | 1 | pass |
+| T7 STARTTLS injection, openssl | Legacy TLS | StartTlsInjection | StartTlsInjection |  |  | none |  | 0 | pass |
+| T8 STARTTLS self-signed, rustls pin | Pinned certificate | ok | ok | TLSv1_3 | TLS13_AES_256_GCM_SHA384 |  | CAPABILITY after TLS | 2 | pass |
+| T9 STARTTLS self-signed, openssl pin | Legacy TLS + pinned certificate | ok | ok | TLSv1.3 | TLS_AES_256_GCM_SHA384 |  | CAPABILITY after TLS | 5 | pass |
+| T10 STARTTLS self-signed, strict | Strict | Cert[SelfSigned] | Cert[SelfSigned] |  |  | Pin certificate |  | 2 | pass |
+| X1 plaintext | Plaintext | ok | ok | none | none |  | greeting+NOOP | 0 | pass |
+
+Failure details (what the SEC-4 dialog and the diagnostic log would get):
+
+- S2 tls1.0: ProtocolTooOld via Rustls; library said: AlertReceived(ProtocolVersion)
+- S3 tls1.1: ProtocolTooOld via Rustls; library said: AlertReceived(ProtocolVersion)
+- S4 tls1.2 RSA-kx AES-CBC-SHA1: NoSharedCipher via Rustls; library said: AlertReceived(HandshakeFailure)
+- S5 tls1.2 DHE-1024: NoSharedCipher via Rustls; library said: AlertReceived(HandshakeFailure)
+- S6 tls1.0 3DES: ProtocolTooOld via Rustls; library said: AlertReceived(ProtocolVersion)
+- S7 self-signed: Certificate([SelfSigned]) via Rustls; library said: InvalidCertificate(Other(OtherError(CaUsedAsEndEntity)))
+  - subject `CN=localhost, O=MailSave spike`, issuer `CN=localhost, O=MailSave spike`, valid Fri, 18 Dec 2026 16:31:09 +0000 to Sun, 17 Jan 2027 16:31:09 +0000, names ["localhost", "127.0.0.1"], sha256WithRSAEncryption 2048-bit, self-signed true, SHA-256 86:4A:58:0B:3B:F7:00:A8:31:FE:AE:72:01:4B:96:CD:82:3B:0F:DD:0B:2A:C0:8B:A8:F7:E7:34:42:D8:8A:16
+- S8 expired: Certificate([Expired]) via Rustls; library said: InvalidCertificate(ExpiredContext { time: UnixTime(1797611480), not_after: UnixTime(1609459200) })
+  - subject `CN=localhost, O=MailSave spike`, issuer `CN=Spike Trusted CA, O=MailSave spike`, valid Wed, 01 Jan 2020 00:00:00 +0000 to Fri, 01 Jan 2021 00:00:00 +0000, names ["localhost", "127.0.0.1"], sha256WithRSAEncryption 2048-bit, self-signed false, SHA-256 CB:66:79:9A:DD:D9:71:07:57:BE:D7:80:D4:BB:80:F1:99:CC:47:85:26:BF:B7:FF:BA:97:BE:01:14:32:38:E8
+- S9 wrong name: Certificate([WrongHostName]) via Rustls; library said: InvalidCertificate(NotValidForNameContext { expected: DnsName("localhost"), presented: ["DnsName(\"mail.wrong.example\")"] })
+  - subject `CN=mail.wrong.example, O=MailSave spike`, issuer `CN=Spike Trusted CA, O=MailSave spike`, valid Fri, 18 Dec 2026 16:31:08 +0000 to Sun, 17 Jan 2027 16:31:08 +0000, names ["mail.wrong.example"], sha256WithRSAEncryption 2048-bit, self-signed false, SHA-256 94:3F:D0:D8:CD:84:EF:B9:3C:B7:4F:1B:C1:42:58:5D:E4:54:4B:44:F9:5B:FB:A8:67:1E:A9:E9:6B:E5:0F:71
+- S10 unknown issuer: Certificate([UnknownIssuer]) via Rustls; library said: InvalidCertificate(UnknownIssuer)
+  - subject `CN=localhost, O=MailSave spike`, issuer `CN=Spike Untrusted CA, O=MailSave spike`, valid Fri, 18 Dec 2026 16:31:09 +0000 to Sun, 17 Jan 2027 16:31:09 +0000, names ["localhost", "127.0.0.1"], sha256WithRSAEncryption 2048-bit, self-signed false, SHA-256 14:67:27:30:09:CD:28:C1:68:C9:FB:AB:FA:42:E4:A8:6C:30:B8:A7:DE:DE:7E:E4:1E:C8:E2:C9:88:F9:63:07
+- L9 tls1.0 RSA-1024 SHA-1 cert, OS trust: Certificate([ObsoleteAlgorithm]) via OpenSsl; library said: certificate verify failed; verifier: InvalidCertificate(UnsupportedSignatureAlgorithmContext { signature_algorithm_id: [6, 9, 42, 134, 72, 134, 247, 13, 1, 1, 5, 5, 0], supported_algorithms: [0x06082a8648ce3d040302, 0x06082a8648ce3d040303, 0x06082a8648ce3d040304, 0x06082a8648ce3d040302, 0x06082a8648ce3d040303, 0x06082a8648ce3d040304, 0x06082a8648ce3d040302, 0x06082a8648ce3d040303, 0x06082a8648ce3d040304, 0x06032b6570, 0x06092a864886f70d01010a3034a00f300d06096086480165030402010500a11c301a06092a864886f70d010108300d06096086480165030402010500a203020120, 0x06092a864886f70d01010a3034a00f300d06096086480165030402020500a11c301a06092a864886f70d010108300d06096086480165030402020500a203020130, 0x06092a864886f70d01010a3034a00f300d06096086480165030402030500a11c301a06092a864886f70d010108300d06096086480165030402030500a203020140, 0x06092a864886f70d01010b0500, 0x06092a864886f70d01010c0500, 0x06092a864886f70d01010d0500, 0x06092a864886f70d01010b, 0x06092a864886f70d01010c, 0x06092a864886f70d01010d, 0x0609608648016503040311, 0x0609608648016503040312, 0x0609608648016503040313] })
+  - subject `CN=localhost, O=MailSave spike`, issuer `CN=Spike Trusted CA, O=MailSave spike`, valid Fri, 18 Dec 2026 16:31:09 +0000 to Sun, 17 Jan 2027 16:31:09 +0000, names ["localhost", "127.0.0.1"], sha1WithRSAEncryption 1024-bit, self-signed false, SHA-256 50:CA:DA:2C:C5:88:1D:F9:8E:49:59:6D:40:C9:D1:55:B9:52:EC:A2:AA:C0:CA:4E:06:8E:94:4A:7D:15:E3:60
+- L11 self-signed, OS trust: Certificate([SelfSigned]) via OpenSsl; library said: certificate verify failed; verifier: InvalidCertificate(Other(OtherError(CaUsedAsEndEntity)))
+  - subject `CN=localhost, O=MailSave spike`, issuer `CN=localhost, O=MailSave spike`, valid Fri, 18 Dec 2026 16:31:09 +0000 to Sun, 17 Jan 2027 16:31:09 +0000, names ["localhost", "127.0.0.1"], sha256WithRSAEncryption 2048-bit, self-signed true, SHA-256 86:4A:58:0B:3B:F7:00:A8:31:FE:AE:72:01:4B:96:CD:82:3B:0F:DD:0B:2A:C0:8B:A8:F7:E7:34:42:D8:8A:16
+- L12 expired, OS trust: Certificate([Expired]) via OpenSsl; library said: certificate verify failed; verifier: InvalidCertificate(ExpiredContext { time: UnixTime(1797611481), not_after: UnixTime(1609459200) })
+  - subject `CN=localhost, O=MailSave spike`, issuer `CN=Spike Trusted CA, O=MailSave spike`, valid Wed, 01 Jan 2020 00:00:00 +0000 to Fri, 01 Jan 2021 00:00:00 +0000, names ["localhost", "127.0.0.1"], sha256WithRSAEncryption 2048-bit, self-signed false, SHA-256 CB:66:79:9A:DD:D9:71:07:57:BE:D7:80:D4:BB:80:F1:99:CC:47:85:26:BF:B7:FF:BA:97:BE:01:14:32:38:E8
+- L13 wrong name, OS trust: Certificate([WrongHostName]) via OpenSsl; library said: certificate verify failed; verifier: InvalidCertificate(NotValidForNameContext { expected: DnsName("localhost"), presented: ["DnsName(\"mail.wrong.example\")"] })
+  - subject `CN=mail.wrong.example, O=MailSave spike`, issuer `CN=Spike Trusted CA, O=MailSave spike`, valid Fri, 18 Dec 2026 16:31:08 +0000 to Sun, 17 Jan 2027 16:31:08 +0000, names ["mail.wrong.example"], sha256WithRSAEncryption 2048-bit, self-signed false, SHA-256 94:3F:D0:D8:CD:84:EF:B9:3C:B7:4F:1B:C1:42:58:5D:E4:54:4B:44:F9:5B:FB:A8:67:1E:A9:E9:6B:E5:0F:71
+- L14 unknown issuer, OS trust: Certificate([UnknownIssuer]) via OpenSsl; library said: certificate verify failed; verifier: InvalidCertificate(UnknownIssuer)
+  - subject `CN=localhost, O=MailSave spike`, issuer `CN=Spike Untrusted CA, O=MailSave spike`, valid Fri, 18 Dec 2026 16:31:09 +0000 to Sun, 17 Jan 2027 16:31:09 +0000, names ["localhost", "127.0.0.1"], sha256WithRSAEncryption 2048-bit, self-signed false, SHA-256 14:67:27:30:09:CD:28:C1:68:C9:FB:AB:FA:42:E4:A8:6C:30:B8:A7:DE:DE:7E:E4:1E:C8:E2:C9:88:F9:63:07
+- K1 tls1.0 without SECLEVEL=0: ProtocolTooOld via OpenSsl; library said: tlsv1 alert protocol version
+- K2 tls1.0 with min TLS 1.2: ProtocolTooOld via OpenSsl; library said: tlsv1 alert protocol version
+- K3 DHE-1024 without SECLEVEL=0: WeakKeyExchange via OpenSsl; library said: dh key too small
+- K4 3DES without SECLEVEL=0: ProtocolTooOld via OpenSsl; library said: tlsv1 alert protocol version
+- R3 no-RFC5746 server, legacy without LEGACY_SERVER_CONNECT: InsecureRenegotiation via OpenSsl; library said: unsafe legacy renegotiation disabled
+- P5 rustls wrong pin: PinMismatch { expected: Fingerprint(36:1D:67:EF:60:51:59:AA:F6:CE:CE:49:1C:60:2A:B6:02:68:74:77:8F:0B:1C:6D:58:FB:8F:BF:85:88:38:33) } via Rustls; library said: invalid peer certificate: ApplicationVerificationFailure
+  - subject `CN=localhost, O=MailSave spike`, issuer `CN=localhost, O=MailSave spike`, valid Fri, 18 Dec 2026 16:31:09 +0000 to Sun, 17 Jan 2027 16:31:09 +0000, names ["localhost", "127.0.0.1"], sha256WithRSAEncryption 2048-bit, self-signed true, SHA-256 86:4A:58:0B:3B:F7:00:A8:31:FE:AE:72:01:4B:96:CD:82:3B:0F:DD:0B:2A:C0:8B:A8:F7:E7:34:42:D8:8A:16
+- P9 openssl wrong pin: PinMismatch { expected: Fingerprint(36:1D:67:EF:60:51:59:AA:F6:CE:CE:49:1C:60:2A:B6:02:68:74:77:8F:0B:1C:6D:58:FB:8F:BF:85:88:38:33) } via OpenSsl; library said: certificate verify failed; verifier: pin mismatch
+  - subject `CN=localhost, O=MailSave spike`, issuer `CN=localhost, O=MailSave spike`, valid Fri, 18 Dec 2026 16:31:09 +0000 to Sun, 17 Jan 2027 16:31:09 +0000, names ["localhost", "127.0.0.1"], sha256WithRSAEncryption 2048-bit, self-signed true, SHA-256 86:4A:58:0B:3B:F7:00:A8:31:FE:AE:72:01:4B:96:CD:82:3B:0F:DD:0B:2A:C0:8B:A8:F7:E7:34:42:D8:8A:16
+- P11 rustls pin, impostor key: BadHandshakeSignature via Rustls; library said: InvalidCertificate(BadSignature)
+  - subject `CN=localhost, O=MailSave spike`, issuer `CN=Spike Trusted CA, O=MailSave spike`, valid Fri, 18 Dec 2026 16:31:08 +0000 to Sun, 17 Jan 2027 16:31:08 +0000, names ["localhost", "127.0.0.1"], sha256WithRSAEncryption 2048-bit, self-signed false, SHA-256 36:1D:67:EF:60:51:59:AA:F6:CE:CE:49:1C:60:2A:B6:02:68:74:77:8F:0B:1C:6D:58:FB:8F:BF:85:88:38:33
+- P12 openssl pin, impostor key: BadHandshakeSignature via OpenSsl; library said: first octet invalid; RSA lib; bad signature
+- T2 no STARTTLS offered, rustls: StartTlsNotOffered via None; library said: STARTTLS not in CAPABILITY
+- T3 no STARTTLS offered, openssl: StartTlsNotOffered via None; library said: STARTTLS not in CAPABILITY
+- T4 STARTTLS to tls1.0, rustls: ProtocolTooOld via Rustls; library said: AlertReceived(ProtocolVersion)
+- T6 STARTTLS injection, rustls: StartTlsInjection via None; library said: data arrived after STARTTLS OK before the handshake
+- T7 STARTTLS injection, openssl: StartTlsInjection via None; library said: data arrived after STARTTLS OK before the handshake
+- T10 STARTTLS self-signed, strict: Certificate([SelfSigned]) via Rustls; library said: InvalidCertificate(Other(OtherError(CaUsedAsEndEntity)))
+  - subject `CN=localhost, O=MailSave spike`, issuer `CN=localhost, O=MailSave spike`, valid Fri, 18 Dec 2026 16:31:09 +0000 to Sun, 17 Jan 2027 16:31:09 +0000, names ["localhost", "127.0.0.1"], sha256WithRSAEncryption 2048-bit, self-signed true, SHA-256 86:4A:58:0B:3B:F7:00:A8:31:FE:AE:72:01:4B:96:CD:82:3B:0F:DD:0B:2A:C0:8B:A8:F7:E7:34:42:D8:8A:16
+
+all expectations met
+
+## Same legacy cases without loading the legacy provider (expect RC4 to fail)
+
+Linked OpenSSL: OpenSSL 3.6.3 9 Jun 2026
+
+| Case | Profile | Expected | Observed | Protocol | Cipher | Suggested profile | Bytes | ms | Check |
+|---|---|---|---|---|---|---|---|---|---|
+| L1 tls1.0 | Legacy TLS | ok | ok | TLSv1 | TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA |  | ping reversed | 5 | pass |
+| L2 tls1.1 | Legacy TLS | ok | ok | TLSv1.1 | TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA |  | ping reversed | 4 | pass |
+| L3 tls1.2 RSA-kx AES-CBC-SHA1 | Legacy TLS | ok | ok | TLSv1.2 | TLS_RSA_WITH_AES_128_CBC_SHA |  | ping reversed | 2 | pass |
+| L4 tls1.2 DHE-1024 | Legacy TLS | ok | ok | TLSv1.2 | TLS_DHE_RSA_WITH_AES_128_CBC_SHA |  | ping reversed | 4 | pass |
+| L5 tls1.0 DHE-512 | Legacy TLS | ? | TCP error: Connection refused (os error 111) | | | | | | recorded |
+| L6 tls1.0 3DES | Legacy TLS | ok | ok | TLSv1 | TLS_RSA_WITH_3DES_EDE_CBC_SHA |  | greeting+NOOP | 3 | pass |
+| L7 tls1.0 RC4 | Legacy TLS | NoSharedCipher | NoSharedCipher |  |  | none |  | 1 | pass |
+| L8 modern server via legacy backend | Legacy TLS | ok | ok | TLSv1.3 | TLS_AES_256_GCM_SHA384 |  | ping reversed | 2 | pass |
+| L9 tls1.0 RSA-1024 SHA-1 cert, OS trust | Legacy TLS | ? | Cert[ObsoleteAlgorithm] |  |  | Legacy TLS + pin |  | 2 | recorded |
+| L10 tls1.0 RSA-1024 SHA-1 cert, pinned | Legacy TLS + pinned certificate | ok | ok | TLSv1 | TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA |  | ping reversed | 2 | pass |
+| L11 self-signed, OS trust | Legacy TLS | Cert[SelfSigned] | Cert[SelfSigned] |  |  | Pin certificate |  | 2 | pass |
+| L12 expired, OS trust | Legacy TLS | Cert[Expired] | Cert[Expired] |  |  | Pin certificate |  | 2 | pass |
+| L13 wrong name, OS trust | Legacy TLS | Cert[WrongHostName] | Cert[WrongHostName] |  |  | Pin certificate |  | 2 | pass |
+| L14 unknown issuer, OS trust | Legacy TLS | Cert[UnknownIssuer] | Cert[UnknownIssuer] |  |  | Pin certificate |  | 2 | pass |
+| K1 tls1.0 without SECLEVEL=0 | Legacy TLS | ? | ProtocolTooOld |  |  | none |  | 1 | recorded |
+| K2 tls1.0 with min TLS 1.2 | Legacy TLS | ProtocolTooOld | ProtocolTooOld |  |  | none |  | 1 | pass |
+| K3 DHE-1024 without SECLEVEL=0 | Legacy TLS | ? | WeakKeyExchange |  |  | none |  | 2 | recorded |
+| K4 3DES without SECLEVEL=0 | Legacy TLS | ? | ProtocolTooOld |  |  | none |  | 1 | recorded |
+| R3 no-RFC5746 server, legacy without LEGACY_SERVER_CONNECT | Legacy TLS | InsecureRenegotiation | InsecureRenegotiation |  |  | none |  | 11 | pass |
+| T1 STARTTLS modern, rustls | Strict | ok | ok | TLSv1_3 | TLS13_AES_256_GCM_SHA384 |  | CAPABILITY after TLS | 30 | pass |
+| T2 no STARTTLS offered, rustls | Strict | StartTlsNotOffered | StartTlsNotOffered |  |  | none |  | 0 | pass |
+| T3 no STARTTLS offered, openssl | Legacy TLS | StartTlsNotOffered | StartTlsNotOffered |  |  | none |  | 1 | pass |
+| T4 STARTTLS to tls1.0, rustls | Strict | ProtocolTooOld | ProtocolTooOld |  |  | Legacy TLS |  | 1 | pass |
+| T5 STARTTLS to tls1.0, openssl | Legacy TLS | ok | ok | TLSv1 | TLS_RSA_WITH_AES_128_CBC_SHA |  | CAPABILITY after TLS | 3 | pass |
+| T6 STARTTLS injection, rustls | Strict | StartTlsInjection | StartTlsInjection |  |  | none |  | 0 | pass |
+| T7 STARTTLS injection, openssl | Legacy TLS | StartTlsInjection | StartTlsInjection |  |  | none |  | 0 | pass |
+| T8 STARTTLS self-signed, rustls pin | Pinned certificate | ok | ok | TLSv1_3 | TLS13_AES_256_GCM_SHA384 |  | CAPABILITY after TLS | 2 | pass |
+| T9 STARTTLS self-signed, openssl pin | Legacy TLS + pinned certificate | ok | ok | TLSv1.3 | TLS_AES_256_GCM_SHA384 |  | CAPABILITY after TLS | 3 | pass |
+| T10 STARTTLS self-signed, strict | Strict | Cert[SelfSigned] | Cert[SelfSigned] |  |  | Pin certificate |  | 3 | pass |
+
+Failure details (what the SEC-4 dialog and the diagnostic log would get):
+
+- L7 tls1.0 RC4: NoSharedCipher via OpenSsl; library said: ssl/tls alert handshake failure
+- L9 tls1.0 RSA-1024 SHA-1 cert, OS trust: Certificate([ObsoleteAlgorithm]) via OpenSsl; library said: certificate verify failed; verifier: InvalidCertificate(UnsupportedSignatureAlgorithmContext { signature_algorithm_id: [6, 9, 42, 134, 72, 134, 247, 13, 1, 1, 5, 5, 0], supported_algorithms: [0x06082a8648ce3d040302, 0x06082a8648ce3d040303, 0x06082a8648ce3d040304, 0x06082a8648ce3d040302, 0x06082a8648ce3d040303, 0x06082a8648ce3d040304, 0x06082a8648ce3d040302, 0x06082a8648ce3d040303, 0x06082a8648ce3d040304, 0x06032b6570, 0x06092a864886f70d01010a3034a00f300d06096086480165030402010500a11c301a06092a864886f70d010108300d06096086480165030402010500a203020120, 0x06092a864886f70d01010a3034a00f300d06096086480165030402020500a11c301a06092a864886f70d010108300d06096086480165030402020500a203020130, 0x06092a864886f70d01010a3034a00f300d06096086480165030402030500a11c301a06092a864886f70d010108300d06096086480165030402030500a203020140, 0x06092a864886f70d01010b0500, 0x06092a864886f70d01010c0500, 0x06092a864886f70d01010d0500, 0x06092a864886f70d01010b, 0x06092a864886f70d01010c, 0x06092a864886f70d01010d, 0x0609608648016503040311, 0x0609608648016503040312, 0x0609608648016503040313] })
+  - subject `CN=localhost, O=MailSave spike`, issuer `CN=Spike Trusted CA, O=MailSave spike`, valid Fri, 18 Dec 2026 16:31:09 +0000 to Sun, 17 Jan 2027 16:31:09 +0000, names ["localhost", "127.0.0.1"], sha1WithRSAEncryption 1024-bit, self-signed false, SHA-256 50:CA:DA:2C:C5:88:1D:F9:8E:49:59:6D:40:C9:D1:55:B9:52:EC:A2:AA:C0:CA:4E:06:8E:94:4A:7D:15:E3:60
+- L11 self-signed, OS trust: Certificate([SelfSigned]) via OpenSsl; library said: certificate verify failed; verifier: InvalidCertificate(Other(OtherError(CaUsedAsEndEntity)))
+  - subject `CN=localhost, O=MailSave spike`, issuer `CN=localhost, O=MailSave spike`, valid Fri, 18 Dec 2026 16:31:09 +0000 to Sun, 17 Jan 2027 16:31:09 +0000, names ["localhost", "127.0.0.1"], sha256WithRSAEncryption 2048-bit, self-signed true, SHA-256 86:4A:58:0B:3B:F7:00:A8:31:FE:AE:72:01:4B:96:CD:82:3B:0F:DD:0B:2A:C0:8B:A8:F7:E7:34:42:D8:8A:16
+- L12 expired, OS trust: Certificate([Expired]) via OpenSsl; library said: certificate verify failed; verifier: InvalidCertificate(ExpiredContext { time: UnixTime(1797611481), not_after: UnixTime(1609459200) })
+  - subject `CN=localhost, O=MailSave spike`, issuer `CN=Spike Trusted CA, O=MailSave spike`, valid Wed, 01 Jan 2020 00:00:00 +0000 to Fri, 01 Jan 2021 00:00:00 +0000, names ["localhost", "127.0.0.1"], sha256WithRSAEncryption 2048-bit, self-signed false, SHA-256 CB:66:79:9A:DD:D9:71:07:57:BE:D7:80:D4:BB:80:F1:99:CC:47:85:26:BF:B7:FF:BA:97:BE:01:14:32:38:E8
+- L13 wrong name, OS trust: Certificate([WrongHostName]) via OpenSsl; library said: certificate verify failed; verifier: InvalidCertificate(NotValidForNameContext { expected: DnsName("localhost"), presented: ["DnsName(\"mail.wrong.example\")"] })
+  - subject `CN=mail.wrong.example, O=MailSave spike`, issuer `CN=Spike Trusted CA, O=MailSave spike`, valid Fri, 18 Dec 2026 16:31:08 +0000 to Sun, 17 Jan 2027 16:31:08 +0000, names ["mail.wrong.example"], sha256WithRSAEncryption 2048-bit, self-signed false, SHA-256 94:3F:D0:D8:CD:84:EF:B9:3C:B7:4F:1B:C1:42:58:5D:E4:54:4B:44:F9:5B:FB:A8:67:1E:A9:E9:6B:E5:0F:71
+- L14 unknown issuer, OS trust: Certificate([UnknownIssuer]) via OpenSsl; library said: certificate verify failed; verifier: InvalidCertificate(UnknownIssuer)
+  - subject `CN=localhost, O=MailSave spike`, issuer `CN=Spike Untrusted CA, O=MailSave spike`, valid Fri, 18 Dec 2026 16:31:09 +0000 to Sun, 17 Jan 2027 16:31:09 +0000, names ["localhost", "127.0.0.1"], sha256WithRSAEncryption 2048-bit, self-signed false, SHA-256 14:67:27:30:09:CD:28:C1:68:C9:FB:AB:FA:42:E4:A8:6C:30:B8:A7:DE:DE:7E:E4:1E:C8:E2:C9:88:F9:63:07
+- K1 tls1.0 without SECLEVEL=0: ProtocolTooOld via OpenSsl; library said: tlsv1 alert protocol version
+- K2 tls1.0 with min TLS 1.2: ProtocolTooOld via OpenSsl; library said: tlsv1 alert protocol version
+- K3 DHE-1024 without SECLEVEL=0: WeakKeyExchange via OpenSsl; library said: dh key too small
+- K4 3DES without SECLEVEL=0: ProtocolTooOld via OpenSsl; library said: tlsv1 alert protocol version
+- R3 no-RFC5746 server, legacy without LEGACY_SERVER_CONNECT: InsecureRenegotiation via OpenSsl; library said: unsafe legacy renegotiation disabled
+- T2 no STARTTLS offered, rustls: StartTlsNotOffered via None; library said: STARTTLS not in CAPABILITY
+- T3 no STARTTLS offered, openssl: StartTlsNotOffered via None; library said: STARTTLS not in CAPABILITY
+- T4 STARTTLS to tls1.0, rustls: ProtocolTooOld via Rustls; library said: AlertReceived(ProtocolVersion)
+- T6 STARTTLS injection, rustls: StartTlsInjection via None; library said: data arrived after STARTTLS OK before the handshake
+- T7 STARTTLS injection, openssl: StartTlsInjection via None; library said: data arrived after STARTTLS OK before the handshake
+- T10 STARTTLS self-signed, strict: Certificate([SelfSigned]) via Rustls; library said: InvalidCertificate(Other(OtherError(CaUsedAsEndEntity)))
+  - subject `CN=localhost, O=MailSave spike`, issuer `CN=localhost, O=MailSave spike`, valid Fri, 18 Dec 2026 16:31:09 +0000 to Sun, 17 Jan 2027 16:31:09 +0000, names ["localhost", "127.0.0.1"], sha256WithRSAEncryption 2048-bit, self-signed true, SHA-256 86:4A:58:0B:3B:F7:00:A8:31:FE:AE:72:01:4B:96:CD:82:3B:0F:DD:0B:2A:C0:8B:A8:F7:E7:34:42:D8:8A:16
+
+all expectations met
+
+## SSLv3
+
+```text
+s_server: Unknown option: -ssl3
+#  define OPENSSL_NO_SSL3
+#  define OPENSSL_NO_SSL3_METHOD
+```
+
+## Test server start-up errors
+
+```text
+/tmp/tmp.I1VyhZT64c/certs/logs/expired.log:40679DEB717F0000:error:0A000415:SSL routines:ssl3_read_bytes:sslv3 alert certificate expired:../ssl/record/rec_layer_s3.c:1599:SSL alert number 45
+/tmp/tmp.I1VyhZT64c/certs/logs/expired.log:40679DEB717F0000:error:0A000415:SSL routines:ssl3_read_bytes:sslv3 alert certificate expired:../ssl/record/rec_layer_s3.c:1599:SSL alert number 45
+/tmp/tmp.I1VyhZT64c/certs/logs/expired.log:40679DEB717F0000:error:0A000415:SSL routines:ssl3_read_bytes:sslv3 alert certificate expired:../ssl/record/rec_layer_s3.c:1599:SSL alert number 45
+/tmp/tmp.I1VyhZT64c/certs/logs/impostor.log:connection: decrypt_error
+/tmp/tmp.I1VyhZT64c/certs/logs/impostor.log:connection: decrypt_error
+/tmp/tmp.I1VyhZT64c/certs/logs/selfsigned.log:4067706A397F0000:error:0A000416:SSL routines:ssl3_read_bytes:sslv3 alert certificate unknown:../ssl/record/rec_layer_s3.c:1599:SSL alert number 46
+/tmp/tmp.I1VyhZT64c/certs/logs/selfsigned.log:4067706A397F0000:error:0A000418:SSL routines:ssl3_read_bytes:tlsv1 alert unknown ca:../ssl/record/rec_layer_s3.c:1599:SSL alert number 48
+/tmp/tmp.I1VyhZT64c/certs/logs/selfsigned.log:4067706A397F0000:error:0A000419:SSL routines:ssl3_read_bytes:tlsv1 alert access denied:../ssl/record/rec_layer_s3.c:1599:SSL alert number 49
+/tmp/tmp.I1VyhZT64c/certs/logs/selfsigned.log:4067706A397F0000:error:0A000418:SSL routines:ssl3_read_bytes:tlsv1 alert unknown ca:../ssl/record/rec_layer_s3.c:1599:SSL alert number 48
+/tmp/tmp.I1VyhZT64c/certs/logs/selfsigned.log:4067706A397F0000:error:0A000418:SSL routines:ssl3_read_bytes:tlsv1 alert unknown ca:../ssl/record/rec_layer_s3.c:1599:SSL alert number 48
+/tmp/tmp.I1VyhZT64c/certs/logs/starttls-inject.log:connection: the handshake failed: Connection reset by peer (os error 104)
+/tmp/tmp.I1VyhZT64c/certs/logs/starttls-inject.log:connection: the handshake failed: Connection reset by peer (os error 104)
+/tmp/tmp.I1VyhZT64c/certs/logs/starttls-inject.log:connection: the handshake failed: Connection reset by peer (os error 104)
+/tmp/tmp.I1VyhZT64c/certs/logs/starttls-inject.log:connection: the handshake failed: Connection reset by peer (os error 104)
+/tmp/tmp.I1VyhZT64c/certs/logs/starttls-selfsigned.log:connection: the handshake failed: error:0A000416:SSL routines:ssl3_read_bytes:ssl/tls alert certificate unknown:ssl/record/rec_layer_s3.c:918:SSL
+/tmp/tmp.I1VyhZT64c/certs/logs/starttls-selfsigned.log:connection: the handshake failed: error:0A000416:SSL routines:ssl3_read_bytes:ssl/tls alert certificate unknown:ssl/record/rec_layer_s3.c:918:SSL
+/tmp/tmp.I1VyhZT64c/certs/logs/starttls-tls10.log:connection: the handshake failed: error:0A000102:SSL routines:tls_early_post_process_client_hello:unsupported protocol:ssl/statem/statem_srvr.c:1924:
+/tmp/tmp.I1VyhZT64c/certs/logs/starttls-tls10.log:connection: the handshake failed: error:0A000102:SSL routines:tls_early_post_process_client_hello:unsupported protocol:ssl/statem/statem_srvr.c:1924:
+/tmp/tmp.I1VyhZT64c/certs/logs/tls10-3des.log:connection: the handshake failed: error:0A000102:SSL routines:tls_early_post_process_client_hello:unsupported protocol:ssl/statem/statem_srvr.c:1924:
+/tmp/tmp.I1VyhZT64c/certs/logs/tls10-3des.log:connection: the handshake failed: error:0A000102:SSL routines:tls_early_post_process_client_hello:unsupported protocol:ssl/statem/statem_srvr.c:1924:
+/tmp/tmp.I1VyhZT64c/certs/logs/tls10-3des.log:connection: the handshake failed: error:0A000102:SSL routines:tls_early_post_process_client_hello:unsupported protocol:ssl/statem/statem_srvr.c:1924:
+/tmp/tmp.I1VyhZT64c/certs/logs/tls10-dhe512.log:Error: ErrorStack([Error { code: 50331816, library: "digital envelope routines", function: "EVP_PKEY_get_security_bits", reason: "unknown security bits"
+/tmp/tmp.I1VyhZT64c/certs/logs/tls10-old-cert.log:40B73072407F0000:error:0A000438:SSL routines:ssl3_read_bytes:tlsv1 alert internal error:../ssl/record/rec_layer_s3.c:1599:SSL alert number 80
+/tmp/tmp.I1VyhZT64c/certs/logs/tls10-old-cert.log:40B73072407F0000:error:0A000438:SSL routines:ssl3_read_bytes:tlsv1 alert internal error:../ssl/record/rec_layer_s3.c:1599:SSL alert number 80
+/tmp/tmp.I1VyhZT64c/certs/logs/tls10-rc4.log:connection: the handshake failed: error:0A0000C1:SSL routines:tls_post_process_client_hello:no shared cipher:ssl/statem/statem_srvr.c:2509:
+/tmp/tmp.I1VyhZT64c/certs/logs/tls10.log:40374921B47F0000:error:0A000102:SSL routines:tls_early_post_process_client_hello:unsupported protocol:../ssl/statem/statem_srvr.c:1657:
+/tmp/tmp.I1VyhZT64c/certs/logs/tls10.log:40374921B47F0000:error:0A000102:SSL routines:tls_early_post_process_client_hello:unsupported protocol:../ssl/statem/statem_srvr.c:1657:
+/tmp/tmp.I1VyhZT64c/certs/logs/tls10.log:40374921B47F0000:error:0A000102:SSL routines:tls_early_post_process_client_hello:unsupported protocol:../ssl/statem/statem_srvr.c:1657:
+/tmp/tmp.I1VyhZT64c/certs/logs/tls10.log:40374921B47F0000:error:0A000102:SSL routines:tls_early_post_process_client_hello:unsupported protocol:../ssl/statem/statem_srvr.c:1657:
+/tmp/tmp.I1VyhZT64c/certs/logs/tls10.log:40374921B47F0000:error:0A000102:SSL routines:tls_early_post_process_client_hello:unsupported protocol:../ssl/statem/statem_srvr.c:1657:
+/tmp/tmp.I1VyhZT64c/certs/logs/tls11.log:4077C2FBC97F0000:error:0A000102:SSL routines:tls_early_post_process_client_hello:unsupported protocol:../ssl/statem/statem_srvr.c:1657:
+/tmp/tmp.I1VyhZT64c/certs/logs/tls12-dhe1024.log:400798003E7F0000:error:0A0000C1:SSL routines:tls_post_process_client_hello:no shared cipher:../ssl/statem/statem_srvr.c:2220:
+/tmp/tmp.I1VyhZT64c/certs/logs/tls12-dhe1024.log:400798003E7F0000:error:0A000410:SSL routines:ssl3_read_bytes:sslv3 alert handshake failure:../ssl/record/rec_layer_s3.c:1599:SSL alert number 40
+/tmp/tmp.I1VyhZT64c/certs/logs/tls12-dhe1024.log:400798003E7F0000:error:0A000410:SSL routines:ssl3_read_bytes:sslv3 alert handshake failure:../ssl/record/rec_layer_s3.c:1599:SSL alert number 40
+/tmp/tmp.I1VyhZT64c/certs/logs/tls12-rsa-cbc-sha1.log:40A780CDC77F0000:error:0A0000C1:SSL routines:tls_post_process_client_hello:no shared cipher:../ssl/statem/statem_srvr.c:2220:
+/tmp/tmp.I1VyhZT64c/certs/logs/unknownissuer.log:406755B31A7F0000:error:0A000418:SSL routines:ssl3_read_bytes:tlsv1 alert unknown ca:../ssl/record/rec_layer_s3.c:1599:SSL alert number 48
+/tmp/tmp.I1VyhZT64c/certs/logs/unknownissuer.log:406755B31A7F0000:error:0A000418:SSL routines:ssl3_read_bytes:tlsv1 alert unknown ca:../ssl/record/rec_layer_s3.c:1599:SSL alert number 48
+/tmp/tmp.I1VyhZT64c/certs/logs/unknownissuer.log:406755B31A7F0000:error:0A000418:SSL routines:ssl3_read_bytes:tlsv1 alert unknown ca:../ssl/record/rec_layer_s3.c:1599:SSL alert number 48
+/tmp/tmp.I1VyhZT64c/certs/logs/wrongname.log:4077B737127F0000:error:0A000412:SSL routines:ssl3_read_bytes:sslv3 alert bad certificate:../ssl/record/rec_layer_s3.c:1599:SSL alert number 42
+/tmp/tmp.I1VyhZT64c/certs/logs/wrongname.log:4077B737127F0000:error:0A000438:SSL routines:ssl3_read_bytes:tlsv1 alert internal error:../ssl/record/rec_layer_s3.c:1599:SSL alert number 80
+/tmp/tmp.I1VyhZT64c/certs/logs/wrongname.log:4077B737127F0000:error:0A000438:SSL routines:ssl3_read_bytes:tlsv1 alert internal error:../ssl/record/rec_layer_s3.c:1599:SSL alert number 80
+```

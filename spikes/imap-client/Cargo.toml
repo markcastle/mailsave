@@ -1,0 +1,28 @@
+[package]
+name = "spike-imap-client"
+version = "0.0.0"
+edition = "2024"
+publish = false
+description = "M0 spike 1: which IMAP client library MailSave builds on. Throwaway; see docs/adr/0001."
+
+# Standalone: not part of the MailSave workspace.
+[workspace]
+
+[dependencies]
+async-imap = { version = "=0.12.0", default-features = false, features = ["runtime-tokio"] }
+# Without the default `stream` feature: we drive the sans-I/O state machine ourselves.
+imap-next = { version = "=0.3.4", default-features = false, features = ["starttls", "ext_namespace", "ext_id"] }
+chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
+sha2 = "0.10"
+# Found during the spike: streaming FETCH/APPEND coroutines on imap-codec.
+io-imap = { version = "=0.12.0", default-features = false, features = ["std"] }
+tokio = { version = "1", features = ["full"] }
+futures = "0.3"
+anyhow = "1"
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "logging", "tls12"] }
+tokio-openssl = "0.6"
+openssl = "0.10"
+
+[features]
+# Build imap-next with UTF8=ACCEPT support, to compare 8-bit folder-name handling.
+next-utf8 = ["imap-next/ext_utf8"]

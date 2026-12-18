@@ -1,0 +1,9 @@
+# Raw UTF-8 folder name sent without UTF8=ACCEPT having been enabled (spec IM-4, LG-6).
+# scenario: list
+S: * OK [CAPABILITY IMAP4rev1] fake ready
+C: LOGIN
+S: {tag} OK logged in
+C: LIST
+S: * LIST (\HasNoChildren) "/" "Caf\xc3\xa9"
+S: * LIST (\HasNoChildren) "/" Sent
+S: {tag} OK list done

@@ -1,0 +1,10 @@
+# Raw 8-bit folder name sent as an atom (spec LG-6).
+# scenario: list
+S: * OK [CAPABILITY IMAP4rev1] fake ready
+C: LOGIN
+S: {tag} OK logged in
+C: LIST
+S: * LIST (\HasNoChildren) "/" INBOX
+S: * LIST (\HasNoChildren) "/" Caf\xe9
+S: * LIST (\HasNoChildren) "/" Sent
+S: {tag} OK list done

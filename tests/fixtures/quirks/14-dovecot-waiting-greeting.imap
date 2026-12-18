@@ -1,0 +1,16 @@
+# Observed from Dovecot 2.3.21 on its first connection: a placeholder greeting, then the real one as an untagged OK.
+# scenario: fetch
+# expect-body: From: a@example.test\r\n\r\nbody\r\n
+S: * OK Waiting for authentication process to respond..
+S: * OK [CAPABILITY IMAP4rev1 UIDPLUS] Dovecot (Ubuntu) ready.
+C: LOGIN
+S: {tag} OK logged in
+C: EXAMINE
+S: * 1 EXISTS
+S: * OK [UIDVALIDITY 42] UIDs valid
+S: {tag} OK [READ-ONLY] examined
+C: FETCH
+S: * 1 FETCH (UID 1 FLAGS () INTERNALDATE "01-Feb-2020 12:34:56 +0100" RFC822.SIZE 30 BODY[] {len:next}
+SR: From: a@example.test\r\n\r\nbody\r\n
+S: )
+S: {tag} OK fetch done

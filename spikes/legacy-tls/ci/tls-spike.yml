@@ -1,0 +1,131 @@
+# CI job that proves ADR 0002 on the real runners. NOT YET RUN: this file was
+# written on Linux and has only been checked by reading. Copy it to
+# .github/workflows/ to run it (manual trigger only).
+#
+# Before merging: pin every action to a full commit SHA (spec RP-9). The tags
+# below are placeholders because the SHAs were not looked up in the spike.
+name: tls-spike
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tls-spike:
+    name: tls-spike (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Oldest supported Ubuntu LTS (spec 14.1). Trust via SSL_CERT_FILE,
+          # which the Linux platform verifier honours.
+          - os: ubuntu-22.04
+            trust: env
+          # On Windows and macOS the spike CA is passed to the OS verifier as
+          # an extra anchor: adding it to the system store without a prompt
+          # is not reliable on macOS runners.
+          - os: windows-latest
+            trust: extra-root
+          - os: macos-latest
+            trust: extra-root
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+        working-directory: spikes/legacy-tls
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/.targets/spike-tls
+      # Git Bash would otherwise rewrite "/CN=..." arguments to openssl into
+      # Windows paths.
+      MSYS_NO_PATHCONV: "1"
+      CARGO_TERM_COLOR: never
+    steps:
+      - uses: actions/checkout@v4 # pin to SHA
+      - uses: dtolnay/rust-toolchain@stable # pin to SHA
+        with:
+          targets: ${{ runner.os == 'macOS' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+      - uses: actions/setup-python@v5 # pin to SHA
+        with:
+          python-version: "3.12"
+
+      - name: "Windows: Strawberry Perl, NASM, static C runtime"
+        if: runner.os == 'Windows'
+        run: |
+          # openssl-src runs perl Configure; the MSYS perl in Git Bash is
+          # known to break OpenSSL's Windows build, so force Strawberry Perl.
+          echo "OPENSSL_SRC_PERL=C:/Strawberry/perl/bin/perl.exe" >> "$GITHUB_ENV"
+          /c/Strawberry/perl/bin/perl.exe -v | sed -n 2p
+          # Without nasm openssl-src configures no-asm (slower, still works).
+          choco install nasm -y --no-progress
+          echo "C:/Program Files/NASM" >> "$GITHUB_PATH"
+          # Same flag the release pipeline uses for the CLI.
+          echo "RUSTFLAGS=-C target-feature=+crt-static" >> "$GITHUB_ENV"
+          echo "PYTHON=python" >> "$GITHUB_ENV"
+          which openssl && openssl version
+
+      - name: "macOS: OpenSSL 3 CLI for the fixtures (system one is LibreSSL)"
+        if: runner.os == 'macOS'
+        run: |
+          echo "$(brew --prefix openssl@3)/bin" >> "$GITHUB_PATH"
+
+      - name: Clean build, timed
+        run: |
+          start=$(date +%s)
+          cargo build --release --locked
+          echo "build seconds: $(( $(date +%s) - start ))"
+          grep -ho '"./Configure".*' "$CARGO_TARGET_DIR"/release/build/openssl-sys-*/output | head -1
+          grep -h "Enable the assembly" "$CARGO_TARGET_DIR"/release/build/openssl-sys-*/output || echo "openssl asm: not reported (no-asm on MSVC means nasm was not found)"
+          ls -l "$CARGO_TARGET_DIR/release/"
+
+      - name: Strict-only build, for the size comparison
+        run: |
+          cargo build --release --locked --no-default-features --bin probe \
+            --target-dir "$CARGO_TARGET_DIR-strict"
+          ls -l "$CARGO_TARGET_DIR-strict/release/"
+
+      - name: "Windows: prove the C runtime is static (no VCRUNTIME/UCRT DLL)"
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          $dumpbin = Get-ChildItem "$vs\VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe" | Select-Object -First 1
+          & $dumpbin /dependents "$env:CARGO_TARGET_DIR\release\probe.exe" | Tee-Object -FilePath deps.txt
+          if (Select-String -Path deps.txt -Pattern 'VCRUNTIME|MSVCP|api-ms-win-crt|ucrtbase') { throw 'dynamic C runtime found' }
+
+      - name: Connection matrix (native architecture)
+        run: |
+          mkdir -p evidence
+          TRUST_MODE=${{ matrix.trust }} scripts/run.sh | tee "evidence/${{ matrix.os }}.txt"
+
+      - name: "macOS: universal binary, and the x86_64 half under Rosetta"
+        if: runner.os == 'macOS'
+        run: |
+          cargo build --release --locked --bin probe --target aarch64-apple-darwin
+          cargo build --release --locked --bin probe --target x86_64-apple-darwin
+          lipo -create -output probe-universal \
+            "$CARGO_TARGET_DIR/aarch64-apple-darwin/release/probe" \
+            "$CARGO_TARGET_DIR/x86_64-apple-darwin/release/probe"
+          lipo -info probe-universal
+          ls -l probe-universal
+          if arch -x86_64 /usr/bin/true 2>/dev/null; then
+            # run.sh calls "$probe" as one word, so wrap arch -x86_64 in a script.
+            printf '#!/bin/sh\nexec arch -x86_64 "%s" "$@"\n' "$PWD/probe-universal" > probe-x86
+            chmod +x probe-x86
+            PROBE="$PWD/probe-x86" TRUST_MODE=extra-root scripts/run.sh | tee evidence/macos-x86_64-rosetta.txt
+          else
+            echo "Rosetta not available: x86_64 half built but NOT run (label Intel untested)"
+          fi
+
+      - name: OS trust store with a real public certificate
+        # The one external host: github.com is already contacted by checkout.
+        run: |
+          "$CARGO_TARGET_DIR/release/probe" . --os-store-check github.com:443 | tee -a "evidence/${{ matrix.os }}.txt"
+
+      - uses: actions/upload-artifact@v4 # pin to SHA
+        if: always()
+        with:
+          name: tls-spike-${{ matrix.os }}
+          path: spikes/legacy-tls/evidence/

@@ -1,0 +1,11 @@
+# Tagged OK whose response code is never closed with ].
+# scenario: append
+S: * OK [CAPABILITY IMAP4rev1 UIDPLUS] fake ready
+C: LOGIN
+S: {tag} OK logged in
+C: APPEND
+S: + go ahead
+CL: Subject: q
+CL: (blank line)
+CL: body
+S: {tag} OK [APPENDUID 42 7 Append completed

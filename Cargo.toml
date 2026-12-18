@@ -1,0 +1,63 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "src-tauri"]
+# Spikes are throwaway experiments with their own lock files; see docs/adr.
+exclude = ["spikes"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.90"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/markcastle/mailsave"
+
+# One list of versions for the whole workspace. A crate asks for what it
+# needs with `name.workspace = true`. Add a line here only with a comment
+# saying what it is for if that is not obvious from the name.
+[workspace.dependencies]
+clap = { version = "4", features = ["derive"] }
+rusqlite = { version = "0.43", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"
+tempfile = "3"
+thiserror = "2"
+uuid = { version = "1", features = ["v4", "serde"] }
+# Release tooling and `mailsave update` (crates/xtask, mailsave-update,
+# mailsave-cli). The updater's own crate, for the CLI to use.
+mailsave-update = { path = "crates/mailsave-update" }
+# Checks the minisign signature on a downloaded `mailsave` program. The same
+# crate tauri-plugin-updater uses for the desktop app. MIT, no dependencies.
+minisign-verify = "0.3"
+# Reads the changelog's headings in the release tooling.
+regex = "1"
+# Swaps the running `mailsave` program for its new version in one step.
+self-replace = "1"
+# HTTPS to GitHub for `mailsave update`, trusting the certificates the
+# operating system trusts (offices that inspect traffic install their own).
+ureq = { version = "3", features = ["platform-verifier"] }
+# The desktop shell (src-tauri). Tauri 2 and the official plugins it uses:
+# logging to a file, opening release notes in the system browser from Rust,
+# and the signed in-app updater.
+log = "0.4"
+semver = "1"
+tauri = { version = "2", features = [] }
+tauri-build = { version = "2", features = [] }
+tauri-plugin-log = "2"
+tauri-plugin-opener = "2"
+tauri-plugin-updater = "2"
+# The shell's timers (the first update check and the hourly one).
+tokio = { version = "1", features = ["time"] }
+
+# Panicking on bad input is a bug in a tool people trust with their mail.
+# Tests may unwrap; see the cfg_attr at the top of each crate.
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"

@@ -1,0 +1,22 @@
+[package]
+name = "mailsave-update"
+description = "Finds, checks and installs a newer `mailsave` command-line program from MailSave's GitHub releases."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+minisign-verify.workspace = true
+self-replace.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+# Stages the new program in a private, uniquely named file before the swap.
+tempfile.workspace = true
+thiserror.workspace = true
+ureq.workspace = true

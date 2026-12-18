@@ -1,0 +1,17 @@
+# Untagged responses no RFC defines, before the FETCH data.
+# scenario: fetch
+# expect-body: From: a@example.test\r\n\r\nbody\r\n
+S: * OK [CAPABILITY IMAP4rev1 UIDPLUS] fake ready
+C: LOGIN
+S: {tag} OK logged in
+C: EXAMINE
+S: * 1 EXISTS
+S: * OK [UIDVALIDITY 42] UIDs valid
+S: {tag} OK [READ-ONLY] examined
+C: FETCH
+S: * XSERVERINFO load=0.5 (busy)
+S: * 1 XWEIRD foo bar
+S: * 1 FETCH (UID 1 FLAGS () INTERNALDATE "01-Feb-2020 12:34:56 +0100" RFC822.SIZE 30 BODY[] {len:next}
+SR: From: a@example.test\r\n\r\nbody\r\n
+S: )
+S: {tag} OK fetch done
