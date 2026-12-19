@@ -35,7 +35,7 @@ What is really built and tested, as of 19 December 2026. The [specification](SPE
 | IMAP client library choice | Decided | [ADR 0001](adr/0001-imap-client-library.md), from experiments against Dovecot 2.3.21 |
 | TLS backends and security profiles | Decided | [ADR 0002](adr/0002-tls-backends-and-security-profiles.md), from about 50 connection cases on Linux |
 
-Whole workspace on Linux, 19 December 2026: `cargo fmt`, `cargo clippy -D warnings` and all tests pass. Line coverage of the gated crates is 97%.
+Whole workspace on Linux, 19 December 2026: `cargo fmt`, `cargo clippy -D warnings` and all tests pass (700 passed, 12 ignored because they need a real server or keyring). Line coverage of the gated crates is 97.9%; UI line coverage is 98.4%.
 
 ## M1 in detail
 
