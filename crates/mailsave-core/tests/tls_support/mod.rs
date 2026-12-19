@@ -119,8 +119,18 @@ fn leaf_params(names: &[&str], from: i32, until: i32) -> CertificateParams {
     let mut params = CertificateParams::new(names.iter().map(|n| (*n).to_string()).collect::<Vec<_>>()).unwrap();
     params.distinguished_name.push(DnType::CommonName, names[0]);
     params.extended_key_usages = vec![ExtendedKeyUsagePurpose::ServerAuth];
-    params.not_before = date_time_ymd(from, 1, 1);
-    params.not_after = date_time_ymd(until, 1, 1);
+    if (from, until) == (2020, 2099) {
+        // "Valid" test certificates are short-lived on purpose. macOS refuses
+        // a server certificate that is valid for more than 825 days, even
+        // under a root the caller trusts, and reports it only as a generic
+        // failure. A window around today passes on every platform.
+        let now = std::time::SystemTime::now();
+        params.not_before = (now - std::time::Duration::from_secs(24 * 60 * 60)).into();
+        params.not_after = (now + std::time::Duration::from_secs(90 * 24 * 60 * 60)).into();
+    } else {
+        params.not_before = date_time_ymd(from, 1, 1);
+        params.not_after = date_time_ymd(until, 1, 1);
+    }
     params
 }
 
