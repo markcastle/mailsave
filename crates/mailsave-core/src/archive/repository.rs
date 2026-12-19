@@ -40,10 +40,10 @@ use std::io::Read;
 use super::error::ArchiveError;
 use super::manifest::Manifest;
 use super::model::{
-    ArchivedAccount, BackupRunRecord, Flags, FolderRecord, FolderScanOutcome, FolderWireName, MessageRecord, NewFolder,
+    ArchivedAccount, BackupRunRecord, Flags, FolderRecord, FolderTotals, FolderScanOutcome, FolderWireName, MessageRecord, NewFolder,
     NewOccurrence, NewRun, Recorded, RunFolderRecord, RunOutcome, SourceOccurrence, StoredObject,
 };
-use crate::ids::{AccountId, FolderId, LocalUid, ObjectHash, RunId, SourceEpoch, SourceUid};
+use crate::ids::{AccountId, FolderId, LocalUid, MessageId, ObjectHash, RunId, SourceEpoch, SourceUid};
 
 /// Read access to an archive.
 ///
@@ -125,6 +125,37 @@ pub trait ArchiveReader {
     ///
     /// As [`ArchiveReader::accounts`].
     fn known_source_uids(&self, folder: FolderId, epoch: SourceEpoch) -> Result<Vec<SourceUid>, ArchiveError>;
+
+    /// A page of the occurrences that `run` stored, in the order they were
+    /// stored: at most `limit` of them after the occurrence `after` (`None`
+    /// starts at the beginning). An empty page means the end. A backup uses
+    /// it to check what it has just written.
+    ///
+    /// # Errors
+    ///
+    /// As [`ArchiveReader::accounts`].
+    fn run_messages(
+        &self,
+        run: RunId,
+        after: Option<MessageId>,
+        limit: u32,
+    ) -> Result<Vec<MessageRecord>, ArchiveError>;
+
+    /// How many occurrences a folder holds, how many are still on the
+    /// source, and their bytes.
+    ///
+    /// # Errors
+    ///
+    /// As [`ArchiveReader::accounts`].
+    fn folder_totals(&self, folder: FolderId) -> Result<FolderTotals, ArchiveError>;
+
+    /// The number of distinct stored messages in the archive and the bytes
+    /// they take on disk, as `(messages, bytes)`.
+    ///
+    /// # Errors
+    ///
+    /// As [`ArchiveReader::accounts`].
+    fn object_totals(&self) -> Result<(u64, u64), ArchiveError>;
 
     /// The exact bytes of a stored message, checked against their hash.
     ///

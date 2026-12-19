@@ -59,7 +59,8 @@ use super::layout::{DIRECTORY_SUFFIX, EntryKind, Layout, inspect, inspect_as};
 use super::lock::WriterLock;
 use super::manifest::Manifest;
 use super::model::{
-    ArchivedAccount, BackupRunRecord, FinalRunStatus, Flags, FolderRecord, FolderScanOutcome, FolderWireName,
+    ArchivedAccount, BackupRunRecord, FinalRunStatus, Flags, FolderRecord, FolderScanOutcome, FolderTotals,
+    FolderWireName,
     MAX_NOTE_BYTES, MessageRecord, NewFolder, NewOccurrence, NewRun, ObjectOrigin, Recorded, RunFolderRecord,
     RunOutcome, RunStatus, ScanStatus, SourceOccurrence, StoredObject,
 };
@@ -70,7 +71,9 @@ use super::repository::{ArchiveReader, ArchiveWriter};
 use super::uidset;
 use super::verify::{self, VerifyProgress, VerifyReport};
 use crate::clock::{Clock, Timestamp};
-use crate::ids::{AccountId, ArchiveId, FolderId, LocalUid, ObjectHash, RunId, SourceEpoch, SourceUid};
+use crate::ids::{
+    AccountId, ArchiveId, FolderId, LocalUid, MessageId, ObjectHash, RunId, SourceEpoch, SourceUid,
+};
 
 /// What was found when an archive was opened for writing.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

@@ -127,6 +127,13 @@ uuid_id!(
     "run ID"
 );
 
+uuid_id!(
+    /// Identifies one job (a backup today; restores and migrations later)
+    /// in the application database.
+    JobId,
+    "job ID"
+);
+
 macro_rules! row_id {
     ($(#[$doc:meta])* $name:ident, $kind:literal) => {
         $(#[$doc])*

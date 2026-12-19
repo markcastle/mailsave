@@ -92,7 +92,7 @@ mod reader;
 mod rebuild;
 mod repository;
 mod schema;
-mod uidset;
+pub(crate) mod uidset;
 mod verify;
 mod writer;
 
@@ -111,6 +111,7 @@ pub use layout::{
 pub use manifest::{MAX_MANIFEST_BYTES, Manifest};
 pub use model::{
     ArchivedAccount, BackupRunRecord, BackupScope, DateOrigin, FinalRunStatus, Flags, FolderRecord, FolderScanOutcome,
+    FolderTotals,
     FolderWireName, InternalDate, MAX_ACCOUNT_FIELD_BYTES, MAX_FLAG_BYTES, MAX_FLAGS, MAX_FOLDER_NAME_BYTES,
     MAX_MESSAGE_ID_HINT_BYTES, MAX_NOTE_BYTES, MAX_WARNINGS, MessageRecord, NewFolder, NewOccurrence, NewRun,
     ObjectOrigin, Recorded, RunCounts, RunFolderRecord, RunOutcome, RunStatus, ScanStatus, SourceOccurrence,

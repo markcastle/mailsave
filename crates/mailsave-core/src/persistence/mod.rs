@@ -1,10 +1,10 @@
-//! The application database: saved accounts and settings, kept on this
-//! machine and separate from any archive (specification section 11).
+//! The application database: saved accounts, settings and jobs, kept on
+//! this machine and separate from any archive (specification section 11).
 //!
 //! An archive is the person's mail and must be portable and readable
 //! without MailSave. The application database is the opposite: MailSave's
 //! own working state on one machine (which accounts exist, how to reach
-//! them, the settings, and from a later milestone the jobs). Keeping the two
+//! them, the settings, and the jobs that were asked for). Keeping the two
 //! apart means an archive can be copied, opened read-only or moved to a
 //! new machine without dragging account settings with it, and the app's
 //! state can be rebuilt without touching mail.
@@ -19,13 +19,15 @@
 //! | `lock` | [`AppLock`]: one process runs jobs at a time (DB-4, CLI-3). |
 //! | `accounts` | [`SqliteAccountRepository`]: accounts in and out, only through their validating constructors. |
 //! | `settings` | [`SettingsStore`]: typed settings with defaults. |
+//! | `jobs` | [`JobStore`]: jobs and their folders, every state change checked against the state machine. |
 //! | `error` | [`PersistenceError`]. |
 //!
 //! # What is deliberately not here
 //!
 //! - **Secrets.** No password or token is ever written to this database
 //!   (SE-2). See [`crate::credentials`].
-//! - **Jobs.** The job tables arrive with the job runner.
+//! - **Per-message job state.** A backup's messages are recorded by the
+//!   archive, which is the authority (DB-3); see [`crate::jobs`].
 //!
 //! Everything is synchronous and does not use Tokio, like the archive.
 //! Async callers use a blocking thread.
@@ -33,6 +35,7 @@
 mod accounts;
 mod database;
 mod error;
+mod jobs;
 pub mod location;
 mod lock;
 mod schema;
@@ -41,6 +44,7 @@ mod settings;
 pub use accounts::SqliteAccountRepository;
 pub use database::AppDatabase;
 pub use error::PersistenceError;
+pub use jobs::JobStore;
 pub use location::{DATA_DIR_ENV, DATABASE_FILE, LOCK_FILE, default_data_dir, resolve_data_dir};
 pub use lock::AppLock;
 pub use schema::{LATEST_SCHEMA_VERSION, SCHEMA_MAJOR};

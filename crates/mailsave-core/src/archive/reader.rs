@@ -31,13 +31,14 @@ use super::index::{Index, IndexMode};
 use super::layout::{EntryKind, Layout, MANIFEST_FILE, inspect_as};
 use super::manifest::Manifest;
 use super::model::{
-    ArchivedAccount, BackupRunRecord, FolderRecord, FolderWireName, MessageRecord, RunFolderRecord, SourceOccurrence,
+    ArchivedAccount, BackupRunRecord, FolderRecord, FolderTotals, FolderWireName, MessageRecord, RunFolderRecord,
+    SourceOccurrence,
 };
 use super::object_store::ObjectStore;
 use super::queries;
 use super::repository::ArchiveReader;
 use super::verify::{self, VerifyProgress, VerifyReport};
-use crate::ids::{AccountId, FolderId, LocalUid, ObjectHash, RunId, SourceEpoch, SourceUid};
+use crate::ids::{AccountId, FolderId, LocalUid, MessageId, ObjectHash, RunId, SourceEpoch, SourceUid};
 
 /// The open pieces of an archive that reading and writing share.
 #[derive(Debug)]
@@ -136,6 +137,23 @@ impl ArchiveReader for Core {
         queries::known_source_uids(self.index.conn(), folder, epoch)
     }
 
+    fn run_messages(
+        &self,
+        run: RunId,
+        after: Option<MessageId>,
+        limit: u32,
+    ) -> Result<Vec<MessageRecord>, ArchiveError> {
+        queries::run_messages(self.index.conn(), run, after, limit)
+    }
+
+    fn folder_totals(&self, folder: FolderId) -> Result<FolderTotals, ArchiveError> {
+        queries::folder_totals(self.index.conn(), folder)
+    }
+
+    fn object_totals(&self) -> Result<(u64, u64), ArchiveError> {
+        queries::object_totals(self.index.conn())
+    }
+
     fn read_object(&self, hash: &ObjectHash, max_bytes: u64) -> Result<Vec<u8>, ArchiveError> {
         self.store.read_verified(hash, max_bytes)
     }
@@ -194,6 +212,20 @@ macro_rules! forward_reading_to_core {
             }
             fn known_source_uids(&self, folder: FolderId, epoch: SourceEpoch) -> Result<Vec<SourceUid>, ArchiveError> {
                 self.core.known_source_uids(folder, epoch)
+            }
+            fn run_messages(
+                &self,
+                run: RunId,
+                after: Option<MessageId>,
+                limit: u32,
+            ) -> Result<Vec<MessageRecord>, ArchiveError> {
+                self.core.run_messages(run, after, limit)
+            }
+            fn folder_totals(&self, folder: FolderId) -> Result<FolderTotals, ArchiveError> {
+                self.core.folder_totals(folder)
+            }
+            fn object_totals(&self) -> Result<(u64, u64), ArchiveError> {
+                self.core.object_totals()
             }
             fn read_object(&self, hash: &ObjectHash, max_bytes: u64) -> Result<Vec<u8>, ArchiveError> {
                 self.core.read_object(hash, max_bytes)

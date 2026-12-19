@@ -52,7 +52,7 @@ use crate::clock::Timestamp;
 pub const SCHEMA_MAJOR: u32 = 1;
 
 /// The newest schema version (number of migrations) this build creates.
-pub const LATEST_SCHEMA_VERSION: u32 = 2;
+pub const LATEST_SCHEMA_VERSION: u32 = 3;
 
 /// Version 1: the database's identity and saved accounts (milestone M1).
 const MIGRATION_1: &str = r"
@@ -100,7 +100,60 @@ CREATE TABLE settings (
 ";
 
 /// Every migration, in order. Entry `i` upgrades version `i` to `i + 1`.
-const MIGRATIONS: &[&str] = &[MIGRATION_1, MIGRATION_2];
+/// Version 3: jobs (specification section 11), as far as backup needs them.
+///
+/// `jobs` holds one row per job with its plan and final report as JSON
+/// text. `job_folders` holds one row per folder of a job, written when the
+/// folder is finished. There is no per-message table: for a backup the
+/// archive records each message in the transaction that stores it and is
+/// the authority (DB-3, ADR 0005).
+const MIGRATION_3: &str = r"
+CREATE TABLE jobs (
+    id                TEXT    PRIMARY KEY,
+    kind              TEXT    NOT NULL,
+    state             TEXT    NOT NULL,
+    account_id        TEXT    NOT NULL,
+    account_name      TEXT    NOT NULL,
+    archive_path      TEXT    NOT NULL,
+    plan              TEXT,
+    queue_position    INTEGER,
+    requested_action  TEXT,
+    heartbeat_at      TEXT,
+    created_at        TEXT    NOT NULL,
+    updated_at        TEXT    NOT NULL,
+    started_at        TEXT,
+    finished_at       TEXT,
+    summary           TEXT,
+    archive_run_id    TEXT,
+    error_code        TEXT,
+    error_message     TEXT
+) STRICT;
+
+CREATE INDEX jobs_by_state ON jobs (state);
+
+CREATE TABLE job_folders (
+    job_id           TEXT    NOT NULL REFERENCES jobs (id) ON DELETE CASCADE,
+    ordinal          INTEGER NOT NULL,
+    wire_name        BLOB    NOT NULL,
+    display_name     TEXT    NOT NULL,
+    state            TEXT    NOT NULL,
+    source_epoch     INTEGER,
+    discovered       INTEGER NOT NULL DEFAULT 0,
+    stored           INTEGER NOT NULL DEFAULT 0,
+    already_present  INTEGER NOT NULL DEFAULT 0,
+    rebound          INTEGER NOT NULL DEFAULT 0,
+    flags_updated    INTEGER NOT NULL DEFAULT 0,
+    vanished         INTEGER NOT NULL DEFAULT 0,
+    failed           INTEGER NOT NULL DEFAULT 0,
+    skipped          INTEGER NOT NULL DEFAULT 0,
+    bytes_stored     INTEGER NOT NULL DEFAULT 0,
+    error            TEXT,
+    updated_at       TEXT    NOT NULL,
+    PRIMARY KEY (job_id, ordinal)
+) STRICT;
+";
+
+const MIGRATIONS: &[&str] = &[MIGRATION_1, MIGRATION_2, MIGRATION_3];
 
 /// The tables and columns this build reads and writes.
 const REQUIRED_COLUMNS: &[(&str, &[&str])] = &[
@@ -130,6 +183,51 @@ const REQUIRED_COLUMNS: &[(&str, &[&str])] = &[
         ],
     ),
     ("settings", &["key", "value", "updated_at"]),
+    (
+        "jobs",
+        &[
+            "id",
+            "kind",
+            "state",
+            "account_id",
+            "account_name",
+            "archive_path",
+            "plan",
+            "queue_position",
+            "requested_action",
+            "heartbeat_at",
+            "created_at",
+            "updated_at",
+            "started_at",
+            "finished_at",
+            "summary",
+            "archive_run_id",
+            "error_code",
+            "error_message",
+        ],
+    ),
+    (
+        "job_folders",
+        &[
+            "job_id",
+            "ordinal",
+            "wire_name",
+            "display_name",
+            "state",
+            "source_epoch",
+            "discovered",
+            "stored",
+            "already_present",
+            "rebound",
+            "flags_updated",
+            "vanished",
+            "failed",
+            "skipped",
+            "bytes_stored",
+            "error",
+            "updated_at",
+        ],
+    ),
 ];
 
 /// What [`inspect`] found in a database before anything was changed.
@@ -299,8 +397,11 @@ mod tests {
         migrate_to(&conn, 1, Timestamp::UNIX_EPOCH).unwrap();
         assert_eq!(inspect(&conn).unwrap(), Some(Found::Version(1)));
         assert!(validate(&conn).unwrap_err().to_string().contains("settings is missing"));
-        migrate(&conn, Timestamp::UNIX_EPOCH).unwrap();
+        migrate_to(&conn, 2, Timestamp::UNIX_EPOCH).unwrap();
         assert_eq!(version(&conn).unwrap(), 2);
+        assert!(validate(&conn).unwrap_err().to_string().contains("jobs is missing"));
+        migrate(&conn, Timestamp::UNIX_EPOCH).unwrap();
+        assert_eq!(version(&conn).unwrap(), LATEST_SCHEMA_VERSION);
         validate(&conn).unwrap();
     }
 

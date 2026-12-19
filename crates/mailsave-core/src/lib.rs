@@ -69,12 +69,14 @@
 
 pub mod accounts;
 pub mod archive;
+pub mod backup;
 pub mod clock;
 pub mod connection;
 pub mod credentials;
 pub mod error;
 pub mod ids;
 pub mod imap;
+pub mod jobs;
 pub mod persistence;
 pub mod security;
 pub mod tls;
