@@ -29,7 +29,7 @@ describe('Connection test', () => {
     expect(phases).toHaveLength(7)
     expect(phases[0]).toHaveTextContent('Passedfinding the server: an address was given')
     expect(phases[5]).toHaveTextContent('signing in: signed in with LOGIN')
-    expect(screen.getByText(/Security: No encryption/)).toBeInTheDocument()
+    expect(screen.getByText('Security: none, this connection is not encrypted.')).toBeInTheDocument()
     expect(screen.getByText(/Commands sent: LOGIN, CAPABILITY, LIST, LOGOUT\. All of them only read/)).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Connection test: Old box' })).toHaveFocus()
     expect(shell.onAccountChanged).toHaveBeenCalled()

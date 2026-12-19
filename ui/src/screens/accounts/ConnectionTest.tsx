@@ -36,7 +36,7 @@ const OUTCOME: Record<string, string> = { passed: 'Passed', failed: 'Failed', no
 
 /** What the security of a connection was, in one sentence. */
 export function securityText(security: SecurityReport): string {
-  if (!security.encrypted) return 'No encryption. This connection is not encrypted.'
+  if (!security.encrypted) return 'none, this connection is not encrypted.'
   const parts = [security.tlsVersion, security.cipherSuite && `with ${security.cipherSuite}`].filter(Boolean)
   return `${parts.join(' ')}${security.tlsLibrary ? ` (${security.tlsLibrary})` : ''}.`
 }
@@ -195,16 +195,18 @@ export function ConnectionTest({ account, onEdit, onAccountChanged }: Connection
         <>
           <ol aria-label="Phases" className="flex flex-col gap-1 rounded-lg border border-line bg-surface px-5 py-4 text-sm">
             {report.phases.map((phase) => (
-              <li key={phase.phase} className="flex flex-wrap gap-x-2">
+              <li key={phase.phase} className="grid grid-cols-[6.5rem_1fr] gap-x-2">
                 <span
-                  className={`w-24 shrink-0 font-semibold ${
+                  className={`font-semibold ${
                     phase.outcome === 'passed' ? 'text-success-fg' : phase.outcome === 'failed' ? 'text-danger' : 'text-muted-fg'
                   }`}
                 >
                   {OUTCOME[phase.outcome] ?? phase.outcome}
                 </span>
-                <span className="text-fg">{phase.description}</span>
-                {phase.detail && <span className="text-muted-fg">: {phase.detail}</span>}
+                <span className="min-w-0 text-fg">
+                  {phase.description}
+                  {phase.detail && <span className="text-muted-fg">: {phase.detail}</span>}
+                </span>
               </li>
             ))}
           </ol>

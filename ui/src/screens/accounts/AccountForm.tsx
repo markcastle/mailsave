@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import {
   describeError,
   toMailSaveError,
@@ -84,6 +84,11 @@ export function AccountForm({ account, preset, profiles, onSaved, onCancel }: Ac
   const [saving, setSaving] = useState(false)
   const [failure, setFailure] = useState<MailSaveError | null>(null)
   const summary = useRef<HTMLDivElement>(null)
+  // Counts refused submits, so the error summary takes focus after each.
+  const [refused, setRefused] = useState(0)
+  useEffect(() => {
+    if (refused > 0) summary.current?.focus()
+  }, [refused])
 
   const editing = account !== undefined
   const pinned = account?.pinnedFingerprint ?? null
@@ -120,7 +125,7 @@ export function AccountForm({ account, preset, profiles, onSaved, onCancel }: Ac
     })
     setErrors(found)
     if (Object.keys(found).length > 0) {
-      summary.current?.focus()
+      setRefused((count) => count + 1)
       return
     }
     const form: AccountFormRequest = {
@@ -167,8 +172,8 @@ export function AccountForm({ account, preset, profiles, onSaved, onCancel }: Ac
         {editing ? `Edit ${account.displayName}` : 'Add an account'}
       </h2>
       <form noValidate onSubmit={onSubmit} className="mt-4 flex flex-col gap-5">
-        <div ref={summary} tabIndex={-1} className="outline-none">
-          {errorList.length > 0 && (
+        {errorList.length > 0 && (
+          <div ref={summary} tabIndex={-1} className="outline-none">
             <Notice tone="danger" role="alert" title="Some details need attention">
               <ul className="list-disc pl-5">
                 {errorList.map((text) => (
@@ -176,8 +181,8 @@ export function AccountForm({ account, preset, profiles, onSaved, onCancel }: Ac
                 ))}
               </ul>
             </Notice>
-          )}
-        </div>
+          </div>
+        )}
         <TextField label="Name" value={displayName} onChange={setDisplayName} hint="What the account is called in lists." error={errors.displayName} />
         <TextField label="Server" value={host} onChange={setHost} autoComplete="off" spellCheck={false} hint="For example imap.example.com." error={errors.host} />
 

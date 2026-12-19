@@ -71,6 +71,7 @@ describe('Account form', () => {
     expect(alert).toHaveTextContent('Enter a port from 1 to 65535.')
     expect(alert).toHaveTextContent('Enter the user name you sign in with.')
     expect(alert).toHaveTextContent('Enter the password, or choose not to save it.')
+    expect(alert.parentElement).toHaveFocus()
     expect(screen.getByLabelText('Name')).toHaveAttribute('aria-invalid', 'true')
     expect(screen.getByLabelText('Name')).toHaveAccessibleDescription(/Enter a name for the account\./)
     expect(saved(shell.calls)).toHaveLength(0)
