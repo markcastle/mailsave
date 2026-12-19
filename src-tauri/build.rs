@@ -14,6 +14,17 @@ const COMMANDS: &[&str] = &[
     "check_update",
     "install_update",
     "open_release_notes",
+    "list_security_profiles",
+    "list_accounts",
+    "save_account",
+    "set_account_password",
+    "remove_account",
+    "test_account",
+    "list_folders",
+    "cancel_inventory",
+    "inspect_certificate",
+    "pin_certificate",
+    "diagnose_account",
 ];
 
 fn main() {

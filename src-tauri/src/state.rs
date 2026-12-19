@@ -1,70 +1,93 @@
 //! What the shell keeps while it runs, shared by every command.
 //!
 //! One [`AppState`] is created at start and handed to Tauri. It owns the
-//! current settings and their file, the work and lock hooks the updater
-//! consults, and the revision counter every event carries.
+//! [`Engine`] (the data folder and the credential stores every engine job
+//! uses), a copy of the current settings for the updater to read without a
+//! database round trip, the work and lock hooks the updater consults, and
+//! the revision counter every event carries.
 
+use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use crate::error::{AppError, ErrorCode};
-use crate::settings::{Settings, SettingsChange, SettingsFile};
-use crate::work::{HeldLocks, Work};
+use mailsave_core::persistence::Settings;
 
-/// Settings together with the file they are saved to, behind one lock so a
-/// change and its save happen as one step.
-struct Stored {
-    settings: Settings,
-    file: SettingsFile,
-}
+use crate::engine::Engine;
+use crate::error::{AppError, ErrorCode};
+use crate::settings::{Import, SettingsChange, apply, import_legacy_file};
+use crate::work::{HeldLocks, Work};
 
 /// State shared by every command.
 pub struct AppState {
-    stored: Mutex<Stored>,
+    engine: Engine,
+    settings: Mutex<Settings>,
+    /// Serialises settings changes, so two quick changes cannot both start
+    /// from the same old value and lose one of them.
+    changing: tokio::sync::Mutex<()>,
     work: Arc<dyn Work>,
     locks: Arc<dyn HeldLocks>,
     revision: AtomicU64,
 }
 
 impl AppState {
-    /// Builds the state from opened settings and the work and lock hooks.
-    pub fn new(settings: Settings, file: SettingsFile, work: Arc<dyn Work>, locks: Arc<dyn HeldLocks>) -> Self {
+    /// Builds the state from the engine, the settings loaded at start and
+    /// the work and lock hooks.
+    pub fn new(engine: Engine, settings: Settings, work: Arc<dyn Work>, locks: Arc<dyn HeldLocks>) -> Self {
         Self {
-            stored: Mutex::new(Stored { settings, file }),
+            engine,
+            settings: Mutex::new(settings),
+            changing: tokio::sync::Mutex::new(()),
             work,
             locks,
             revision: AtomicU64::new(0),
         }
     }
 
-    fn stored(&self) -> MutexGuard<'_, Stored> {
-        // Settings are plain values, so a panic elsewhere while holding the
-        // lock cannot leave them half-changed. Carry on with what is there.
-        self.stored.lock().unwrap_or_else(PoisonError::into_inner)
+    /// The engine, for the account and folder commands.
+    pub fn engine(&self) -> &Engine {
+        &self.engine
+    }
+
+    fn cached(&self) -> MutexGuard<'_, Settings> {
+        // Settings are a plain copyable value, so a panic elsewhere while
+        // holding the lock cannot leave them half-changed.
+        self.settings.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// A copy of the current settings.
     pub fn settings(&self) -> Settings {
-        self.stored().settings
+        *self.cached()
     }
 
-    /// Applies `change`, saves, and returns the new settings.
+    /// Applies `change`, saves it in the application database, and returns
+    /// the new settings.
     ///
     /// # Errors
     ///
-    /// [`ErrorCode::SettingsNotSaved`] if the file cannot be written. The
-    /// settings in memory are left as they were, so what the window shows
-    /// always matches what is on disk.
-    pub fn change_settings(&self, change: SettingsChange) -> Result<Settings, AppError> {
-        let mut stored = self.stored();
-        let next = stored.settings.with(change);
-        stored.file.save(&next).map_err(|error| {
-            AppError::new(
-                ErrorCode::SettingsNotSaved,
-                format!("MailSave could not save your settings: {error}."),
-            )
-        })?;
-        stored.settings = next;
+    /// [`ErrorCode::SettingsNotSaved`] if the database cannot be written.
+    /// The settings in memory are left as they were, so what the window
+    /// shows always matches what is saved.
+    pub async fn change_settings(&self, change: SettingsChange) -> Result<Settings, AppError> {
+        let _one_at_a_time = self.changing.lock().await;
+        let next = apply(self.settings(), change);
+        self.engine
+            .run(move |worker| {
+                worker.database().settings().save(&next).map_err(|error| {
+                    AppError::new(
+                        ErrorCode::SettingsNotSaved,
+                        format!("MailSave could not save your settings: {error}."),
+                    )
+                })
+            })
+            .await
+            .map_err(|error| match error.code {
+                ErrorCode::SettingsNotSaved => error,
+                _ => AppError::new(
+                    ErrorCode::SettingsNotSaved,
+                    format!("MailSave could not save your settings: {}", error.message),
+                ),
+            })?;
+        *self.cached() = next;
         Ok(next)
     }
 
@@ -85,30 +108,94 @@ impl AppState {
     }
 }
 
+/// Loads the settings at start: imports the old settings file from
+/// `legacy_config_dir` once if the database has none yet, then reads the
+/// database. Never fails: if the database cannot be used the defaults are
+/// returned, and the lines to log say why.
+pub async fn load_settings(engine: &Engine, legacy_config_dir: Option<&Path>) -> (Settings, Vec<String>) {
+    let legacy = legacy_config_dir.map(Path::to_path_buf);
+    let loaded = engine
+        .run(move |worker| {
+            let store = worker.database().settings();
+            let mut notes = Vec::new();
+            if let Some(dir) = &legacy {
+                match import_legacy_file(dir, &store) {
+                    Ok(Import::Imported { kept_as, .. }) => notes.push(match kept_as {
+                        Ok(path) => format!("imported the old settings file; it is kept as {}", path.display()),
+                        Err(reason) => format!("imported the old settings file, but it could not be renamed: {reason}"),
+                    }),
+                    Ok(Import::Unreadable { reason }) => {
+                        notes.push(format!(
+                            "the old settings file could not be read and was left as it is: {reason}"
+                        ));
+                    }
+                    Ok(Import::NoFile | Import::AlreadyInDatabase) => {}
+                    Err(error) => notes.push(format!("the old settings file was not imported: {error}")),
+                }
+            }
+            match store.load() {
+                Ok(settings) => Ok((settings, notes)),
+                Err(error) => {
+                    notes.push(format!("using default settings: {error}"));
+                    Ok((Settings::default(), notes))
+                }
+            }
+        })
+        .await;
+    loaded.unwrap_or_else(|error| {
+        (
+            Settings::default(),
+            vec![format!("using default settings: {}", error.message)],
+        )
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::settings::Theme;
+    use crate::engine::system_clock;
     use crate::work::NoJobsYet;
+    use mailsave_core::credentials::SessionCredentialStore;
+    use mailsave_core::persistence::Theme;
 
-    fn state_in(dir: &std::path::Path) -> AppState {
-        let opened = SettingsFile::open(dir);
-        AppState::new(opened.settings, opened.file, Arc::new(NoJobsYet), Arc::new(NoJobsYet))
+    fn engine_in(dir: &Path) -> Engine {
+        Engine::new(
+            dir.to_path_buf(),
+            Arc::new(SessionCredentialStore::new()),
+            system_clock(),
+        )
+    }
+
+    fn state_in(dir: &Path) -> AppState {
+        AppState::new(
+            engine_in(dir),
+            Settings::default(),
+            Arc::new(NoJobsYet),
+            Arc::new(NoJobsYet),
+        )
+    }
+
+    fn block_on<T>(future: impl std::future::Future<Output = T>) -> T {
+        tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap()
+            .block_on(future)
     }
 
     #[test]
-    fn a_change_is_saved_and_returned() {
+    fn a_change_is_saved_in_the_shared_database_and_returned() {
         let dir = tempfile::tempdir().unwrap();
         let state = state_in(dir.path());
-        let next = state
-            .change_settings(SettingsChange {
-                theme: Some(Theme::Dark),
-                ..SettingsChange::default()
-            })
-            .unwrap();
+        let next = block_on(state.change_settings(SettingsChange {
+            theme: Some(Theme::Dark),
+            ..SettingsChange::default()
+        }))
+        .unwrap();
         assert_eq!(next.theme, Theme::Dark);
         assert_eq!(state.settings().theme, Theme::Dark);
-        assert_eq!(SettingsFile::open(dir.path()).settings.theme, Theme::Dark);
+        let (loaded, notes) = block_on(load_settings(state.engine(), None));
+        assert_eq!(loaded.theme, Theme::Dark);
+        assert!(notes.is_empty());
     }
 
     #[test]
@@ -117,15 +204,41 @@ mod tests {
         let blocker = dir.path().join("blocked");
         std::fs::write(&blocker, "").unwrap();
         let state = state_in(&blocker.join("inner"));
-        let error = state
-            .change_settings(SettingsChange {
-                auto_update: Some(true),
-                ..SettingsChange::default()
-            })
-            .unwrap_err();
+        let error = block_on(state.change_settings(SettingsChange {
+            auto_update: Some(true),
+            ..SettingsChange::default()
+        }))
+        .unwrap_err();
         assert_eq!(error.code, ErrorCode::SettingsNotSaved);
         assert!(error.retryable);
         assert!(!state.settings().auto_update);
+    }
+
+    #[test]
+    fn the_first_start_imports_the_old_file_and_later_starts_read_the_database() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = dir.path().join("config");
+        std::fs::create_dir(&config).unwrap();
+        std::fs::write(config.join("settings.json"), r#"{"theme":"light","autoUpdate":true}"#).unwrap();
+        let engine = engine_in(&dir.path().join("data"));
+
+        let (first, notes) = block_on(load_settings(&engine, Some(&config)));
+        assert_eq!((first.theme, first.auto_update), (Theme::Light, true));
+        assert!(notes[0].contains("settings.json.imported"), "{notes:?}");
+        assert!(config.join("settings.json.imported").is_file());
+
+        let (again, notes) = block_on(load_settings(&engine, Some(&config)));
+        assert_eq!(again, first);
+        assert!(notes.is_empty(), "{notes:?}");
+    }
+
+    #[test]
+    fn a_database_that_cannot_be_used_gives_the_defaults_and_says_why() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("app.sqlite"), b"definitely not a database file here").unwrap();
+        let (settings, notes) = block_on(load_settings(&engine_in(dir.path()), None));
+        assert_eq!(settings, Settings::default());
+        assert!(notes[0].starts_with("using default settings"), "{notes:?}");
     }
 
     #[test]

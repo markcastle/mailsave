@@ -1,92 +1,22 @@
 /**
  * The command contract between the window and the Rust shell (spec section
- * 12), written out in TypeScript. Every type here mirrors a Rust type in
- * src-tauri/src and must change with it. Field names are camelCase because
- * the Rust side serialises with `rename_all = "camelCase"`.
- *
- * The specification asks for these types to be generated from Rust. Until
- * that generator is in place they are kept in step by hand, and the Rust
- * tests pin the JSON shapes.
+ * 12). The types are generated from the Rust DTOs into `generated.ts` by a
+ * Rust test, which fails when the two drift apart; this file re-exports
+ * them and adds the few names the window uses that Rust does not send.
  */
+export type * from './generated'
 
-/** Mirrors `settings::Theme`. */
-export type Theme = 'light' | 'dark' | 'system'
+import type { AppError } from './generated'
 
-/** Mirrors `settings::Settings`. */
-export interface Settings {
-  theme: Theme
-  /** Ask GitHub Releases for a newer version at all. On by default. */
-  checkForUpdates: boolean
-  /** Install a newer version without asking, once no job runs. Off by default. */
-  autoUpdate: boolean
-}
+/** The error shape as it arrives over IPC. */
+export type AppErrorShape = AppError
 
-/** Mirrors `settings::SettingsChange`: only the fields present change. */
-export type SettingsChange = Partial<Settings>
+/**
+ * The stable security profile identifiers an `AccountSummary` or a report
+ * carries (`SecurityProfileKind::as_str` in Rust). Rust sends them as plain
+ * strings; the window narrows them to switch on.
+ */
+export type SecurityProfileId = 'strict' | 'pinned' | 'legacy_tls' | 'legacy_tls_pinned' | 'plaintext'
 
-/** Mirrors `update::InstallRoute`. */
-export type InstallRoute = 'inApp' | 'packageManager' | 'development'
-
-/** Mirrors `update::AvailableUpdate`. */
-export interface AvailableUpdate {
-  version: string
-  notesUrl: string
-  publishedAt: string | null
-}
-
-/** Mirrors `update::UpdateStatus`. `available` is null when up to date. */
-export interface UpdateStatus {
-  currentVersion: string
-  installRoute: InstallRoute
-  available: AvailableUpdate | null
-}
-
-/** Mirrors `update::UpdateAvailableEvent`, the `update_available` payload. */
-export interface UpdateAvailableEvent {
-  /** The release version the event is about. */
-  id: string
-  /** Increases with every event; older revisions are ignored. */
-  revision: number
-  currentVersion: string
-  installRoute: InstallRoute
-  update: AvailableUpdate
-}
-
-/** Mirrors `update::InstallOutcome`. */
-export type InstallOutcome =
-  | { state: 'installing'; version: string }
-  | { state: 'waitingForJob'; message: string }
-
-/** Mirrors `app_info::AppInfo`. */
-export interface AppInfo {
-  name: string
-  version: string
-  licence: string
-  commit: string
-  repository: string
-  installRoute: InstallRoute
-}
-
-/** Mirrors `error::ErrorCode`, plus `unexpected` for anything unshaped. */
-export type ErrorCode =
-  | 'settingsUnreadable'
-  | 'settingsNotSaved'
-  | 'updatesTurnedOff'
-  | 'updateCheckFailed'
-  | 'alreadyUpToDate'
-  | 'updateInstallFailed'
-  | 'updateNeedsPackageManager'
-  | 'notAnInstalledRelease'
-  | 'jobDidNotPause'
-  | 'invalidRequest'
-  | 'browserNotOpened'
-  | 'unexpected'
-
-/** Mirrors `error::AppError` as it arrives over IPC. */
-export interface AppErrorShape {
-  code: ErrorCode
-  message: string
-  retryable: boolean
-  suggestedAction: string | null
-  correlationId: string
-}
+/** The suggestion codes of `FailureReport.suggestion` (`suggestion_code` in Rust). */
+export type SuggestionCode = 'legacy_tls' | 'pin_certificate' | 'review_changed_certificate' | 'plaintext' | 'local_tls_bridge'

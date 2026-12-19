@@ -18,6 +18,7 @@ use serde::Serialize;
 /// freely, but never rename or reuse one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub enum ErrorCode {
     /// The settings file exists but could not be read or understood.
     SettingsUnreadable,
@@ -42,6 +43,27 @@ pub enum ErrorCode {
     InvalidRequest,
     /// The system browser could not be opened.
     BrowserNotOpened,
+    /// The application database could not be opened or written (DB-5).
+    DatabaseFailed,
+    /// No saved account has this ID.
+    AccountNotFound,
+    /// The account's settings are not valid (an empty name, a bad host).
+    InvalidAccount,
+    /// A weak security profile was chosen without the acknowledgement that
+    /// states what it exposes (SEC-5).
+    AcknowledgementRequired,
+    /// The operating system's credential store is missing, locked or full.
+    /// The window offers to keep the password until MailSave closes.
+    CredentialStoreUnavailable,
+    /// The credential store answered, but a saved entry cannot be used.
+    CredentialStoreFailed,
+    /// A running job uses the account (AC-6).
+    AccountInUse,
+    /// The server presents a different certificate from the one the person
+    /// looked at, so nothing was pinned (SEC-4).
+    CertificateChanged,
+    /// A bug inside MailSave.
+    Unexpected,
 }
 
 impl ErrorCode {
@@ -56,13 +78,22 @@ impl ErrorCode {
             | Self::UpdateCheckFailed
             | Self::UpdateInstallFailed
             | Self::JobDidNotPause
-            | Self::BrowserNotOpened => true,
+            | Self::BrowserNotOpened
+            | Self::DatabaseFailed
+            | Self::CredentialStoreUnavailable
+            | Self::AccountInUse => true,
             Self::SettingsUnreadable
             | Self::UpdatesTurnedOff
             | Self::AlreadyUpToDate
             | Self::UpdateNeedsPackageManager
             | Self::NotAnInstalledRelease
-            | Self::InvalidRequest => false,
+            | Self::InvalidRequest
+            | Self::AccountNotFound
+            | Self::InvalidAccount
+            | Self::AcknowledgementRequired
+            | Self::CredentialStoreFailed
+            | Self::CertificateChanged
+            | Self::Unexpected => false,
         }
     }
 
@@ -82,7 +113,24 @@ impl ErrorCode {
             }
             Self::NotAnInstalledRelease => Some("Install MailSave from a release to receive updates."),
             Self::JobDidNotPause => Some("Wait for the job to finish, then install the update."),
-            Self::AlreadyUpToDate | Self::InvalidRequest | Self::BrowserNotOpened => None,
+            Self::DatabaseFailed => Some(
+                "Check that your user folder has free space and is not read-only, then try again. MailSave never \
+                 replaces a database it cannot open.",
+            ),
+            Self::AccountNotFound => Some("The account list has been refreshed; pick the account again."),
+            Self::CredentialStoreUnavailable => Some(
+                "Unlock or start your system's credential store and try again, or choose to keep the password only \
+                 until MailSave closes.",
+            ),
+            Self::CredentialStoreFailed => Some("Enter the password again to replace the saved one."),
+            Self::AccountInUse => Some("Stop or finish the jobs that use this account, then try again."),
+            Self::CertificateChanged => Some("Look at the certificate again before you decide."),
+            Self::Unexpected => Some("Try again. If it happens again, please report it with the correlation ID."),
+            Self::AlreadyUpToDate
+            | Self::InvalidRequest
+            | Self::BrowserNotOpened
+            | Self::InvalidAccount
+            | Self::AcknowledgementRequired => None,
         }
     }
 }
@@ -93,6 +141,7 @@ impl ErrorCode {
 /// from the code so they can never disagree with it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, thiserror::Error)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[error("{message} ({code:?}, correlation {correlation_id})")]
 pub struct AppError {
     /// Stable code to switch on.
@@ -133,9 +182,52 @@ impl AppError {
     }
 }
 
+/// Makes an engine message a sentence for the window: a capital letter at
+/// the start and a full stop at the end. The engine's messages are written
+/// to follow "could not ..." or to stand alone, in lower case.
+pub fn sentence(text: &str) -> String {
+    let mut characters = text.chars();
+    let mut out: String = match characters.next() {
+        Some(first) => first.to_uppercase().chain(characters).collect(),
+        None => String::new(),
+    };
+    if !out.ends_with(['.', '!', '?']) {
+        out.push('.');
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn engine_messages_become_sentences() {
+        assert_eq!(sentence("the host is not valid"), "The host is not valid.");
+        assert_eq!(sentence("Already fine."), "Already fine.");
+        assert_eq!(sentence(""), ".");
+    }
+
+    #[test]
+    fn every_new_code_has_a_stable_camel_case_name() {
+        for (code, name) in [
+            (ErrorCode::DatabaseFailed, "databaseFailed"),
+            (ErrorCode::AccountNotFound, "accountNotFound"),
+            (ErrorCode::InvalidAccount, "invalidAccount"),
+            (ErrorCode::AcknowledgementRequired, "acknowledgementRequired"),
+            (ErrorCode::CredentialStoreUnavailable, "credentialStoreUnavailable"),
+            (ErrorCode::CredentialStoreFailed, "credentialStoreFailed"),
+            (ErrorCode::AccountInUse, "accountInUse"),
+            (ErrorCode::CertificateChanged, "certificateChanged"),
+            (ErrorCode::Unexpected, "unexpected"),
+        ] {
+            assert_eq!(serde_json::to_value(code).unwrap(), name);
+            let _ = code.retryable();
+            let _ = code.suggested_action();
+        }
+        assert!(ErrorCode::CredentialStoreUnavailable.retryable());
+        assert!(!ErrorCode::AcknowledgementRequired.retryable());
+    }
 
     #[test]
     fn serialises_in_camel_case_with_every_contract_field() {

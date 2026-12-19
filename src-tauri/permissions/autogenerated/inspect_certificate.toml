@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-inspect-certificate"
+description = "Enables the inspect_certificate command without any pre-configured scope."
+commands.allow = ["inspect_certificate"]
+
+[[permission]]
+identifier = "deny-inspect-certificate"
+description = "Denies the inspect_certificate command without any pre-configured scope."
+commands.deny = ["inspect_certificate"]

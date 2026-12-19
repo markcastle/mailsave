@@ -27,7 +27,7 @@ use serde::Serialize;
 use tauri::utils::config::BundleType;
 
 use crate::error::{AppError, ErrorCode};
-use crate::settings::Settings;
+use mailsave_core::persistence::Settings;
 
 /// Name of the event sent to the window when a newer release is found.
 pub const UPDATE_AVAILABLE_EVENT: &str = "update_available";
@@ -53,6 +53,7 @@ pub const PAUSE_TIMEOUT: Duration = Duration::from_secs(60);
 /// How this copy of MailSave gets new versions.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub enum InstallRoute {
     /// The app installs updates itself: Windows NSIS, macOS app, Linux
     /// AppImage.
@@ -206,6 +207,7 @@ pub enum Trigger {
 /// A newer release, as the window shows it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct AvailableUpdate {
     /// The newer version, for example `0.2.0`.
     pub version: String,
@@ -218,6 +220,7 @@ pub struct AvailableUpdate {
 /// The answer to "Check for updates".
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct UpdateStatus {
     /// The running version.
     pub current_version: String,
@@ -234,6 +237,7 @@ pub struct UpdateStatus {
 /// same offer from a new one.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct UpdateAvailableEvent {
     /// The release this event is about.
     pub id: String,
@@ -250,6 +254,7 @@ pub struct UpdateAvailableEvent {
 /// What `install_update` did.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase", tag = "state")]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub enum InstallOutcome {
     /// The update is installing; the app restarts into the new version.
     Installing {

@@ -1,6 +1,6 @@
 import type { AppErrorShape, ErrorCode } from './types'
 
-const KNOWN_CODES: ReadonlySet<string> = new Set<ErrorCode>([
+const ALL_CODES = [
   'settingsUnreadable',
   'settingsNotSaved',
   'updatesTurnedOff',
@@ -12,8 +12,23 @@ const KNOWN_CODES: ReadonlySet<string> = new Set<ErrorCode>([
   'jobDidNotPause',
   'invalidRequest',
   'browserNotOpened',
+  'databaseFailed',
+  'accountNotFound',
+  'invalidAccount',
+  'acknowledgementRequired',
+  'credentialStoreUnavailable',
+  'credentialStoreFailed',
+  'accountInUse',
+  'certificateChanged',
   'unexpected',
-])
+] as const satisfies readonly ErrorCode[]
+
+// Fails to compile if Rust gains an error code this list does not have.
+type Missing = Exclude<ErrorCode, (typeof ALL_CODES)[number]>
+const everyCodeIsKnown: Missing extends never ? true : Missing = true
+void everyCodeIsKnown
+
+const KNOWN_CODES: ReadonlySet<string> = new Set<string>(ALL_CODES)
 
 /**
  * An error from the shell, with the fields section 12 promises: a stable

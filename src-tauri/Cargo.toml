@@ -16,11 +16,19 @@ path = "src/lib.rs"
 name = "mailsave-app"
 path = "src/main.rs"
 
+[features]
+default = ["legacy-tls"]
+# The Legacy TLS backend of the engine (vendored OpenSSL). Without it,
+# accounts on the Legacy TLS profile fail with a clear message.
+legacy-tls = ["mailsave-core/legacy-tls"]
+
 [build-dependencies]
 tauri-build.workspace = true
 
 [dependencies]
 log.workspace = true
+# The engine: accounts, connections, folders, the application database.
+mailsave-core.workspace = true
 semver.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -29,11 +37,27 @@ tauri-plugin-log.workspace = true
 tauri-plugin-opener.workspace = true
 tauri-plugin-updater.workspace = true
 thiserror.workspace = true
-tokio.workspace = true
+# "rt", "net" and "time" for the current-thread runtime each engine job
+# drives its connection on; "sync" for the channel that carries the job's
+# result back to the command (see src/engine.rs).
+tokio = { workspace = true, features = ["rt", "net", "time", "sync"] }
 uuid.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
+# The TypeScript types for the window are generated from the DTOs by a
+# test (src/generated_types.rs), with the engine's `ts` feature on.
+ts-rs.workspace = true
+mailsave-core = { workspace = true, features = ["ts"] }
+# The command tests run real connections against servers started inside
+# the test process, using the engine's TLS test support
+# (crates/mailsave-core/tests/tls_support), as the CLI's tests do.
+rcgen.workspace = true
+rustls.workspace = true
+tokio-rustls.workspace = true
+openssl.workspace = true
+tokio-openssl.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "io-util", "macros", "net", "time"] }
 
 [lints]
 workspace = true
