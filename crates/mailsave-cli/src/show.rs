@@ -271,6 +271,9 @@ pub fn report(report: &BackupReport) -> String {
         }
     }
     match &report.verification {
+        Some(verification) if verification.messages_checked == 0 => {
+            lines.push("Checked: this run stored nothing new, so there was nothing to read back.".to_owned());
+        }
         Some(verification) if verification.messages_checked == verification.messages_intact => lines.push(format!(
             "Checked: the {} this run stored read back exactly (SHA-256).",
             messages(verification.messages_checked)

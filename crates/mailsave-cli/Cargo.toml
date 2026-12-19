@@ -43,6 +43,9 @@ tokio = { workspace = true, features = ["rt", "net", "time", "signal", "macros"]
 
 [dev-dependencies]
 tempfile.workspace = true
+# Hashes archived messages in the end-to-end tests without going through
+# the engine's own hashing.
+sha2.workspace = true
 # The end-to-end tests run the real program against servers started inside
 # the test process, using the engine's TLS test support
 # (crates/mailsave-core/tests/tls_support).
