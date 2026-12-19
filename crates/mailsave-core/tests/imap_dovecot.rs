@@ -1,17 +1,17 @@
 //! The IMAP adapter against a real server: a local, throwaway Dovecot.
 //!
-//! These tests are opt-in. They run only when `MAILSAVE_TEST_DOVECOT` holds
-//! the address of the server started by `tests/servers/dovecot/start.sh`,
-//! for example:
+//! These tests need that server, so they are marked `#[ignore]` and a plain
+//! `cargo test` reports them as ignored, not as passed. Start the server
+//! with `tests/servers/dovecot/start.sh` and run them with `--ignored`:
 //!
 //! ```text
 //! tests/servers/dovecot/start.sh
-//! MAILSAVE_TEST_DOVECOT=127.0.0.1:11143 cargo test -p mailsave-core --test imap_dovecot
+//! MAILSAVE_TEST_DOVECOT=127.0.0.1:11143 cargo test -p mailsave-core --test imap_dovecot -- --ignored
 //! ```
 //!
-//! Without the variable every test returns at once, so `cargo test` passes
-//! on a machine without Dovecot. Only that local server is ever contacted,
-//! with the synthetic users the start script creates and synthetic mail.
+//! CI does exactly that in its `mail-server` job. Only that local server is
+//! ever contacted, with the synthetic users the start script creates and
+//! synthetic mail.
 //!
 //! The adapter under test cannot write to a mailbox, so the tests seed their
 //! mail with a few raw IMAP lines over a plain socket (`Seeder`). Each test
@@ -44,15 +44,12 @@ const BOB: Credentials<'static> = Credentials::Password {
 /// automatic choice is the one a plaintext profile would make.
 const AUTO: MechanismChoice = MechanismChoice::Auto { link_encrypted: false };
 
-/// The server's address, or `None` (after saying so) when the tests are not
-/// switched on.
-fn server() -> Option<String> {
+/// The server's address. A test that was asked for without a server fails
+/// with the reason; it never passes without having run.
+fn server() -> String {
     match std::env::var("MAILSAVE_TEST_DOVECOT") {
-        Ok(address) if !address.is_empty() => Some(address),
-        _ => {
-            eprintln!("skipped: set MAILSAVE_TEST_DOVECOT=host:port (see tests/servers/dovecot/start.sh)");
-            None
-        }
+        Ok(address) if !address.is_empty() => address,
+        _ => panic!("set MAILSAVE_TEST_DOVECOT=host:port (see tests/servers/dovecot/start.sh)"),
     }
 }
 
@@ -181,8 +178,9 @@ fn wire(text: &str) -> String {
 // ----- Acceptance test A01 -----------------------------------------------------------------
 
 #[tokio::test]
+#[ignore = "needs the local test Dovecot: tests/servers/dovecot/start.sh, then MAILSAVE_TEST_DOVECOT=127.0.0.1:11143"]
 async fn a01_two_accounts_on_one_server_each_list_their_own_folders() {
-    let Some(address) = server() else { return };
+    let address = server();
     for (credentials, own) in [(&ALICE, "A01 Alice Only"), (&BOB, "A01 Bob Only")] {
         let mut seeder = Seeder::connect(&address, credentials).await;
         if !seeder.exists(own).await {
@@ -225,8 +223,9 @@ async fn a01_two_accounts_on_one_server_each_list_their_own_folders() {
 }
 
 #[tokio::test]
+#[ignore = "needs the local test Dovecot: tests/servers/dovecot/start.sh, then MAILSAVE_TEST_DOVECOT=127.0.0.1:11143"]
 async fn a01_one_accounts_password_does_not_open_the_other_account() {
-    let Some(address) = server() else { return };
+    let address = server();
     let crossed = Credentials::Password {
         username: "alice",
         password: "bob-synthetic-pass",
@@ -251,8 +250,9 @@ async fn a01_one_accounts_password_does_not_open_the_other_account() {
 // ----- Sign-in mechanisms ---------------------------------------------------------------------
 
 #[tokio::test]
+#[ignore = "needs the local test Dovecot: tests/servers/dovecot/start.sh, then MAILSAVE_TEST_DOVECOT=127.0.0.1:11143"]
 async fn every_password_mechanism_signs_in_and_capabilities_are_read_before_and_after() {
-    let Some(address) = server() else { return };
+    let address = server();
     let cases = [
         // On a plaintext link CRAM-MD5 is preferred when offered (SEC-8).
         (AUTO, AuthMechanism::CramMd5),
@@ -363,8 +363,9 @@ async fn seed_inventory_now(address: &str) {
 }
 
 #[tokio::test]
+#[ignore = "needs the local test Dovecot: tests/servers/dovecot/start.sh, then MAILSAVE_TEST_DOVECOT=127.0.0.1:11143"]
 async fn the_folder_tree_is_listed_with_names_delimiters_roles_and_selectability() {
-    let Some(address) = server() else { return };
+    let address = server();
     seed_inventory(&address).await;
     let mut session = sign_in(&address, &ALICE, SessionOptions::default()).await;
     let listing = session.list_folders().await.unwrap();
@@ -430,8 +431,9 @@ async fn the_folder_tree_is_listed_with_names_delimiters_roles_and_selectability
 }
 
 #[tokio::test]
+#[ignore = "needs the local test Dovecot: tests/servers/dovecot/start.sh, then MAILSAVE_TEST_DOVECOT=127.0.0.1:11143"]
 async fn the_inventory_and_bodies_are_exact_and_reading_them_changes_nothing() {
-    let Some(address) = server() else { return };
+    let address = server();
     seed_inventory(&address).await;
     let mail = FolderWireName::new("Inv/Mail").unwrap();
     let empty = FolderWireName::new("Inv/Empty").unwrap();
@@ -547,8 +549,9 @@ async fn the_inventory_and_bodies_are_exact_and_reading_them_changes_nothing() {
 }
 
 #[tokio::test]
+#[ignore = "needs the local test Dovecot: tests/servers/dovecot/start.sh, then MAILSAVE_TEST_DOVECOT=127.0.0.1:11143"]
 async fn a_message_over_the_ceiling_fails_visibly_and_the_session_continues() {
-    let Some(address) = server() else { return };
+    let address = server();
     seed_inventory(&address).await;
     let options = SessionOptions {
         max_message_bytes: 100 * 1024,
@@ -579,8 +582,9 @@ async fn a_message_over_the_ceiling_fails_visibly_and_the_session_continues() {
 }
 
 #[tokio::test]
+#[ignore = "needs the local test Dovecot: tests/servers/dovecot/start.sh, then MAILSAVE_TEST_DOVECOT=127.0.0.1:11143"]
 async fn a_response_over_the_library_limit_is_discarded_and_the_session_continues() {
-    let Some(address) = server() else { return };
+    let address = server();
     seed_inventory(&address).await;
     // 1 KiB ceiling: the 200 KiB response exceeds even the framing slack,
     // so the library discards it while it arrives.
@@ -606,8 +610,9 @@ async fn a_response_over_the_library_limit_is_discarded_and_the_session_continue
 // ----- Transcript -----------------------------------------------------------------------------
 
 #[tokio::test]
+#[ignore = "needs the local test Dovecot: tests/servers/dovecot/start.sh, then MAILSAVE_TEST_DOVECOT=127.0.0.1:11143"]
 async fn the_transcript_of_a_real_session_has_no_password_and_no_message_content() {
-    let Some(address) = server() else { return };
+    let address = server();
     seed_inventory(&address).await;
     let options = SessionOptions {
         capture_transcript: true,
