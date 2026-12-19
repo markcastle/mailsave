@@ -16,6 +16,11 @@ default = ["legacy-tls"]
 # The Legacy TLS backend (vendored OpenSSL 3.5) for accounts whose security
 # profile is Legacy TLS. Without it such accounts fail with a clear error.
 legacy-tls = ["dep:openssl", "dep:openssl-sys", "dep:tokio-openssl", "dep:openssl-src"]
+# Derives TypeScript declarations for the DTOs a front end receives (the
+# account summary, the connection reports, the settings), so the desktop
+# window's types are generated from these and cannot drift. Turned on by
+# the desktop shell's tests only.
+ts = ["dep:ts-rs"]
 
 [dependencies]
 # "limits" lets the archive index cap the size of any value read from an
@@ -47,6 +52,7 @@ imap-types.workspace = true
 md-5.workspace = true
 # Caps tracing at DEBUG at compile time; see the workspace Cargo.toml.
 tracing.workspace = true
+ts-rs = { workspace = true, optional = true }
 
 # One credential store per platform (ADR 0003). Only the one for the target
 # is compiled.

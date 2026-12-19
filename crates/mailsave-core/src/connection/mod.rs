@@ -107,7 +107,7 @@ pub use failure::{ConnectionCause, ConnectionFailure, suggestion_code, suggestio
 pub use network::{Network, SystemNetwork};
 pub use report::{
     AccountRef, CertificateInspection, CertificateReport, CommandCount, CommandReport, ConnectionTestReport,
-    FailureReport, FolderInventoryReport, FolderListReport, FolderReport, InventoryTotals, LegacyDiagnosisReport,
-    PhaseReport, QuirkCount, SecurityReport, SuggestionReport,
+    FailureReport, FolderInventoryReport, FolderListReport, FolderReport, InventoryProgress, InventoryTotals,
+    LegacyDiagnosisReport, PhaseReport, QuirkCount, SecurityReport, SuggestionReport,
 };
 pub use service::{CancelFlag, ConnectionError, ConnectionService, InventoryOptions, SecretSource};

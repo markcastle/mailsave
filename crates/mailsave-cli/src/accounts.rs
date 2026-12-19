@@ -14,8 +14,7 @@ use mailsave_core::connection::FailureReport;
 use mailsave_core::credentials::Secret;
 use mailsave_core::ids::AccountId;
 use mailsave_core::security::{
-    CertificateCheck, Exposure, LegacyTlsAcknowledgement, PlaintextAcknowledgement, SecurityProfile, Sha256Fingerprint,
-    TlsWrapping,
+    ChoiceError, ProfileChoice, ProfileRequest, SecurityProfile, Sha256Fingerprint, TlsWrapping, choose_profile,
 };
 
 use crate::World;
@@ -42,89 +41,62 @@ fn profile_from(
     current: Option<&SecurityProfile>,
     now: Timestamp,
 ) -> Result<SecurityProfile, Reply> {
-    let (current_wrapping, current_check) = match current {
-        Some(SecurityProfile::Strict { wrapping }) => (Some(*wrapping), None),
-        Some(SecurityProfile::Pinned { wrapping, fingerprint }) => {
-            (Some(*wrapping), Some(CertificateCheck::Pinned(*fingerprint)))
-        }
-        Some(SecurityProfile::LegacyTls {
-            wrapping, certificate, ..
-        }) => (Some(*wrapping), Some(*certificate)),
-        Some(SecurityProfile::Plaintext { .. }) | None => (None, None),
+    let current_wrapping = match current {
+        Some(
+            SecurityProfile::Strict { wrapping }
+            | SecurityProfile::Pinned { wrapping, .. }
+            | SecurityProfile::LegacyTls { wrapping, .. },
+        ) => Some(*wrapping),
+        Some(SecurityProfile::Plaintext { .. }) | None => None,
     };
     let wrapping = match args.connection {
         Some(ConnectionChoice::ImplicitTls) => TlsWrapping::Implicit,
         Some(ConnectionChoice::Starttls) => TlsWrapping::StartTls,
         None => current_wrapping.unwrap_or(TlsWrapping::Implicit),
     };
-    let choice = args.security.unwrap_or(match current {
-        Some(SecurityProfile::LegacyTls { .. }) => SecurityChoice::LegacyTls,
-        Some(SecurityProfile::Plaintext { .. }) => SecurityChoice::Plaintext,
-        Some(SecurityProfile::Strict { .. } | SecurityProfile::Pinned { .. }) | None => SecurityChoice::Strict,
-    });
+    let choice = match args.security {
+        Some(SecurityChoice::Strict) => ProfileChoice::Strict,
+        Some(SecurityChoice::LegacyTls) => ProfileChoice::LegacyTls,
+        Some(SecurityChoice::Plaintext) => ProfileChoice::Plaintext,
+        None => current.map_or(ProfileChoice::Strict, ProfileChoice::of),
+    };
     let misplaced = |flag: &str, profile: &str| {
         Reply::failed(format!(
             "{flag} only goes with --security {profile}. Nothing was changed."
         ))
     };
-    if args.accept_legacy_tls_risk && choice != SecurityChoice::LegacyTls {
+    if args.accept_legacy_tls_risk && choice != ProfileChoice::LegacyTls {
         return Err(misplaced("--accept-legacy-tls-risk", "legacy-tls"));
     }
-    if args.accept_plaintext_risk && choice != SecurityChoice::Plaintext {
+    if args.accept_plaintext_risk && choice != ProfileChoice::Plaintext {
         return Err(misplaced("--accept-plaintext-risk", "plaintext"));
     }
-    let not_accepted = |name: &str, exposure: Exposure, flag: &str| {
+    if choice == ProfileChoice::Plaintext && args.connection.is_some() {
+        return Err(Reply::failed(
+            "--connection does not go with --security plaintext, which has no encryption to start. \
+             Nothing was changed.",
+        ));
+    }
+    let request = ProfileRequest {
+        choice,
+        wrapping,
+        // Editing something else keeps a pin, and so does Legacy TLS.
+        // Asking for Strict by name forgets it.
+        keep_pinned_certificate: args.security.is_none() || choice == ProfileChoice::LegacyTls,
+        risk_accepted: args.accept_legacy_tls_risk || args.accept_plaintext_risk,
+    };
+    choose_profile(&request, current, now).map_err(|ChoiceError::AcknowledgementNeeded(exposure)| {
+        let flag = match choice {
+            ProfileChoice::Plaintext => "--accept-plaintext-risk",
+            ProfileChoice::LegacyTls | ProfileChoice::Strict => "--accept-legacy-tls-risk",
+        };
         Reply::needs_attention(format!(
-            "The {name} security profile was not chosen, because it needs your agreement first. {} \
+            "The {} security profile was not chosen, because it needs your agreement first. {} \
              To choose it anyway, add {flag}. Nothing was changed.",
+            choice.name(),
             exposure.statement()
         ))
-    };
-    match choice {
-        SecurityChoice::Strict => Ok(match (args.security, current_check) {
-            // Editing something else on a pinned account keeps the pin.
-            (None, Some(CertificateCheck::Pinned(fingerprint))) => SecurityProfile::Pinned { wrapping, fingerprint },
-            _ => SecurityProfile::Strict { wrapping },
-        }),
-        SecurityChoice::LegacyTls => {
-            let acknowledgement = match current {
-                Some(SecurityProfile::LegacyTls { acknowledgement, .. }) => *acknowledgement,
-                _ if args.accept_legacy_tls_risk => LegacyTlsAcknowledgement::given_by_user(now),
-                _ => {
-                    return Err(not_accepted(
-                        "Legacy TLS",
-                        Exposure::ObsoleteEncryption,
-                        "--accept-legacy-tls-risk",
-                    ));
-                }
-            };
-            Ok(SecurityProfile::LegacyTls {
-                wrapping,
-                certificate: current_check.unwrap_or(CertificateCheck::TrustStore),
-                acknowledgement,
-            })
-        }
-        SecurityChoice::Plaintext => {
-            if args.connection.is_some() {
-                return Err(Reply::failed(
-                    "--connection does not go with --security plaintext, which has no encryption to start. \
-                     Nothing was changed.",
-                ));
-            }
-            let acknowledgement = match current {
-                Some(SecurityProfile::Plaintext { acknowledgement }) => *acknowledgement,
-                _ if args.accept_plaintext_risk => PlaintextAcknowledgement::given_by_user(now),
-                _ => {
-                    return Err(not_accepted(
-                        "Plaintext",
-                        Exposure::NoEncryption,
-                        "--accept-plaintext-risk",
-                    ));
-                }
-            };
-            Ok(SecurityProfile::Plaintext { acknowledgement })
-        }
-    }
+    })
 }
 
 /// A sentence for an account service error, with the exit code that fits:
@@ -569,6 +541,7 @@ pub fn diagnose(world: &World<'_>, storage: &Storage, reference: &str, output: &
 #[cfg(test)]
 mod tests {
     use super::*;
+    use mailsave_core::security::CertificateCheck;
 
     fn args(security: Option<SecurityChoice>, connection: Option<ConnectionChoice>) -> SecurityArgs {
         SecurityArgs {

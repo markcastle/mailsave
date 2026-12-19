@@ -48,6 +48,7 @@ pub fn certificate_problem_code(problem: CertificateProblem) -> &'static str {
 /// with (SEC-5: every report records the profile used).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct AccountRef {
     /// The account's UUID.
     pub id: String,
@@ -84,6 +85,7 @@ impl From<&Account> for AccountRef {
 /// A server certificate's details, as the pinning step shows them (SEC-4).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct CertificateReport {
     /// Who the certificate says it is for.
     pub subject: String,
@@ -127,6 +129,7 @@ impl From<&CertSummary> for CertificateReport {
 /// The security a connection actually used (SEC-5).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct SecurityReport {
     /// The profile the connection was made with.
     pub profile: &'static str,
@@ -165,6 +168,7 @@ impl From<&Negotiated> for SecurityReport {
 /// applied automatically (SEC-1).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct SuggestionReport {
     /// `legacy_tls`, `pin_certificate`, `review_changed_certificate`,
     /// `plaintext` or `local_tls_bridge`.
@@ -176,6 +180,7 @@ pub struct SuggestionReport {
 /// A connection attempt that stopped, ready to show.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct FailureReport {
     /// The phase that failed: `dns`, `tcp`, `tls`, `greeting`,
     /// `capabilities`, `authentication` or `folder_listing`.
@@ -237,6 +242,7 @@ fn sentence(text: &str) -> String {
 /// One phase of a connection test.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct PhaseReport {
     /// `dns`, `tcp`, `tls`, `greeting`, `capabilities`, `authentication` or
     /// `folder_listing`.
@@ -263,6 +269,7 @@ impl PhaseReport {
 /// How many times a server oddity of one kind was worked around.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct QuirkCount {
     /// The kind of oddity, for example `size_mismatch`.
     pub kind: &'static str,
@@ -292,6 +299,7 @@ pub(crate) fn count_quirks(report: &QuirkReport) -> Vec<QuirkCount> {
 /// mailboxes (IM-11, acceptance test A22).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct CommandReport {
     /// Each command name that was sent with how often, in the order of
     /// first use. `UID FETCH` and `FETCH` are separate entries. Names only:
@@ -307,6 +315,7 @@ pub struct CommandReport {
 /// One command name and how often it was sent.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct CommandCount {
     /// The command, for example `UID FETCH`.
     pub command: String,
@@ -335,6 +344,7 @@ impl From<&CommandAudit> for CommandReport {
 /// The result of a connection test (AC-3, AC-4).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ConnectionTestReport {
     /// The account and the security profile the test ran with.
     pub account: AccountRef,
@@ -370,6 +380,7 @@ pub struct ConnectionTestReport {
 /// One folder of an account (IM-4).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct FolderReport {
     /// The name for people.
     pub display_name: String,
@@ -438,6 +449,7 @@ impl From<&RemoteFolder> for FolderReport {
 /// What the inventory of one folder found.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct FolderInventoryReport {
     /// `scanned`, `failed`, `not_selectable`, `cancelled` or `not_reached`
     /// (an earlier failure ended the session).
@@ -483,9 +495,40 @@ impl FolderInventoryReport {
     }
 }
 
+/// Where a running inventory is: one folder, when its counting starts and
+/// when it is done. Sent to a front end while the work runs; the final
+/// [`FolderListReport`] is the one to trust (specification section 12:
+/// events are hints, snapshots are authoritative).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct InventoryProgress {
+    /// The folder's place in the listing, from 1.
+    pub position: usize,
+    /// How many folders the listing has.
+    pub total: usize,
+    /// `counting` when the folder is opened, `counted` once its inventory
+    /// is known (scanned, failed, not selectable, cancelled or not reached).
+    pub stage: &'static str,
+    /// The folder. Its `inventory` is set at the `counted` stage.
+    pub folder: FolderReport,
+}
+
+impl InventoryProgress {
+    pub(crate) fn new(position: usize, total: usize, stage: &'static str, folder: &FolderReport) -> Self {
+        Self {
+            position,
+            total,
+            stage,
+            folder: folder.clone(),
+        }
+    }
+}
+
 /// The totals of an inventory.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct InventoryTotals {
     /// Folders that were scanned completely.
     pub folders_scanned: u64,
@@ -503,6 +546,7 @@ pub struct InventoryTotals {
 /// An account's folders, optionally with their inventory.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct FolderListReport {
     /// The account and the security profile used.
     pub account: AccountRef,
@@ -528,6 +572,7 @@ pub struct FolderListReport {
 /// What a look at the server's certificate found (SEC-4).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct CertificateInspection {
     /// The account and its current security profile.
     pub account: AccountRef,
@@ -547,6 +592,7 @@ pub struct CertificateInspection {
 /// What the opt-in Legacy TLS diagnostic learned about a server.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct LegacyDiagnosisReport {
     /// The account. Its profile was not used and not changed.
     pub account: AccountRef,

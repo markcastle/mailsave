@@ -292,6 +292,26 @@ fn a_directory_in_place_of_the_database_is_an_error() {
 }
 
 #[test]
+fn settings_are_unsaved_until_saved_and_read_as_camel_case_json() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = open(dir.path()).unwrap();
+    let store = db.settings();
+    assert!(store.is_unsaved().unwrap());
+    store.save(&Settings::default()).unwrap();
+    assert!(!store.is_unsaved().unwrap());
+
+    let json = serde_json::to_value(Settings::default()).unwrap();
+    assert_eq!(
+        json,
+        serde_json::json!({ "theme": "system", "checkForUpdates": true, "autoUpdate": false })
+    );
+    // Missing keys take their defaults, so an older file always loads.
+    let partial: Settings = serde_json::from_str(r#"{ "theme": "dark" }"#).unwrap();
+    assert_eq!(partial.theme, Theme::Dark);
+    assert!(partial.check_for_updates);
+}
+
+#[test]
 fn settings_default_round_trip_and_bad_values_are_reported() {
     let dir = tempfile::tempdir().unwrap();
     let db = open(dir.path()).unwrap();

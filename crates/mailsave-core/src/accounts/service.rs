@@ -192,6 +192,7 @@ pub enum AccountServiceError {
 /// strings (specification section 12).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct AccountSummary {
     /// The account's UUID.
     pub id: String,
@@ -234,6 +235,7 @@ pub struct AccountSummary {
 /// The last connection test, for display.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct LastTestSummary {
     /// When it finished.
     pub tested_at: String,

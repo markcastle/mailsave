@@ -774,6 +774,47 @@ async fn an_inventory_counts_each_folder_and_one_bad_folder_does_not_stop_the_re
 }
 
 #[tokio::test]
+async fn an_inventory_reports_progress_per_folder_and_stops_where_it_is_asked_to() {
+    let fixture = Fixture::new();
+    let (dial, server) = scripted(&format!("{SIGNED_IN}{MAILBOX}{INBOX_SCAN}"));
+    let network = FakeNetwork::dialling([dial]);
+    let tls = tls();
+    services!(fixture, network, tls => accounts, service);
+    let id = add(&accounts, "mail.progress.example", plaintext());
+    let cancel = CancelFlag::new();
+    let mut seen = Vec::new();
+
+    // Asked to stop as soon as the first folder is counted.
+    let report = service
+        .inventory_with_progress(id, InventoryOptions::default(), &cancel, &mut |progress| {
+            if progress.stage == "counted" {
+                cancel.cancel();
+            }
+            let state = progress.folder.inventory.as_ref().map(|inventory| inventory.state);
+            seen.push((progress.position, progress.total, progress.stage, state));
+        })
+        .await
+        .unwrap();
+    assert_eq!(
+        seen,
+        [
+            (1, 5, "counting", None),
+            (1, 5, "counted", Some("scanned")),
+            (2, 5, "counted", Some("not_selectable")),
+            (3, 5, "counted", Some("cancelled")),
+            (4, 5, "counted", Some("cancelled")),
+            (5, 5, "counted", Some("cancelled")),
+        ]
+    );
+    assert!(report.cancelled && !report.complete);
+    assert_eq!(report.totals.unwrap().messages, 2);
+    assert_eq!(
+        server.finish().await.verbs(),
+        ["LOGIN", "LIST", "EXAMINE", "UID FETCH", "UID FETCH", "LOGOUT"]
+    );
+}
+
+#[tokio::test]
 async fn a_cancelled_inventory_opens_no_folder_and_says_so() {
     let fixture = Fixture::new();
     let (dial, server) = scripted(&format!("{SIGNED_IN}{MAILBOX}"));

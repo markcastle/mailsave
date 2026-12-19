@@ -38,8 +38,8 @@ use super::failure::{ConnectionCause, ConnectionFailure};
 use super::network::Network;
 use super::report::{
     AccountRef, CertificateInspection, CertificateReport, CommandReport, ConnectionTestReport, FailureReport,
-    FolderInventoryReport, FolderListReport, FolderReport, InventoryTotals, LegacyDiagnosisReport, PhaseReport,
-    SecurityReport, count_quirks,
+    FolderInventoryReport, FolderListReport, FolderReport, InventoryProgress, InventoryTotals, LegacyDiagnosisReport,
+    PhaseReport, SecurityReport, count_quirks,
 };
 
 /// The capabilities a connection test reports when the server has them:
@@ -280,7 +280,7 @@ impl<'a, N: Network> ConnectionService<'a, N> {
     /// connection, including a broken source rule, or
     /// [`ConnectionError::Account`].
     pub async fn list_folders(&self, id: AccountId) -> Result<FolderListReport, ConnectionError> {
-        self.folders(id, None, &CancelFlag::new()).await
+        self.folders(id, None, &CancelFlag::new(), &mut |_| {}).await
     }
 
     /// Lists an account's folders and takes the inventory of each one that
@@ -304,7 +304,28 @@ impl<'a, N: Network> ConnectionService<'a, N> {
         options: InventoryOptions,
         cancel: &CancelFlag,
     ) -> Result<FolderListReport, ConnectionError> {
-        self.folders(id, Some(options), cancel).await
+        self.folders(id, Some(options), cancel, &mut |_| {}).await
+    }
+
+    /// [`ConnectionService::inventory`], telling `progress` about each
+    /// folder as it goes: once when counting starts (stage `counting`) and
+    /// once with its result (stage `counted`). A window uses it to show
+    /// progress per folder; the final report is still the one to trust.
+    ///
+    /// `progress` runs on the thread that drives the future, between two
+    /// IMAP commands, so it should return quickly.
+    ///
+    /// # Errors
+    ///
+    /// As [`ConnectionService::list_folders`].
+    pub async fn inventory_with_progress(
+        &self,
+        id: AccountId,
+        options: InventoryOptions,
+        cancel: &CancelFlag,
+        progress: &mut dyn FnMut(&InventoryProgress),
+    ) -> Result<FolderListReport, ConnectionError> {
+        self.folders(id, Some(options), cancel, progress).await
     }
 
     async fn folders(
@@ -312,6 +333,7 @@ impl<'a, N: Network> ConnectionService<'a, N> {
         id: AccountId,
         scan: Option<InventoryOptions>,
         cancel: &CancelFlag,
+        progress: &mut dyn FnMut(&InventoryProgress),
     ) -> Result<FolderListReport, ConnectionError> {
         let account = self.accounts.account(id)?;
         let SignedIn {
@@ -338,7 +360,9 @@ impl<'a, N: Network> ConnectionService<'a, N> {
         if let Some(options) = scan {
             let mut session_lost = false;
             let mut sum = InventoryTotals::default();
-            for (folder, report) in listing.folders.iter().zip(&mut folders) {
+            let total = listing.folders.len();
+            for (index, (folder, report)) in listing.folders.iter().zip(&mut folders).enumerate() {
+                let position = index + 1;
                 let inventory = if !folder.selectable {
                     // A parent that only groups other folders is never
                     // opened (IM-8).
@@ -351,6 +375,7 @@ impl<'a, N: Network> ConnectionService<'a, N> {
                     sum.folders_not_scanned += 1;
                     FolderInventoryReport::unscanned("cancelled", None)
                 } else {
+                    progress(&InventoryProgress::new(position, total, "counting", report));
                     match scan_one(&mut session, folder, options.batch_size).await {
                         Ok(scanned) => {
                             sum.folders_scanned += 1;
@@ -368,6 +393,7 @@ impl<'a, N: Network> ConnectionService<'a, N> {
                     }
                 };
                 report.inventory = Some(inventory);
+                progress(&InventoryProgress::new(position, total, "counted", report));
             }
             totals = Some(sum);
         }

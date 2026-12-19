@@ -1,9 +1,9 @@
 //! The person's settings, in the `settings` table.
 //!
-//! Today the desktop shell keeps the same three settings in a JSON file; it
-//! moves to this store later without changing the types it shows. Settings
-//! are stored one row per key with a plain text value (`theme` = `dark`,
-//! `auto_update` = `false`), so they read well in `sqlite3`.
+//! The desktop shell reads and writes its settings here, and sends
+//! [`Settings`] to its window as camelCase JSON (specification section 12).
+//! Settings are stored one row per key with a plain text value (`theme` =
+//! `dark`, `auto_update` = `false`), so they read well in `sqlite3`.
 //!
 //! Three rules, matching the shell's file handling:
 //!
@@ -15,12 +15,15 @@
 //!   have written them, and a rollback must not lose them (RP-7).
 
 use rusqlite::OptionalExtension;
+use serde::{Deserialize, Serialize};
 
 use super::database::AppDatabase;
 use super::error::{PersistenceError, sqlite_error};
 
 /// Light, dark, or whatever the operating system is using.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub enum Theme {
     /// Always light.
     Light,
@@ -49,8 +52,14 @@ impl Theme {
     }
 }
 
-/// Everything the person can set today.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+/// Everything the person can set today. More arrives with later milestones
+/// (default archive folder, connections per server, timeouts, logging).
+///
+/// As JSON, missing keys take their defaults, so an older settings file
+/// always loads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Settings {
     /// Colour scheme of the window.
     pub theme: Theme,
@@ -102,6 +111,26 @@ impl<'db> SettingsStore<'db> {
                 .unwrap_or(defaults.check_for_updates),
             auto_update: self.read(AUTO_UPDATE, parse_bool)?.unwrap_or(defaults.auto_update),
         })
+    }
+
+    /// True if no setting this build knows has been saved yet: a new
+    /// database, or one only the command line has used. The desktop uses it
+    /// to decide whether to import its older settings file once.
+    ///
+    /// # Errors
+    ///
+    /// A storage error.
+    pub fn is_unsaved(&self) -> Result<bool, PersistenceError> {
+        let count: i64 = self
+            .db
+            .conn()
+            .query_row(
+                "SELECT count(*) FROM settings WHERE key IN (?1, ?2, ?3)",
+                [THEME, CHECK_FOR_UPDATES, AUTO_UPDATE],
+                |row| row.get(0),
+            )
+            .map_err(sqlite_error("read the settings"))?;
+        Ok(count == 0)
     }
 
     /// Saves every setting in one transaction. Unknown keys are kept.

@@ -101,6 +101,10 @@ tokio-openssl = "0.6"
 # ciphers (3DES, RC4) and the legacy provider. Must be a build-dependency of
 # the crate that uses it, or cargo ignores the features (ADR 0002).
 openssl-src = { version = "=300.5.5", features = ["weak-crypto", "legacy"] }
+# TypeScript types for the window, generated from the Rust DTOs (spec
+# section 12). Only compiled with mailsave-core's `ts` feature, which the
+# desktop shell's tests turn on; never part of a shipped build. MIT.
+ts-rs = { version = "12", default-features = false, features = ["serde-compat"] }
 # Throwaway certificates generated at test time (tests only).
 rcgen = "0.14"
 
