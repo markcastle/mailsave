@@ -1,0 +1,9 @@
+# XOAUTH2 refusal: the server sends a JSON error as a second challenge and expects an empty response before the tagged NO.
+# scenario: xoauth2
+S: * OK [CAPABILITY IMAP4rev1 AUTH=XOAUTH2 SASL-IR] fake ready
+C: AUTHENTICATE XOAUTH2
+S: + 
+CL: (base64 initial response)
+S: + eyJzdGF0dXMiOiI0MDEiLCJzY2hlbWVzIjoiYmVhcmVyIiwic2NvcGUiOiJodHRwczovL21haWwuZXhhbXBsZS50ZXN0LyJ9
+CL: (empty response)
+S: {tag} NO [AUTHENTICATIONFAILED] Invalid credentials (Failure)

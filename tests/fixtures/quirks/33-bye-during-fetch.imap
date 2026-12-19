@@ -1,0 +1,12 @@
+# The server announces a shutdown with BYE in the middle of a FETCH and hangs up.
+# scenario: fetch
+S: * OK [CAPABILITY IMAP4rev1] fake ready
+C: LOGIN
+S: {tag} OK logged in
+C: EXAMINE
+S: * 1 EXISTS
+S: * OK [UIDVALIDITY 42] UIDs valid
+S: {tag} OK [READ-ONLY] examined
+C: FETCH
+S: * BYE Server shutting down for maintenance
+CLOSE

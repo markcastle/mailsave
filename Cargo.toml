@@ -48,6 +48,15 @@ tauri-plugin-opener = "2"
 tauri-plugin-updater = "2"
 # The shell's timers (the first update check and the hourly one).
 tokio = { version = "1", features = ["time"] }
+# The IMAP adapter (mailsave-core::imap). Pinned exactly: imap-codec is an
+# alpha series and every bump is a deliberate, recorded decision (ADR 0001).
+# The default `stream` feature stays off because MailSave drives the sans-I/O
+# state machine with its own loop over any stream.
+imap-next = { version = "=0.3.4", default-features = false, features = ["starttls", "ext_namespace", "ext_id"] }
+imap-codec = { version = "=2.0.0-alpha.10", default-features = false }
+imap-types = { version = "=2.0.0-alpha.8", default-features = false }
+# MD5 for the CRAM-MD5 sign-in mechanism only (RFC 2195, specification SEC-8).
+md-5 = "0.11"
 
 # Panicking on bad input is a bug in a tool people trust with their mail.
 # Tests may unwrap; see the cfg_attr at the top of each crate.

@@ -37,6 +37,7 @@ pub mod archive;
 pub mod clock;
 pub mod error;
 pub mod ids;
+pub mod imap;
 pub mod security;
 
 mod hex;

@@ -20,6 +20,15 @@ serde_json.workspace = true
 sha2.workspace = true
 thiserror.workspace = true
 uuid.workspace = true
+# The IMAP adapter: the protocol state machine and codec (ADR 0001), MD5 for
+# CRAM-MD5, and Tokio for stream I/O and timeouts. No runtime is started here.
+imap-next.workspace = true
+imap-codec.workspace = true
+imap-types.workspace = true
+md-5.workspace = true
+tokio = { workspace = true, features = ["io-util"] }
 
 [dev-dependencies]
 tempfile.workspace = true
+# Runs the IMAP adapter tests against the scripted fake server and Dovecot.
+tokio = { workspace = true, features = ["io-util", "macros", "net", "rt", "test-util"] }
