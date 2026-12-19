@@ -188,6 +188,108 @@ pub struct JobFolderRecord {
     pub error: Option<String>,
 }
 
+/// A job as a front end receives it: plain values, camelCase JSON.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct JobSummary {
+    /// The job's ID.
+    pub id: String,
+    /// `backup`.
+    pub kind: &'static str,
+    /// The state, as one of the stable words of [`JobState::as_str`].
+    pub state: JobState,
+    /// The account's ID.
+    pub account_id: String,
+    /// The account's display name when the job was created.
+    pub account_name: String,
+    /// The archive directory.
+    pub archive_path: String,
+    /// The job's place in the queue while it is queued.
+    pub queue_position: Option<u64>,
+    /// `pause` or `cancel`, if one was asked for and not yet acted on.
+    pub requested: Option<&'static str>,
+    /// When the job was created, UTC.
+    pub created_at: String,
+    /// When it first started running.
+    pub started_at: Option<String>,
+    /// When it reached a final state.
+    pub finished_at: Option<String>,
+    /// A stable code for why it failed or needs attention.
+    pub error_code: Option<String>,
+    /// The same in words, with what the person can do.
+    pub error_message: Option<String>,
+    /// True if the job can be continued with "resume".
+    pub resumable: bool,
+}
+
+impl From<&JobRecord> for JobSummary {
+    fn from(job: &JobRecord) -> Self {
+        Self {
+            id: job.id.to_string(),
+            kind: job.kind.as_str(),
+            state: job.state,
+            account_id: job.account_id.to_string(),
+            account_name: job.account_name.clone(),
+            archive_path: job.archive_path.clone(),
+            queue_position: job.queue_position,
+            requested: job.requested.map(RequestedAction::as_str),
+            created_at: job.created_at.to_rfc3339(),
+            started_at: job.started_at.map(|at| at.to_rfc3339()),
+            finished_at: job.finished_at.map(|at| at.to_rfc3339()),
+            error_code: job.error_code.clone(),
+            error_message: job.error_message.clone(),
+            resumable: job.state.is_resumable(),
+        }
+    }
+}
+
+/// One finished folder of a job as a front end receives it.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct JobFolderSummary {
+    /// The folder's name for people.
+    pub display_name: String,
+    /// `completed`, `failed`, `stopped`, `skipped` or `not_reached`.
+    pub state: String,
+    /// Messages the server listed.
+    pub discovered: u64,
+    /// New messages stored.
+    pub stored: u64,
+    /// Messages the archive already had.
+    pub already_present: u64,
+    /// Archived messages whose flags were updated.
+    pub flags_updated: u64,
+    /// Planned messages that were gone when asked for.
+    pub vanished: u64,
+    /// Messages that could not be fetched or stored.
+    pub failed: u64,
+    /// Messages left for the next run.
+    pub skipped: u64,
+    /// Bytes of the new messages stored.
+    pub bytes_stored: u64,
+    /// Why it failed or was skipped.
+    pub error: Option<String>,
+}
+
+impl From<&JobFolderRecord> for JobFolderSummary {
+    fn from(folder: &JobFolderRecord) -> Self {
+        let counts = &folder.counts;
+        Self {
+            display_name: folder.display_name.clone(),
+            state: folder.state.clone(),
+            discovered: counts.discovered,
+            stored: counts.stored,
+            already_present: counts.already_present + counts.rebound,
+            flags_updated: counts.flags_updated,
+            vanished: counts.vanished,
+            failed: counts.failed,
+            skipped: counts.skipped,
+            bytes_stored: counts.bytes_stored,
+            error: folder.error.clone(),
+        }
+    }
+}
+
 /// Why a job operation was refused.
 #[derive(Debug, thiserror::Error)]
 pub enum JobError {
@@ -238,5 +340,52 @@ mod tests {
             assert_eq!(RequestedAction::parse(action.as_str()), Some(action));
         }
         assert_eq!(RequestedAction::parse("stop"), None);
+    }
+
+    #[test]
+    fn summaries_are_camel_case_json_with_stable_words() {
+        let at = Timestamp::from_unix_seconds(1_797_609_600).unwrap();
+        let job = JobRecord {
+            id: JobId::parse("11111111-2222-4333-8444-555555555555").unwrap(),
+            kind: JobKind::Backup,
+            state: JobState::CompletedWithWarnings,
+            account_id: AccountId::parse("99999999-2222-4333-8444-555555555555").unwrap(),
+            account_name: "Anna".into(),
+            archive_path: "/a.mailarc".into(),
+            queue_position: None,
+            requested: Some(RequestedAction::Pause),
+            created_at: at,
+            updated_at: at,
+            started_at: Some(at),
+            finished_at: None,
+            error_code: None,
+            error_message: None,
+        };
+        let value = serde_json::to_value(JobSummary::from(&job)).unwrap();
+        assert_eq!(value["state"], "completed_with_warnings");
+        assert_eq!(value["kind"], "backup");
+        assert_eq!(value["requested"], "pause");
+        assert_eq!(value["accountName"], "Anna");
+        assert_eq!(value["startedAt"], "2026-12-18T16:00:00Z");
+        assert_eq!(value["resumable"], false);
+        assert!(value["finishedAt"].is_null());
+        let folder = JobFolderRecord {
+            job_id: job.id,
+            ordinal: 0,
+            wire_name: b"INBOX".to_vec(),
+            display_name: "INBOX".into(),
+            state: "completed".into(),
+            source_epoch: Some(1),
+            counts: JobFolderCounts {
+                already_present: 2,
+                rebound: 3,
+                bytes_stored: 9,
+                ..JobFolderCounts::default()
+            },
+            error: None,
+        };
+        let value = serde_json::to_value(JobFolderSummary::from(&folder)).unwrap();
+        assert_eq!(value["alreadyPresent"], 5);
+        assert_eq!(value["bytesStored"], 9);
     }
 }

@@ -203,3 +203,92 @@ pub fn summarise(archive: &dyn ArchiveReader, path: &Path) -> Result<ArchiveSumm
         accounts,
     })
 }
+
+/// One archived message that failed verification, ready for JSON.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VerifyFinding {
+    /// The message's hash, which names its file.
+    pub object_hash: String,
+    /// The file's path inside the archive.
+    pub path: String,
+    /// `missing`, `corrupt` or `unreadable`.
+    pub problem: &'static str,
+    /// What was found, for `corrupt` and `unreadable`.
+    pub detail: Option<String>,
+    /// How many archived messages point at this file and are affected.
+    pub messages_affected: u64,
+}
+
+/// The result of verifying a whole archive, ready for JSON (VF-1, AF-10).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VerifySummary {
+    /// True when every message the index refers to is present and matches
+    /// its hash, and the index itself is sound.
+    pub clean: bool,
+    /// The level reached for the messages that passed: `exact`, meaning
+    /// every byte was read and hashed (V4).
+    pub level: &'static str,
+    /// Distinct messages examined.
+    pub messages_checked: u64,
+    /// Of those, how many are intact.
+    pub messages_intact: u64,
+    /// Message files that are not there.
+    pub missing: u64,
+    /// Message files whose content does not match their hash.
+    pub corrupt: u64,
+    /// Message files that could not be examined.
+    pub unreadable: u64,
+    /// Archived messages (occurrences) that cannot be restored exactly
+    /// because of the above.
+    pub messages_affected: u64,
+    /// Each problem, in hash order.
+    pub problems: Vec<VerifyFinding>,
+    /// Complete message files the index does not refer to: left by a write
+    /// that was cut short. Harmless; the next backup adopts them.
+    pub orphans: Vec<String>,
+    /// Other files found among the messages. Not part of the archive.
+    pub foreign_files: Vec<String>,
+    /// Problems with the index itself.
+    pub index_problems: Vec<String>,
+}
+
+impl From<&crate::archive::VerifyReport> for VerifySummary {
+    fn from(report: &crate::archive::VerifyReport) -> Self {
+        use crate::archive::ObjectProblem;
+        let problems: Vec<VerifyFinding> = report
+            .problems
+            .iter()
+            .map(|finding| {
+                let (problem, detail) = match &finding.problem {
+                    ObjectProblem::Missing => ("missing", None),
+                    ObjectProblem::Corrupt { detail } => ("corrupt", Some(detail.clone())),
+                    ObjectProblem::Unreadable { detail } => ("unreadable", Some(detail.clone())),
+                };
+                VerifyFinding {
+                    object_hash: finding.hash.to_hex(),
+                    path: crate::archive::object_relative_path(&finding.hash),
+                    problem,
+                    detail,
+                    messages_affected: finding.referencing_messages,
+                }
+            })
+            .collect();
+        let count = |kind: &str| problems.iter().filter(|finding| finding.problem == kind).count() as u64;
+        Self {
+            clean: report.is_clean(),
+            level: "exact",
+            messages_checked: report.objects_checked,
+            messages_intact: report.objects_intact,
+            missing: count("missing"),
+            corrupt: count("corrupt"),
+            unreadable: count("unreadable"),
+            messages_affected: report.affected_messages(),
+            problems,
+            orphans: report.orphans.iter().map(crate::ids::ObjectHash::to_hex).collect(),
+            foreign_files: report.foreign_files.clone(),
+            index_problems: report.index_problems.clone(),
+        }
+    }
+}

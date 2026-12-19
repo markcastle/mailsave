@@ -15,6 +15,10 @@ disable_plaintext_auth = no
 # cram-md5 works because the passwd-file stores the synthetic passwords in the clear.
 auth_mechanisms = plain login cram-md5
 mail_location = maildir:@RUNDIR@/mail/%u/Maildir
+# The server's own record of every session, one pair of files per session:
+# <time>-<pid>.in is what the client sent, .out what the server answered.
+# The backup tests read the .in files to check the commands MailSave sent.
+rawlog_dir = @RUNDIR@/rawlog/%u
 default_internal_user = dovenull
 default_login_user = dovenull
 default_internal_group = dovenull

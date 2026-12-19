@@ -213,7 +213,7 @@ async fn a_backup_job_goes_from_draft_to_completed_and_leaves_a_report() {
     assert_eq!(detail.folders[0].wire_name, b"INBOX");
     assert_eq!(detail.folders[0].state, "completed");
     assert_eq!(detail.folders[0].counts.stored, 5);
-    assert_eq!(service.jobs().unwrap(), [job.clone()]);
+    assert_eq!(service.jobs().unwrap(), std::slice::from_ref(job));
     // The archive is closed (no write-ahead log left) and complete.
     assert!(!world.archive_path().join("index.sqlite-wal").exists());
     let archives = service.archives().unwrap();

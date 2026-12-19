@@ -404,8 +404,8 @@ impl<'a> BackupService<'a> {
                 }
             }
         };
-        let plan = match planned {
-            Ok(planned) => planned.plan,
+        let (plan, planning_commands) = match planned {
+            Ok(planned) => (planned.plan, planned.commands),
             Err(error) => {
                 let (to, code) = match &error {
                     BackupError::Stopped => (JobState::Cancelled, "stopped"),
@@ -434,8 +434,23 @@ impl<'a> BackupService<'a> {
         let job = store.transition(job.id, JobState::Ready)?;
         events.planned(&job, &plan);
         events.state(&job);
-        self.queue_and_run(job.id, account, plan, Runtime { connector, time, stop }, events)
-            .await
+        let mut outcome = self
+            .queue_and_run(job.id, account, plan, Runtime { connector, time, stop }, events)
+            .await?;
+        // The report lists every command the job sent, the planning
+        // session's included (A22).
+        if let Some(report) = &mut outcome.report {
+            let mut all = planning_commands;
+            super::source::merge_commands(&mut all, commands_of(&report.commands));
+            report.commands = CommandsUsed::from(&all);
+            let json = report.to_json().map_err(|error| ServiceError::Unreadable {
+                id: job.id,
+                what: "report",
+                reason: error.to_string(),
+            })?;
+            store.set_summary(job.id, &json)?;
+        }
+        Ok(outcome)
     }
 
     /// Continues a paused, interrupted or needs-attention job with its
@@ -905,6 +920,22 @@ impl<'a> BackupService<'a> {
     pub fn archive(path: &Path) -> Result<ArchiveSummary, ArchiveError> {
         let reader = FsArchiveReader::open(path)?;
         summarise(&reader, path)
+    }
+}
+
+/// A report's command list in the form command records are added up in.
+fn commands_of(used: &CommandsUsed) -> crate::connection::CommandReport {
+    crate::connection::CommandReport {
+        sent: used
+            .sent
+            .iter()
+            .map(|entry| crate::connection::CommandCount {
+                command: entry.command.clone(),
+                count: entry.count,
+            })
+            .collect(),
+        read_only: used.read_only,
+        violations: used.violations.clone(),
     }
 }
 

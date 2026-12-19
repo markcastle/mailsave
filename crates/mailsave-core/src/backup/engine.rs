@@ -389,6 +389,9 @@ where
         self.totals.add(&report.counts);
         self.observer.folder_finished(self.folders.len(), &report);
         self.folders.push(report);
+        // A finished folder is worth a snapshot of its own, whatever the
+        // time since the last one (RL-8: final events are immediate).
+        self.publish_progress("copying");
     }
 
     /// A folder that was never opened for scanning.

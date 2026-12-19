@@ -16,12 +16,19 @@ pub struct Output<'a> {
     out: &'a mut dyn Write,
     err: &'a mut dyn Write,
     json: bool,
+    /// True while a line drawn with [`Output::live`] is unfinished.
+    live_line: bool,
 }
 
 impl<'a> Output<'a> {
     /// Output to `out` and `err`, as JSON when `json` is set.
     pub fn new(out: &'a mut dyn Write, err: &'a mut dyn Write, json: bool) -> Self {
-        Self { out, err, json }
+        Self {
+            out,
+            err,
+            json,
+            live_line: false,
+        }
     }
 
     /// A line of progress for a person ("Updating..."). Left out with
@@ -33,6 +40,40 @@ impl<'a> Output<'a> {
         }
     }
 
+    /// A line for a person about work in progress, on standard error so
+    /// that standard output holds only the result. Left out with `--json`.
+    pub fn status(&mut self, line: &str) {
+        if !self.json {
+            self.end_live();
+            let _ = writeln!(self.err, "{line}");
+        }
+    }
+
+    /// Draws `text` on one line of standard error, replacing what was
+    /// drawn there before. For a terminal only; left out with `--json`.
+    pub fn live(&mut self, text: &str) {
+        if !self.json {
+            // Carriage return, the text, then "erase to end of line".
+            let _ = write!(self.err, "\r{text}\x1b[K");
+            let _ = self.err.flush();
+            self.live_line = true;
+        }
+    }
+
+    /// Ends a line drawn with [`Output::live`], so that what follows starts
+    /// on a line of its own.
+    pub fn end_live(&mut self) {
+        if self.live_line {
+            self.live_line = false;
+            let _ = writeln!(self.err);
+        }
+    }
+
+    /// Whether `--json` was given.
+    pub fn is_json(&self) -> bool {
+        self.json
+    }
+
     /// Finishes a command with its [`Reply`].
     pub fn reply(&mut self, command: &str, reply: Reply) -> Exit {
         self.finish(command, reply.exit, &reply.text, reply.fields)
@@ -42,6 +83,7 @@ impl<'a> Output<'a> {
     /// `command` and `status`) as one JSON object. Failures also go to
     /// standard error in words.
     pub fn finish(&mut self, command: &str, exit: Exit, sentence: &str, mut fields: Map<String, Value>) -> Exit {
+        self.end_live();
         if exit == Exit::Failed || exit == Exit::NeedsAttention {
             let _ = writeln!(self.err, "{sentence}");
         }
@@ -120,6 +162,32 @@ mod tests {
     fn people_get_sentences_and_problems_on_standard_error() {
         assert_eq!(run(false, Exit::Success), ("Working...\nDone.\n".into(), String::new()));
         assert_eq!(run(false, Exit::Failed), ("Working...\n".into(), "Done.\n".into()));
+    }
+
+    #[test]
+    fn status_and_live_lines_go_to_standard_error_and_are_left_out_of_json() {
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let mut output = Output::new(&mut out, &mut err, false);
+        assert!(!output.is_json());
+        output.live("1 of 3");
+        output.live("2 of 3");
+        output.status("Checking...");
+        output.live("3 of 3");
+        output.finish("backup", Exit::Success, "Done.", Map::new());
+        assert_eq!(String::from_utf8(out).unwrap(), "Done.\n");
+        assert_eq!(
+            String::from_utf8(err).unwrap(),
+            "\r1 of 3\x1b[K\r2 of 3\x1b[K\nChecking...\n\r3 of 3\x1b[K\n"
+        );
+
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let mut output = Output::new(&mut out, &mut err, true);
+        output.live("1 of 3");
+        output.status("Checking...");
+        output.end_live();
+        output.finish("backup", Exit::Success, "Done.", Map::new());
+        assert!(err.is_empty());
+        assert_eq!(String::from_utf8(out).unwrap().lines().count(), 1);
     }
 
     #[test]

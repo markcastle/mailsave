@@ -37,6 +37,12 @@ pub trait Terminal {
     ///
     /// A read error. An empty input is returned as an empty string.
     fn read_stdin_line(&self) -> io::Result<String>;
+    /// Whether progress can be drawn on one line that is rewritten in
+    /// place: standard error is a terminal. Otherwise progress is plain
+    /// lines, so a log file stays readable.
+    fn live_progress(&self) -> bool {
+        false
+    }
 }
 
 /// The real terminal and the real standard input.
@@ -60,6 +66,9 @@ impl Terminal for RealTerminal {
 
     fn read_stdin_line(&self) -> io::Result<String> {
         first_line(&mut io::stdin().lock())
+    }
+    fn live_progress(&self) -> bool {
+        io::stderr().is_terminal()
     }
 }
 

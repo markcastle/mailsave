@@ -246,18 +246,19 @@ mod tests {
     #[test]
     fn about_four_snapshots_a_second_get_through_and_final_ones_always_do() {
         let mut seen: Vec<u64> = Vec::new();
-        let mut coalescer = Coalescer::new(|progress: &BackupProgress| seen.push(progress.revision));
-        // One offer every 10 ms for two seconds.
-        let mut published = 0;
-        for step in 0..200u64 {
-            if coalescer.offer(ms(step * 10), &snapshot(step)) {
-                published += 1;
+        {
+            let mut coalescer = Coalescer::new(|progress: &BackupProgress| seen.push(progress.revision));
+            // One offer every 10 ms for two seconds.
+            let mut published = 0;
+            for step in 0..200u64 {
+                if coalescer.offer(ms(step * 10), &snapshot(step)) {
+                    published += 1;
+                }
             }
+            assert_eq!(published, 8, "two seconds at four a second");
+            // A final snapshot goes through even right after another one.
+            coalescer.publish(ms(1990), &snapshot(999));
         }
-        assert_eq!(published, 8, "two seconds at four a second");
-        // A final snapshot goes through even right after another one.
-        coalescer.publish(ms(1990), &snapshot(999));
-        drop(coalescer);
         assert_eq!(seen.len(), 9);
         assert_eq!(seen.first(), Some(&0));
         assert_eq!(seen.last(), Some(&999));
