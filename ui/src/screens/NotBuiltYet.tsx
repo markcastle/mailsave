@@ -24,18 +24,6 @@ export function NotBuiltYet({ title, summary, empty, what }: NotBuiltYetProps) {
   )
 }
 
-/** Accounts: not built yet. */
-export function Accounts() {
-  return (
-    <NotBuiltYet
-      title="Accounts"
-      summary="The mail accounts MailSave can read from and write to."
-      empty="No accounts yet"
-      what="Here you will add IMAP accounts, test the connection, and see each account's security profile. Passwords will be kept in your system keychain, never in a file."
-    />
-  )
-}
-
 /** Archives: not built yet. */
 export function Archives() {
   return (

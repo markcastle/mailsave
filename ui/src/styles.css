@@ -25,6 +25,13 @@
   --color-accent-strong: #1e40af;
   --color-link: #1d4ed8;
   --color-danger: #b91c1c;
+  --color-danger-bg: #fef2f2;
+  --color-danger-fg: #7f1d1d;
+  --color-danger-line: #fca5a5;
+  --color-warning-bg: #fffbeb;
+  --color-warning-fg: #78350f;
+  --color-warning-line: #fcd34d;
+  --color-success-fg: #166534;
   --color-switch-off: #64748b;
   --color-focus: #1d4ed8;
 }
@@ -44,6 +51,13 @@
     --color-accent-strong: #1d4ed8;
     --color-link: #93c5fd;
     --color-danger: #fca5a5;
+    --color-danger-bg: #3b0d0d;
+    --color-danger-fg: #fecaca;
+    --color-danger-line: #b91c1c;
+    --color-warning-bg: #3a2604;
+    --color-warning-fg: #fde68a;
+    --color-warning-line: #b45309;
+    --color-success-fg: #86efac;
     --color-switch-off: #64748b;
     --color-focus: #93c5fd;
   }

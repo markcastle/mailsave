@@ -2,6 +2,7 @@ import { render } from '@testing-library/react'
 import type { ReactElement } from 'react'
 import { ApiProvider, createApi, type AppInfo, type Settings } from '../api'
 import { SettingsProvider } from '../settings/SettingsContext'
+import { engine } from './engineFixtures'
 import { fakeTransport } from './fakeTransport'
 
 /** Settings as the shell's defaults. */
@@ -21,7 +22,9 @@ type Handlers = Parameters<typeof fakeTransport>[0]
 
 /**
  * Renders `ui` with an API over a fake transport. `get_settings`,
- * `update_settings` and `app_info` answer sensibly unless overridden.
+ * `update_settings`, `app_info`, `list_accounts` (none) and
+ * `list_security_profiles` (the engine's) answer sensibly unless
+ * overridden.
  */
 export function renderWithShell(ui: ReactElement, handlers: Handlers = {}, initial: Settings = DEFAULT_SETTINGS) {
   let settings = { ...initial }
@@ -32,6 +35,8 @@ export function renderWithShell(ui: ReactElement, handlers: Handlers = {}, initi
       return settings
     },
     app_info: () => TEST_INFO,
+    list_accounts: () => [],
+    list_security_profiles: () => engine.profileOptions,
     ...handlers,
   })
   const result = render(
