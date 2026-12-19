@@ -186,19 +186,23 @@ fn describe_problem(problem: CertificateProblem) -> &'static str {
         CertificateProblem::NotYetValid => "it is not valid yet",
         CertificateProblem::HostNameMismatch => "it is for a different host name",
         CertificateProblem::ObsoleteAlgorithm => "it uses an obsolete signature algorithm or key size",
+        CertificateProblem::ValidityTooLong => {
+            "it is valid for longer than this operating system accepts (more than 825 days)"
+        }
         CertificateProblem::Other => "it failed the certificate check",
     }
 }
 
 /// Importance order of certificate problems: the first one present is the
 /// one [`TlsError::security_failure`] reports.
-const PROBLEM_ORDER: [CertificateProblem; 7] = [
+const PROBLEM_ORDER: [CertificateProblem; 8] = [
     CertificateProblem::SelfSigned,
     CertificateProblem::Expired,
     CertificateProblem::NotYetValid,
     CertificateProblem::HostNameMismatch,
     CertificateProblem::UnknownIssuer,
     CertificateProblem::ObsoleteAlgorithm,
+    CertificateProblem::ValidityTooLong,
     CertificateProblem::Other,
 ];
 
