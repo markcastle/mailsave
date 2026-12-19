@@ -1,0 +1,11 @@
+# One line ending everywhere. Tests compare documentation and fixtures byte
+# for byte, and shell scripts must not gain carriage returns on Windows.
+* text=auto eol=lf
+*.png binary
+*.ico binary
+*.icns binary
+*.eml binary
+# Fixtures hold exact bytes, carriage returns included.
+tests/fixtures/** -text
+spikes/**/results/** -text
+spikes/**/evidence/** -text

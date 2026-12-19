@@ -96,7 +96,10 @@ case "$os" in
     ;;
   macos)
     copy '*/release/bundle/dmg/*.dmg' MailSave-macos-universal.dmg
-    copy '*/release/bundle/macos/*.app.tar.gz' MailSave-macos-universal.app.tar.gz sig
+    # The update archive only exists when the build could sign it.
+    if [ "$signed" = true ]; then
+      copy '*/release/bundle/macos/*.app.tar.gz' MailSave-macos-universal.app.tar.gz sig
+    fi
     ;;
   linux)
     copy '*/release/bundle/appimage/*.AppImage' MailSave-linux-x64.AppImage sig

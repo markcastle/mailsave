@@ -34,10 +34,10 @@ Whole workspace on Linux: `cargo fmt`, `cargo clippy -D warnings` and all tests 
 
 ## Open items for M0
 
-- [ ] Create the GitHub repository and push. Until then CI, release and rollback are unproven.
+- [x] Create the GitHub repository and push. CI runs on every push. Release and rollback are still unproven.
 - [ ] Generate the updater signing key and put the public half in `src-tauri/tauri.conf.json` and `crates/mailsave-update/src/signature.rs` (steps in [developing.md](developing.md)). Until then nothing can be released and `mailsave update` refuses to install.
 - [ ] First pre-release, then a second one that the first finds and installs (acceptance test A32).
-- [ ] Run the test suite on Windows and macOS. The archive's file locking, atomic publish, link checks and clean close are written for both but have only been type-checked there.
+- [ ] Run the test suite on Windows and macOS. macOS passed on the first CI run (19 Dec 2026). Windows found a real bug in the journal writer, now fixed; a full green Windows run is still to come.
 - [ ] Prove the vendored OpenSSL build on Windows (static C runtime) and macOS (universal). The CI job is in `spikes/legacy-tls/ci/`.
 - [ ] Spike 3, rewrite behaviour against Microsoft 365: needs a test mailbox and an Entra app registration.
 - [ ] Spike 4, keyring backends: not started.
@@ -47,9 +47,12 @@ Whole workspace on Linux: `cargo fmt`, `cargo clippy -D warnings` and all tests 
 
 ## Decisions waiting for the owner
 
-- **Diagnostic handshake.** When a strict connection fails, may the connection test try one handshake with the legacy backend, sending no credentials, to say for certain which profile would work?
-- **macOS install script.** It clears the quarantine flag after its checksum check, as Task Rail's does. The spec says not to coach users around OS protections (PF-5). Keep or remove?
 - **Name checks.** UKIPO, EUIPO and domain checks for "MailSave" have not been done (N-3).
+
+Decided on 19 December 2026:
+
+- **Diagnostic handshake.** Allowed only as an explicit "Diagnose" action. The connection test never tries weaker settings by itself.
+- **macOS install script.** Keeps clearing the quarantine flag after its checksum check, as Task Rail's does.
 
 ## Acceptance tests
 
