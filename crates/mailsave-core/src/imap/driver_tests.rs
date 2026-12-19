@@ -11,7 +11,7 @@ use std::task::{Context, Poll};
 
 use imap_types::flag::Flag;
 use imap_types::sequence::SequenceSet;
-use tokio::io::ReadBuf;
+use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 
 use super::*;
 use crate::imap::fake_server::{self, FakeServer};

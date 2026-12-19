@@ -13,11 +13,16 @@
 //!
 //! The folder name is [`crate::PRODUCT_NAME`] (specification N-1).
 //!
+//! [`resolve_data_dir`] adds the two ways to choose another folder: an
+//! explicit path (the command line's `--data-dir`) and the
+//! `MAILSAVE_DATA_DIR` environment variable.
+//!
 //! Inside it, MailSave creates the folder and its files readable by their
 //! owner only where the operating system can say so (SE-4): mode `0700`
 //! for the folder and `0600` for files on Linux and macOS. On Windows,
 //! `%LOCALAPPDATA%` is already private to the user and new files inherit that.
 
+use std::ffi::OsStr;
 use std::fs::{self, OpenOptions};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -40,6 +45,36 @@ pub fn default_data_dir() -> Result<PathBuf, PersistenceError> {
     dirs::data_local_dir()
         .map(|base| base.join(crate::PRODUCT_NAME))
         .ok_or(PersistenceError::NoDataDirectory)
+}
+
+/// The environment variable that names another data folder. For tests,
+/// portable set-ups and people who keep MailSave's state somewhere else.
+pub const DATA_DIR_ENV: &str = "MAILSAVE_DATA_DIR";
+
+/// The data folder to use: the one given explicitly (a `--data-dir`
+/// option), else the one named by [`DATA_DIR_ENV`], else
+/// [`default_data_dir`]. An empty value counts as not given.
+///
+/// Both front ends call this, so they always agree on where the database
+/// and the lock are (DB-4, CLI-3). The environment value is passed in so
+/// the rule itself can be tested without touching the process environment.
+///
+/// # Errors
+///
+/// [`PersistenceError::NoDataDirectory`] when nothing was given and the
+/// platform reports no per-user data folder.
+pub fn resolve_data_dir(
+    explicit: Option<&Path>,
+    from_environment: Option<&OsStr>,
+) -> Result<PathBuf, PersistenceError> {
+    let given = |path: &Path| !path.as_os_str().is_empty();
+    if let Some(path) = explicit.filter(|path| given(path)) {
+        return Ok(path.to_path_buf());
+    }
+    if let Some(path) = from_environment.map(Path::new).filter(|path| given(path)) {
+        return Ok(path.to_path_buf());
+    }
+    default_data_dir()
 }
 
 /// Creates `dir` (and any missing parents) if needed. The last component, if
@@ -94,6 +129,20 @@ mod tests {
         // A test machine always has a home directory.
         let dir = default_data_dir().unwrap();
         assert_eq!(dir.file_name().unwrap(), "MailSave");
+    }
+
+    #[test]
+    fn an_explicit_folder_wins_over_the_environment_and_the_default() {
+        let explicit = Path::new("/explicit");
+        let env = OsStr::new("/from-env");
+        assert_eq!(resolve_data_dir(Some(explicit), Some(env)).unwrap(), explicit);
+        assert_eq!(resolve_data_dir(None, Some(env)).unwrap(), Path::new("/from-env"));
+        assert_eq!(resolve_data_dir(None, None).unwrap(), default_data_dir().unwrap());
+        // Empty values count as not given.
+        assert_eq!(
+            resolve_data_dir(Some(Path::new("")), Some(OsStr::new(""))).unwrap(),
+            default_data_dir().unwrap()
+        );
     }
 
     #[test]

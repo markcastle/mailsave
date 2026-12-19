@@ -14,7 +14,7 @@
 
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use mailsave_core::accounts::Host;
 use mailsave_core::clock::Timestamp;
@@ -229,7 +229,12 @@ pub struct TestServer {
     /// Where it listens.
     pub addr: SocketAddr,
     accepted: Arc<AtomicUsize>,
+    commands: CommandLog,
 }
+
+/// The IMAP command lines a server received once the connection was
+/// secured, tags removed, over all its connections.
+type CommandLog = Arc<Mutex<Vec<String>>>;
 
 impl TestServer {
     /// Starts a server that serves every connection the same way.
@@ -238,6 +243,8 @@ impl TestServer {
         let addr = listener.local_addr().unwrap();
         let accepted = Arc::new(AtomicUsize::new(0));
         let counter = accepted.clone();
+        let commands = CommandLog::default();
+        let log = commands.clone();
         tokio::spawn(async move {
             loop {
                 let Ok((tcp, _)) = listener.accept().await else {
@@ -245,12 +252,23 @@ impl TestServer {
                 };
                 counter.fetch_add(1, Ordering::SeqCst);
                 let tls = tls.clone();
+                let log = log.clone();
                 tokio::spawn(async move {
-                    let _ = serve(tcp, prelude, tls).await;
+                    let _ = serve(tcp, prelude, tls, log).await;
                 });
             }
         });
-        Self { addr, accepted }
+        Self {
+            addr,
+            accepted,
+            commands,
+        }
+    }
+
+    /// The IMAP commands received after the connection was secured, without
+    /// their tags, over all connections so far.
+    pub fn commands(&self) -> Vec<String> {
+        self.commands.lock().unwrap().clone()
     }
 
     /// How many TCP connections the server has accepted so far.
@@ -274,10 +292,10 @@ type Io = Box<dyn IoStream>;
 trait IoStream: AsyncRead + AsyncWrite + Unpin + Send {}
 impl<T: AsyncRead + AsyncWrite + Unpin + Send> IoStream for T {}
 
-async fn serve(mut tcp: TcpStream, prelude: Prelude, tls: ServerTls) -> std::io::Result<()> {
+async fn serve(mut tcp: TcpStream, prelude: Prelude, tls: ServerTls, log: CommandLog) -> std::io::Result<()> {
     match prelude {
         Prelude::Implicit => {}
-        Prelude::Plain => return imap(Box::new(tcp)).await,
+        Prelude::Plain => return imap(Box::new(tcp), log).await,
         Prelude::StartTls | Prelude::StartTlsNotOffered | Prelude::StartTlsInjection => {
             if !starttls_prelude(&mut tcp, prelude).await? {
                 return Ok(());
@@ -298,7 +316,7 @@ async fn serve(mut tcp: TcpStream, prelude: Prelude, tls: ServerTls) -> std::io:
         }
         ServerTls::None => return Ok(()),
     };
-    imap(stream).await
+    imap(stream, log).await
 }
 
 /// The plaintext part of a STARTTLS server. Returns whether to go on to TLS.
@@ -344,9 +362,11 @@ async fn starttls_prelude(tcp: &mut TcpStream, prelude: Prelude) -> std::io::Res
     }
 }
 
-/// The secured part: greeting, then `OK` to every command until the client
-/// closes.
-async fn imap(stream: Io) -> std::io::Result<()> {
+/// The secured part: greeting, then a very small IMAP server until the
+/// client closes or logs out. It has one empty folder, `INBOX`, accepts any
+/// `LOGIN` whose line does not contain the word `wrong`, and answers `OK`
+/// to everything it does not know.
+async fn imap(stream: Io, log: CommandLog) -> std::io::Result<()> {
     let (read, mut write) = tokio::io::split(stream);
     let mut read = BufReader::new(read);
     write.write_all(format!("{GREETING}\r\n").as_bytes()).await?;
@@ -356,8 +376,26 @@ async fn imap(stream: Io) -> std::io::Result<()> {
         if read.read_line(&mut line).await? == 0 {
             return Ok(());
         }
-        let tag = line.split_whitespace().next().unwrap_or("*").to_string();
-        write.write_all(format!("{tag} OK done\r\n").as_bytes()).await?;
+        let (tag, command) = line.trim_end().split_once(' ').unwrap_or(("*", ""));
+        log.lock().unwrap().push(command.to_owned());
+        let upper = command.to_ascii_uppercase();
+        let reply = if upper.starts_with("CAPABILITY") {
+            format!("* CAPABILITY IMAP4rev1\r\n{tag} OK done\r\n")
+        } else if upper.starts_with("LOGIN") && command.contains("wrong") {
+            format!("{tag} NO [AUTHENTICATIONFAILED] invalid credentials\r\n")
+        } else if upper.starts_with("LIST") {
+            format!("* LIST (\\HasNoChildren) \"/\" INBOX\r\n{tag} OK done\r\n")
+        } else if upper.starts_with("EXAMINE") {
+            format!("* 0 EXISTS\r\n* OK [UIDVALIDITY 1] valid\r\n{tag} OK [READ-ONLY] done\r\n")
+        } else if upper.starts_with("LOGOUT") {
+            write
+                .write_all(format!("* BYE closing\r\n{tag} OK done\r\n").as_bytes())
+                .await?;
+            return write.shutdown().await;
+        } else {
+            format!("{tag} OK done\r\n")
+        };
+        write.write_all(reply.as_bytes()).await?;
     }
 }
 

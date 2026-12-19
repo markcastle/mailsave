@@ -142,6 +142,32 @@ pub enum Quirk {
     NamespaceUnavailable,
 }
 
+impl Quirk {
+    /// A stable, short name for this kind of quirk, without its details.
+    /// Reports count quirks by it.
+    #[must_use]
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Self::UnrecognisedResponse { .. } => "unrecognised_response",
+            Self::CompletionRecovered { .. } => "completion_recovered",
+            Self::OversizedResponse { .. } => "oversized_response",
+            Self::FetchRecovered { .. } => "fetch_recovered",
+            Self::FetchUnreadable { .. } => "fetch_unreadable",
+            Self::FetchWithoutUid { .. } => "fetch_without_uid",
+            Self::InternalDateUnusable { .. } => "internal_date_unusable",
+            Self::SizeMismatch { .. } => "size_mismatch",
+            Self::FlagsDropped { .. } => "flags_dropped",
+            Self::FolderLineRecovered { .. } => "folder_line_recovered",
+            Self::FolderLineUnreadable { .. } => "folder_line_unreadable",
+            Self::FolderSkipped { .. } => "folder_skipped",
+            Self::MailboxNumberRecovered { .. } => "mailbox_number_recovered",
+            Self::CapabilityUnavailable { .. } => "capability_unavailable",
+            Self::PreAuthenticated => "pre_authenticated",
+            Self::NamespaceUnavailable => "namespace_unavailable",
+        }
+    }
+}
+
 /// The quirks of one session, bounded.
 #[derive(Debug, Default)]
 pub(crate) struct QuirkLog {
@@ -192,5 +218,55 @@ mod tests {
         assert_eq!(report.quirks.len(), MAX_QUIRKS);
         assert_eq!(report.dropped, 5);
         assert_eq!(log.take(), QuirkReport::default());
+    }
+
+    #[test]
+    fn every_quirk_has_a_distinct_stable_name() {
+        let uid = SourceUid::new(1).unwrap();
+        let text = || "x".to_owned();
+        let all = [
+            Quirk::UnrecognisedResponse {
+                during: "NOOP",
+                excerpt: text(),
+            },
+            Quirk::CompletionRecovered {
+                during: "NOOP",
+                excerpt: text(),
+            },
+            Quirk::OversizedResponse {
+                during: "FETCH",
+                limit_bytes: 1,
+                excerpt: text(),
+            },
+            Quirk::FetchRecovered {
+                uid: None,
+                excerpt: text(),
+            },
+            Quirk::FetchUnreadable { excerpt: text() },
+            Quirk::FetchWithoutUid { requested: uid },
+            Quirk::InternalDateUnusable {
+                uid,
+                reported: ServerDate::Nil,
+            },
+            Quirk::SizeMismatch {
+                uid,
+                announced: 1,
+                actual: 2,
+            },
+            Quirk::FlagsDropped { uid, count: 1 },
+            Quirk::FolderLineRecovered { excerpt: text() },
+            Quirk::FolderLineUnreadable { excerpt: text() },
+            Quirk::FolderSkipped { excerpt: text() },
+            Quirk::MailboxNumberRecovered {
+                name: "UIDNEXT",
+                value: 0,
+            },
+            Quirk::CapabilityUnavailable { text: text() },
+            Quirk::PreAuthenticated,
+            Quirk::NamespaceUnavailable,
+        ];
+        let names: std::collections::BTreeSet<&str> = all.iter().map(Quirk::kind).collect();
+        assert_eq!(names.len(), all.len());
+        assert!(names.contains("size_mismatch"));
     }
 }

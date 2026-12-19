@@ -43,6 +43,9 @@ use crate::ids::AccountId;
 use crate::persistence::PersistenceError;
 use crate::security::{CertificateCheck, SecurityProfile, Sha256Fingerprint, Transport};
 
+/// Most characters of a mistyped account name repeated in an error.
+const MAX_REFERENCE_SHOWN: usize = 80;
+
 /// How many jobs use an account, by whether they could be affected now.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct JobUsage {
@@ -146,6 +149,20 @@ pub enum AccountServiceError {
         /// The account's display name.
         name: String,
         /// How many jobs.
+        count: usize,
+    },
+    /// No saved account matches what was typed.
+    #[error("there is no account called \"{reference}\"; list the saved accounts to see their names")]
+    NoSuchAccount {
+        /// What was typed, shortened.
+        reference: String,
+    },
+    /// More than one saved account has the name that was typed.
+    #[error("{count} accounts are called \"{reference}\"; use the account's ID instead (the account list shows it)")]
+    AmbiguousAccount {
+        /// What was typed, shortened.
+        reference: String,
+        /// How many accounts share the name.
         count: usize,
     },
     /// The account's secret is not available.
@@ -353,6 +370,39 @@ impl<'a> AccountService<'a> {
     /// [`PersistenceError::AccountNotFound`], or another storage error.
     pub fn account(&self, id: AccountId) -> Result<Account, AccountServiceError> {
         Ok(self.record(id)?.account)
+    }
+
+    /// Finds the account a person named: by its ID, or else by its display
+    /// name, ignoring letter case. This is how the command line turns
+    /// `mailsave folders "Work mail"` into an account.
+    ///
+    /// # Errors
+    ///
+    /// - [`AccountServiceError::NoSuchAccount`] if nothing matches.
+    /// - [`AccountServiceError::AmbiguousAccount`] if several accounts
+    ///   share the name; the ID always works.
+    /// - A storage error.
+    pub fn find(&self, reference: &str) -> Result<Account, AccountServiceError> {
+        let reference = reference.trim();
+        let records = self.accounts.list()?;
+        if let Ok(id) = AccountId::parse(reference)
+            && let Some(record) = records.iter().find(|record| record.account.id() == id)
+        {
+            return Ok(record.account.clone());
+        }
+        let wanted = reference.to_lowercase();
+        let mut named = records
+            .into_iter()
+            .filter(|record| record.account.display_name().to_lowercase() == wanted);
+        let shown = || reference.chars().take(MAX_REFERENCE_SHOWN).collect::<String>();
+        match (named.next(), named.count()) {
+            (Some(record), 0) => Ok(record.account),
+            (Some(_), others) => Err(AccountServiceError::AmbiguousAccount {
+                reference: shown(),
+                count: others + 1,
+            }),
+            (None, _) => Err(AccountServiceError::NoSuchAccount { reference: shown() }),
+        }
     }
 
     /// Validates and saves a new account, with its secret if one is given.
