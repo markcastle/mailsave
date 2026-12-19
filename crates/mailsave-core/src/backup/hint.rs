@@ -18,7 +18,9 @@ const MAX_HEADER_BYTES: usize = 64 * 1024;
 #[must_use]
 pub fn message_id_hint(message: &[u8]) -> Option<String> {
     let head = &message[..message.len().min(MAX_HEADER_BYTES)];
-    let mut lines = head.split(|byte| *byte == b'\n').map(|line| line.strip_suffix(b"\r").unwrap_or(line));
+    let mut lines = head
+        .split(|byte| *byte == b'\n')
+        .map(|line| line.strip_suffix(b"\r").unwrap_or(line));
     while let Some(line) = lines.next() {
         if line.is_empty() {
             // The blank line that ends the header block.
@@ -52,7 +54,8 @@ mod tests {
 
     #[test]
     fn the_first_message_id_of_the_header_block_is_taken() {
-        let message = b"From: a@example.test\r\nMessage-ID: <one@example.test>\r\nSubject: x\r\n\r\nMessage-ID: <body>\r\n";
+        let message =
+            b"From: a@example.test\r\nMessage-ID: <one@example.test>\r\nSubject: x\r\n\r\nMessage-ID: <body>\r\n";
         assert_eq!(message_id_hint(message).as_deref(), Some("<one@example.test>"));
         assert_eq!(
             message_id_hint(b"MESSAGE-id:<two@x>\nSubject: bare LF\n\nbody").as_deref(),

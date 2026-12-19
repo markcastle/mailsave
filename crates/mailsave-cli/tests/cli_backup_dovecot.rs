@@ -75,9 +75,18 @@ fn assert_folder_matches(archive: &Path, name: &str, truth: &[Truth]) {
             .find(|message| message.source.uid.get() == wanted.uid)
             .unwrap_or_else(|| panic!("UID {} of \"{name}\" is not archived", wanted.uid));
         let hash = message.object_hash.to_hex();
-        assert_eq!(hash, sha256_hex(&wanted.bytes), "SHA-256 of UID {} in \"{name}\"", wanted.uid);
+        assert_eq!(
+            hash,
+            sha256_hex(&wanted.bytes),
+            "SHA-256 of UID {} in \"{name}\"",
+            wanted.uid
+        );
         let file = archive.join("objects").join(&hash[..2]).join(format!("{hash}.eml"));
-        assert!(std::fs::read(&file).unwrap() == wanted.bytes, "bytes of UID {} in \"{name}\"", wanted.uid);
+        assert!(
+            std::fs::read(&file).unwrap() == wanted.bytes,
+            "bytes of UID {} in \"{name}\"",
+            wanted.uid
+        );
         let mut flags: Vec<String> = message
             .flags
             .iter()
@@ -133,7 +142,11 @@ fn a02_a29_the_program_backs_up_the_synthetic_mailbox_exactly_and_a_rerun_stores
     println!("---- mailsave backup (first run) ----\n{}", first.stdout);
     assert!(first.stdout.contains("The backup completed."), "{}", first.stdout);
     assert!(first.stdout.contains(&format!("{total} stored")), "{}", first.stdout);
-    assert!(first.stdout.contains("The archive is complete as of this run."), "{}", first.stdout);
+    assert!(
+        first.stdout.contains("The archive is complete as of this run."),
+        "{}",
+        first.stdout
+    );
 
     // Every occurrence, exact bytes, flags, in every folder (Unicode names
     // and the empty folder included).
@@ -143,13 +156,19 @@ fn a02_a29_the_program_backs_up_the_synthetic_mailbox_exactly_and_a_rerun_stores
 
     // A22 from the server's side: only reading commands arrived.
     let mut seen_commands = 0;
-    for log in session_logs(&run_dir(), USER).into_iter().filter(|log| !logs_before.contains(log)) {
+    for log in session_logs(&run_dir(), USER)
+        .into_iter()
+        .filter(|log| !logs_before.contains(log))
+    {
         for (verb, line) in commands_in(&log) {
             assert!(corpus::READING_COMMANDS.contains(&verb.as_str()), "{verb}: {line}");
             seen_commands += 1;
         }
     }
-    assert!(seen_commands > 1000, "the server logged MailSave's sessions ({seen_commands} commands)");
+    assert!(
+        seen_commands > 1000,
+        "the server logged MailSave's sessions ({seen_commands} commands)"
+    );
 
     // A rerun with no changes: exit 0, nothing stored, as JSON.
     let rerun = mailsave.run_with_password(&["backup", "Dave", "--archive", &archive_text, "--json"], PASSWORD);
@@ -172,7 +191,10 @@ fn a02_a29_the_program_backs_up_the_synthetic_mailbox_exactly_and_a_rerun_stores
     let shown = mailsave.run(&["archives", "show", &archive_text]);
     assert_eq!(shown.code, 0, "{shown:?}");
     println!("---- mailsave archives show ----\n{}", shown.stdout);
-    assert!(shown.stdout.contains("Gr\u{fc}\u{df}e"), "Unicode folder names are shown as people read them");
+    assert!(
+        shown.stdout.contains("Gr\u{fc}\u{df}e"),
+        "Unicode folder names are shown as people read them"
+    );
     assert!(shown.stdout.contains("\u{65e5}\u{672c}\u{8a9e}"), "{}", shown.stdout);
     assert!(shown.stdout.contains("Empty: 0 messages"), "{}", shown.stdout);
 

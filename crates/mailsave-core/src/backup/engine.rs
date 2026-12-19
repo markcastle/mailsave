@@ -417,7 +417,9 @@ where
         let (run, folder) = (self.run_id, work.folder_id);
         let text = bounded(&error, MAX_NOTE_BYTES);
         let ended = self
-            .on_archive(move |archive| archive.finish_folder_scan(run, folder, FolderScanOutcome::Failed { error: text }))
+            .on_archive(move |archive| {
+                archive.finish_folder_scan(run, folder, FolderScanOutcome::Failed { error: text })
+            })
             .await;
         self.link.leave_folder();
         self.push_folder(FolderReport {
@@ -429,7 +431,12 @@ where
             counts: work.counts,
             arrived_after_plan: work.arrived_after_plan,
             archived_but_gone_from_server: None,
-            read_state_check: if work.read_state_checked { "passed" } else { "not_checked" }.to_owned(),
+            read_state_check: if work.read_state_checked {
+                "passed"
+            } else {
+                "not_checked"
+            }
+            .to_owned(),
             error: Some(error),
         });
         ended.map(|_| ())
@@ -626,7 +633,12 @@ where
                     counts: work.counts,
                     arrived_after_plan: work.arrived_after_plan,
                     archived_but_gone_from_server: Some(totals.absent),
-                    read_state_check: if work.read_state_checked { "passed" } else { "not_checked" }.to_owned(),
+                    read_state_check: if work.read_state_checked {
+                        "passed"
+                    } else {
+                        "not_checked"
+                    }
+                    .to_owned(),
                     error: None,
                 });
                 FolderEnd::Done
@@ -650,7 +662,13 @@ where
         }
     }
 
-    fn note_gone_before_fetch(&mut self, work: &mut Work, captured: &UidSet, current: &[SourceUid], known: &[SourceUid]) {
+    fn note_gone_before_fetch(
+        &mut self,
+        work: &mut Work,
+        captured: &UidSet,
+        current: &[SourceUid],
+        known: &[SourceUid],
+    ) {
         if work.listed_from_plan >= captured.len() {
             // Every planned UID is still listed: nothing to look for.
             return;

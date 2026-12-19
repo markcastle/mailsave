@@ -27,8 +27,8 @@ use super::control::{StopRequest, StopSignal};
 use super::engine::{BackupError, BackupOptions};
 use super::link::{Link, ReadFailure, RunFailure};
 use super::plan::{
-    AccountSnapshot, BackupLimits, BackupPlan, FolderSelection, PLAN_VERSION, PlanEstimate, PlanWarning,
-    PlannedFolder, SkippedFolder, judge_disk_space,
+    AccountSnapshot, BackupLimits, BackupPlan, FolderSelection, PLAN_VERSION, PlanEstimate, PlanWarning, PlannedFolder,
+    SkippedFolder, judge_disk_space,
 };
 use super::retry::{FailureClass, TimeSource};
 use super::source::SourceConnector;
@@ -412,7 +412,11 @@ fn warnings_for(plan: &BackupPlan, account: &Account) -> Vec<PlanWarning> {
             ),
         );
     }
-    let failed = plan.skipped_folders.iter().filter(|folder| folder.reason == "failed").count();
+    let failed = plan
+        .skipped_folders
+        .iter()
+        .filter(|folder| folder.reason == "failed")
+        .count();
     if failed > 0 {
         warn(
             "folders_unreadable",

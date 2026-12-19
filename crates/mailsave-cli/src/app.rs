@@ -93,7 +93,12 @@ impl Storage {
         // The job store says which jobs use an account, so that removing
         // an account with a running job is refused (AC-6).
         let jobs = self.database.jobs();
-        work(AccountService::new(&repository, world.credentials, &self.session, &jobs))
+        work(AccountService::new(
+            &repository,
+            world.credentials,
+            &self.session,
+            &jobs,
+        ))
     }
 
     /// Runs `work`, one of the connection use cases, to completion on a

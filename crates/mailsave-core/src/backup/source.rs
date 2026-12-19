@@ -19,7 +19,9 @@ use std::cell::RefCell;
 use std::future::Future;
 
 use crate::accounts::Account;
-use crate::connection::{CommandCount, CommandReport, ConnectionFailure, Connector, Network, SecretSource, SecurityReport};
+use crate::connection::{
+    CommandCount, CommandReport, ConnectionFailure, Connector, Network, SecretSource, SecurityReport,
+};
 use crate::credentials::Secret;
 use crate::imap::{MailboxReader, ReadOnlySession};
 

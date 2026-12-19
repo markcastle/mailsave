@@ -16,9 +16,7 @@ use super::error::{PersistenceError, sqlite_error};
 use crate::accounts::{AccountJobs, JobUsage};
 use crate::clock::Timestamp;
 use crate::ids::{AccountId, JobId};
-use crate::jobs::{
-    JobError, JobFolderCounts, JobFolderRecord, JobKind, JobRecord, JobState, NewJob, RequestedAction,
-};
+use crate::jobs::{JobError, JobFolderCounts, JobFolderRecord, JobKind, JobRecord, JobState, NewJob, RequestedAction};
 
 const COLUMNS: &str = "id, kind, state, account_id, account_name, archive_path, queue_position, requested_action, \
                        created_at, updated_at, started_at, finished_at, error_code, error_message";
@@ -66,17 +64,34 @@ fn raw_job(row: &Row<'_>) -> rusqlite::Result<RawJob> {
 }
 
 fn job_from(raw: RawJob) -> Result<JobRecord, JobError> {
-    let (id, kind, state, account, account_name, archive_path, position, requested, created, updated, started, finished, error_code, error_message) =
-        raw;
+    let (
+        id,
+        kind,
+        state,
+        account,
+        account_name,
+        archive_path,
+        position,
+        requested,
+        created,
+        updated,
+        started,
+        finished,
+        error_code,
+        error_message,
+    ) = raw;
     let corrupt = |reason: String| JobError::Corrupt { id: id.clone(), reason };
     let time = |column: &str, text: &str| {
         Timestamp::parse_rfc3339(text).map_err(|error| corrupt(format!("{column} is not a time ({error})")))
     };
     Ok(JobRecord {
         id: JobId::parse(&id).map_err(|error| corrupt(format!("its ID is not valid ({error})")))?,
-        kind: JobKind::parse(&kind).ok_or_else(|| corrupt(format!("\"{kind}\" is not a kind of job this version knows")))?,
-        state: JobState::parse(&state).ok_or_else(|| corrupt(format!("\"{state}\" is not a state this version knows")))?,
-        account_id: AccountId::parse(&account).map_err(|error| corrupt(format!("its account ID is not valid ({error})")))?,
+        kind: JobKind::parse(&kind)
+            .ok_or_else(|| corrupt(format!("\"{kind}\" is not a kind of job this version knows")))?,
+        state: JobState::parse(&state)
+            .ok_or_else(|| corrupt(format!("\"{state}\" is not a state this version knows")))?,
+        account_id: AccountId::parse(&account)
+            .map_err(|error| corrupt(format!("its account ID is not valid ({error})")))?,
         account_name,
         archive_path,
         queue_position: position
@@ -84,7 +99,8 @@ fn job_from(raw: RawJob) -> Result<JobRecord, JobError> {
             .transpose()?,
         requested: requested
             .map(|text| {
-                RequestedAction::parse(&text).ok_or_else(|| corrupt(format!("\"{text}\" is not a request this version knows")))
+                RequestedAction::parse(&text)
+                    .ok_or_else(|| corrupt(format!("\"{text}\" is not a request this version knows")))
             })
             .transpose()?,
         created_at: time("created_at", &created)?,
@@ -213,7 +229,11 @@ impl<'db> JobStore<'db> {
             reference: id.to_string(),
         })?;
         if !job.state.can_become(to) {
-            return Err(JobError::InvalidTransition { id, from: job.state, to });
+            return Err(JobError::InvalidTransition {
+                id,
+                from: job.state,
+                to,
+            });
         }
         let now = self.db.now().to_rfc3339();
         let position: Option<i64> = if to == JobState::Queued {
@@ -384,7 +404,10 @@ impl<'db> JobStore<'db> {
         let changed = self
             .db
             .conn()
-            .execute(&sql, rusqlite::params![id.to_string(), value, self.db.now().to_rfc3339()])
+            .execute(
+                &sql,
+                rusqlite::params![id.to_string(), value, self.db.now().to_rfc3339()],
+            )
             .map_err(sqlite_error("save the job"))?;
         if changed == 0 {
             return Err(JobError::NotFound {

@@ -68,10 +68,16 @@ const ANNA: &str = "11111111-2222-4333-8444-555555555555";
 fn mailbox(messages: u32) -> Mailbox {
     let mut inbox = MemFolder::new("INBOX");
     for n in 0..messages {
-        inbox.add(MemMessage::new(format!("Subject: {n}\r\n\r\nbody {n}\r\n").as_bytes(), &[]));
+        inbox.add(MemMessage::new(
+            format!("Subject: {n}\r\n\r\nbody {n}\r\n").as_bytes(),
+            &[],
+        ));
     }
     Mailbox {
-        folders: vec![inbox, MemFolder::new("Sent").with(vec![MemMessage::new(b"Subject: sent\r\n\r\ns", &["\\Seen"])])],
+        folders: vec![
+            inbox,
+            MemFolder::new("Sent").with(vec![MemMessage::new(b"Subject: sent\r\n\r\ns", &["\\Seen"])]),
+        ],
         ignores_peek: false,
     }
 }
@@ -250,9 +256,15 @@ async fn a_dry_run_creates_no_job_and_no_archive() {
     assert_eq!(planned.plan.estimate.disk_space, "ok");
     assert!(!planned.plan.archive_exists);
     assert!(planned.commands.read_only);
-    assert!(!world.archive_path().exists(), "a dry run writes nothing to the archive");
+    assert!(
+        !world.archive_path().exists(),
+        "a dry run writes nothing to the archive"
+    );
     assert!(world.service().jobs().unwrap().is_empty());
-    assert!(!source.calls().iter().any(|call| matches!(call, Call::Body(_))), "and fetches no message");
+    assert!(
+        !source.calls().iter().any(|call| matches!(call, Call::Body(_))),
+        "and fetches no message"
+    );
 
     // A name that cannot be an archive is refused before any connection.
     source.clear_calls();
@@ -293,9 +305,19 @@ async fn a_backup_that_cannot_be_planned_is_a_failed_job_with_the_reason() {
     };
     // A wrong password needs a person; it was not retried.
     let mut source = refuse(FailureClass::Auth);
-    let outcome = backup(&world, &mut source, &mut FakeTime::new(), &StopSignal::new(), &mut NoEvents).await;
+    let outcome = backup(
+        &world,
+        &mut source,
+        &mut FakeTime::new(),
+        &StopSignal::new(),
+        &mut NoEvents,
+    )
+    .await;
     assert_eq!(outcome.job.state, JobState::NeedsAttention);
-    assert_eq!(outcome.job.error_message.as_deref(), Some("The server said no. Ask someone."));
+    assert_eq!(
+        outcome.job.error_message.as_deref(),
+        Some("The server said no. Ask someone.")
+    );
     assert!(outcome.report.is_none() && outcome.plan.is_none());
     assert_eq!(source.connections(), 1);
 
@@ -311,7 +333,14 @@ async fn a_backup_that_cannot_be_planned_is_a_failed_job_with_the_reason() {
     // A stop asked for while planning cancels the job.
     let stop = StopSignal::new();
     stop.request_cancel();
-    let outcome = backup(&world, &mut MemorySource::new(mailbox(1)), &mut FakeTime::new(), &stop, &mut NoEvents).await;
+    let outcome = backup(
+        &world,
+        &mut MemorySource::new(mailbox(1)),
+        &mut FakeTime::new(),
+        &stop,
+        &mut NoEvents,
+    )
+    .await;
     assert_eq!(outcome.job.state, JobState::Cancelled);
     assert!(!world.archive_path().exists());
     assert!(matches!(
@@ -342,10 +371,18 @@ async fn a_job_started_while_another_holds_the_lock_queues_and_then_runs() {
     let mut source = MemorySource::new(mailbox(3));
     let outcome = backup(&world, &mut source, &mut time.clone(), &StopSignal::new(), &mut seen).await;
     assert_eq!(outcome.job.state, JobState::Completed);
-    assert_eq!(*polls.lock().unwrap(), 5, "it looked for its turn until the lock was free");
+    assert_eq!(
+        *polls.lock().unwrap(),
+        5,
+        "it looked for its turn until the lock was free"
+    );
     assert_eq!(seen.waiting, [0], "it said once that it is waiting for the running job");
     let queued = seen.states.iter().position(|state| *state == JobState::Queued).unwrap();
-    let running = seen.states.iter().position(|state| *state == JobState::Running).unwrap();
+    let running = seen
+        .states
+        .iter()
+        .position(|state| *state == JobState::Running)
+        .unwrap();
     assert!(queued < running);
     assert_eq!(time.sleeps()[..5], [Duration::from_millis(500); 5]);
 }
@@ -400,7 +437,11 @@ async fn two_jobs_started_together_run_one_after_the_other_in_start_order() {
     let (first, second) = (first.unwrap().job, second.unwrap().job);
     assert_eq!(first.state, JobState::Completed);
     assert_eq!(second.state, JobState::Completed);
-    assert!(second_seen.waiting.contains(&1), "the second job saw one job ahead of it: {:?}", second_seen.waiting);
+    assert!(
+        second_seen.waiting.contains(&1),
+        "the second job saw one job ahead of it: {:?}",
+        second_seen.waiting
+    );
     assert!(!first_seen.waiting.contains(&1));
     // The archive's own run records show they did not overlap: the second
     // run began after the first had ended.
@@ -423,7 +464,14 @@ async fn a_queued_job_can_be_cancelled_by_its_own_stop_or_by_another_program() {
         let stop = stop.clone();
         move |_| stop.request_pause()
     });
-    let outcome = backup(&world, &mut MemorySource::new(mailbox(2)), &mut time.clone(), &stop, &mut NoEvents).await;
+    let outcome = backup(
+        &world,
+        &mut MemorySource::new(mailbox(2)),
+        &mut time.clone(),
+        &stop,
+        &mut NoEvents,
+    )
+    .await;
     assert_eq!(outcome.job.state, JobState::Cancelled);
     assert!(outcome.report.is_none());
     assert!(!world.archive_path().exists(), "a job that never ran created nothing");
@@ -436,20 +484,38 @@ async fn a_queued_job_can_be_cancelled_by_its_own_stop_or_by_another_program() {
         let (clock, data_dir, answer) = (world.clock.clone(), world.data_dir(), answer.clone());
         move |_| {
             let service = BackupService::new(&other, &data_dir, &clock);
-            let queued = service.jobs().unwrap().into_iter().find(|job| job.state == JobState::Queued);
+            let queued = service
+                .jobs()
+                .unwrap()
+                .into_iter()
+                .find(|job| job.state == JobState::Queued);
             if let Some(job) = queued {
                 // A queued job cannot be paused, only cancelled.
                 assert!(matches!(
                     service.request_stop(&job.id.to_string(), RequestedAction::Pause),
                     Err(ServiceError::WrongState { .. })
                 ));
-                *answer.lock().unwrap() = Some(service.request_stop(&job.id.to_string(), RequestedAction::Cancel).unwrap());
+                *answer.lock().unwrap() = Some(
+                    service
+                        .request_stop(&job.id.to_string(), RequestedAction::Cancel)
+                        .unwrap(),
+                );
             }
         }
     });
-    let outcome = backup(&world, &mut MemorySource::new(mailbox(2)), &mut time.clone(), &StopSignal::new(), &mut NoEvents).await;
+    let outcome = backup(
+        &world,
+        &mut MemorySource::new(mailbox(2)),
+        &mut time.clone(),
+        &StopSignal::new(),
+        &mut NoEvents,
+    )
+    .await;
     assert_eq!(outcome.job.state, JobState::Cancelled);
-    assert!(matches!(answer.lock().unwrap().as_ref().unwrap(), StopAnswer::Requested(_)));
+    assert!(matches!(
+        answer.lock().unwrap().as_ref().unwrap(),
+        StopAnswer::Requested(_)
+    ));
 }
 
 #[tokio::test]
@@ -464,8 +530,14 @@ async fn a_pause_asked_by_another_program_stops_at_a_safe_boundary_and_resume_fi
                 // `mailsave jobs pause <job>` in another terminal.
                 let service = BackupService::new(&other, &data_dir, &clock);
                 let job = service.jobs().unwrap().remove(0);
-                assert_eq!(job.state, JobState::Running, "the running job is not mistaken for a dead one");
-                let answer = service.request_stop(&job.id.to_string(), RequestedAction::Pause).unwrap();
+                assert_eq!(
+                    job.state,
+                    JobState::Running,
+                    "the running job is not mistaken for a dead one"
+                );
+                let answer = service
+                    .request_stop(&job.id.to_string(), RequestedAction::Pause)
+                    .unwrap();
                 assert!(matches!(answer, StopAnswer::Requested(_)));
             }
             Reply::Proceed
@@ -478,7 +550,10 @@ async fn a_pause_asked_by_another_program_stops_at_a_safe_boundary_and_resume_fi
     assert_eq!(seen.states[3..], [S::Running, S::Pausing, S::Paused]);
     let report = outcome.report.unwrap();
     assert_eq!(report.outcome, "paused");
-    assert_eq!(report.totals.stored, 3, "the message in hand was finished, no other was started");
+    assert_eq!(
+        report.totals.stored, 3,
+        "the message in hand was finished, no other was started"
+    );
     assert_eq!(source.bodies_fetched(), [1, 2, 3]);
     assert!(!report.archive_complete);
     let job = outcome.job.id;
@@ -488,7 +563,10 @@ async fn a_pause_asked_by_another_program_stops_at_a_safe_boundary_and_resume_fi
     assert_eq!(detail.folders[0].state, "stopped");
     assert_eq!(detail.folders[1].state, "not_reached");
     let summary = BackupService::archive(&world.archive_path()).unwrap();
-    assert!(!summary.complete, "the archive is labelled incomplete until a run completes");
+    assert!(
+        !summary.complete,
+        "the archive is labelled incomplete until a run completes"
+    );
     assert_eq!(summary.accounts[0].last_run.as_ref().unwrap().status, "cancelled");
 
     // Nothing resumes by itself: listing jobs any number of times changes nothing.
@@ -532,7 +610,11 @@ async fn a_pause_asked_by_another_program_stops_at_a_safe_boundary_and_resume_fi
     let report = outcome.report.unwrap();
     assert_eq!(report.totals.stored, 4);
     assert_eq!(report.totals.already_present, 3);
-    assert_eq!(source.bodies_fetched(), [4, 5, 6, 1], "only what the archive lacked was fetched");
+    assert_eq!(
+        source.bodies_fetched(),
+        [4, 5, 6, 1],
+        "only what the archive lacked was fetched"
+    );
     assert_eq!(stored_messages(&world.archive_path()), 7);
     assert!(BackupService::archive(&world.archive_path()).unwrap().complete);
     assert_eq!(service.report(&job.to_string()).unwrap(), report);
@@ -680,7 +762,11 @@ async fn a_job_whose_program_died_is_shown_as_interrupted_and_never_resumes_by_i
     // With the lock free, nobody can be running it.
     assert_eq!(service.jobs().unwrap()[0].state, JobState::Interrupted);
     world.clock.advance(3600);
-    assert_eq!(service.jobs().unwrap()[0].state, JobState::Interrupted, "it stays interrupted (J-4)");
+    assert_eq!(
+        service.jobs().unwrap()[0].state,
+        JobState::Interrupted,
+        "it stays interrupted (J-4)"
+    );
 
     // Its report comes from what the archive recorded, and says so.
     let report = service.report(&job.to_string()).unwrap();
@@ -721,7 +807,11 @@ async fn a_job_whose_program_died_is_shown_as_interrupted_and_never_resumes_by_i
     assert_eq!(source.bodies_fetched(), [3, 4, 1]);
     let reader = FsArchiveReader::open(&world.archive_path()).unwrap();
     let runs = reader.runs().unwrap();
-    assert_eq!(runs[0].status.as_str(), "interrupted", "the dead run is recorded honestly");
+    assert_eq!(
+        runs[0].status.as_str(),
+        "interrupted",
+        "the dead run is recorded honestly"
+    );
     assert_eq!(runs[1].status.as_str(), "completed");
     assert!(reader.verify(&mut |_| {}).unwrap().is_clean());
 }
@@ -745,7 +835,10 @@ async fn an_interrupted_job_can_be_cancelled_and_a_running_one_elsewhere_cannot_
         )
         .await
         .unwrap_err();
-    assert!(busy.to_string().contains("another MailSave window or command"), "{busy}");
+    assert!(
+        busy.to_string().contains("another MailSave window or command"),
+        "{busy}"
+    );
     drop(held);
     let answer = service.request_stop(&job.to_string(), RequestedAction::Cancel).unwrap();
     assert!(matches!(answer, StopAnswer::Done(job) if job.state == JobState::Cancelled));
@@ -767,7 +860,10 @@ async fn an_archive_that_cannot_be_opened_fails_the_job_and_shows_in_the_archive
     .await;
     assert_eq!(outcome.job.state, JobState::Failed);
     assert!(outcome.job.error_message.is_some());
-    assert!(world.archive_path().join("holiday.jpg").exists(), "the folder was not touched");
+    assert!(
+        world.archive_path().join("holiday.jpg").exists(),
+        "the folder was not touched"
+    );
     let archives = world.service().archives().unwrap();
     assert_eq!(archives.len(), 1);
     assert!(archives[0].summary.is_none());
@@ -824,14 +920,28 @@ async fn a_run_that_fails_keeps_its_report_and_the_reason_on_the_job() {
     assert_eq!(outcome.job.state, JobState::Failed);
     assert_eq!(seen.states.last(), Some(&JobState::Failed));
     assert_eq!(outcome.job.error_code.as_deref(), Some("connection_lost"));
-    assert!(outcome.job.error_message.as_ref().unwrap().contains("continues where it stopped"));
+    assert!(
+        outcome
+            .job
+            .error_message
+            .as_ref()
+            .unwrap()
+            .contains("continues where it stopped")
+    );
     *down.lock().unwrap() = false;
     let report = world.service().report(&outcome.job.id.to_string()).unwrap();
     assert_eq!(report.outcome, "failed");
     assert_eq!(report.totals.stored, 1);
     // A failed job is final; a new backup continues from the archive.
     source.clear_hook();
-    let outcome = backup(&world, &mut source, &mut FakeTime::new(), &StopSignal::new(), &mut NoEvents).await;
+    let outcome = backup(
+        &world,
+        &mut source,
+        &mut FakeTime::new(),
+        &StopSignal::new(),
+        &mut NoEvents,
+    )
+    .await;
     assert_eq!(outcome.job.state, JobState::Completed);
     assert_eq!(outcome.report.unwrap().totals.stored, 4);
     assert_eq!(world.service().jobs().unwrap().len(), 2);

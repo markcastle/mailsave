@@ -395,7 +395,12 @@ impl BackupPlan {
     /// # Errors
     ///
     /// The first reason the plan may not be run.
-    pub fn check_fresh(&self, account: &Account, now: Timestamp, max_age: std::time::Duration) -> Result<(), PlanStale> {
+    pub fn check_fresh(
+        &self,
+        account: &Account,
+        now: Timestamp,
+        max_age: std::time::Duration,
+    ) -> Result<(), PlanStale> {
         if let Some(changed) = self.account.difference_from(account) {
             return Err(PlanStale::AccountChanged { changed });
         }

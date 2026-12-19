@@ -127,10 +127,10 @@ pub use progress::{
     BackupProgress, ChannelSink, Coalescer, MessageCounts, NoProgress, PROGRESS_INTERVAL, ProgressSink, Throughput,
 };
 pub use report::{BackupReport, FolderCounts, FolderReport, MessageNote, VerificationReport};
+pub use retry::{FailureClass, Pace, RetryPolicy, SystemTime, TimeSource};
 pub use service::{
     BackupOutcome, BackupRequest, BackupService, JobDetail, JobEvents, KnownArchive, NoEvents, Runtime, ServiceError,
     StopAnswer,
 };
-pub use retry::{FailureClass, Pace, RetryPolicy, SystemTime, TimeSource};
 pub use source::{AccountConnector, ConnectProblem, SourceConnection, SourceConnector, SourceSession};
 pub use uids::UidSet;

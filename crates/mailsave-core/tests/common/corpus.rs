@@ -138,8 +138,16 @@ fn base64(bytes: &[u8]) -> String {
         let n = (u32::from(b[0]) << 16) | (u32::from(b[1]) << 8) | u32::from(b[2]);
         out.push(ALPHABET[(n >> 18) as usize & 63] as char);
         out.push(ALPHABET[(n >> 12) as usize & 63] as char);
-        out.push(if chunk.len() > 1 { ALPHABET[(n >> 6) as usize & 63] as char } else { '=' });
-        out.push(if chunk.len() > 2 { ALPHABET[n as usize & 63] as char } else { '=' });
+        out.push(if chunk.len() > 1 {
+            ALPHABET[(n >> 6) as usize & 63] as char
+        } else {
+            '='
+        });
+        out.push(if chunk.len() > 2 {
+            ALPHABET[n as usize & 63] as char
+        } else {
+            '='
+        });
     }
     out
 }
@@ -176,7 +184,11 @@ fn flags(rng: &mut Rng) -> Vec<&'static str> {
 
 fn ordinary(rng: &mut Rng, folder: &str, number: usize) -> CorpusMessage {
     let date = 1_420_070_400 + rng.below(360_000_000) as i64;
-    let id = format!("{folder_tag}-{number}-{:x}@example.test", rng.next(), folder_tag = folder.len());
+    let id = format!(
+        "{folder_tag}-{number}-{:x}@example.test",
+        rng.next(),
+        folder_tag = folder.len()
+    );
     let mut text = headers(rng, folder, number, &id, date);
     if rng.chance(10) {
         // A multipart message with a binary attachment.
@@ -222,13 +234,33 @@ fn odd_messages() -> Vec<CorpusMessage> {
     let long_line = format!("Subject: one very long line\r\n\r\n{}\r\n", "L".repeat(5_000));
     vec![
         // Bare LF line ends: Dovecot stores CRLF instead.
-        fixed(b"Subject: bare LF\nFrom: a@example.test\n\nline one\nline two\n", vec![], date, true),
+        fixed(
+            b"Subject: bare LF\nFrom: a@example.test\n\nline one\nline two\n",
+            vec![],
+            date,
+            true,
+        ),
         // A NUL byte in the body: Dovecot stores 0x80 instead.
-        fixed(b"Subject: NUL inside\r\n\r\nbefore\0after\r\n", vec!["\\Seen"], date + 1, true),
+        fixed(
+            b"Subject: NUL inside\r\n\r\nbefore\0after\r\n",
+            vec!["\\Seen"],
+            date + 1,
+            true,
+        ),
         // Raw 8-bit bytes in a header (Latin-1 "Gruesse" with real umlauts).
-        fixed(b"Subject: Gr\xfc\xdfe aus K\xf6ln\r\nFrom: b@example.test\r\n\r\ncaf\xe9\r\n", vec![], date + 2, false),
+        fixed(
+            b"Subject: Gr\xfc\xdfe aus K\xf6ln\r\nFrom: b@example.test\r\n\r\ncaf\xe9\r\n",
+            vec![],
+            date + 2,
+            false,
+        ),
         // No final newline.
-        fixed(b"Subject: no final newline\r\n\r\nthe last line just stops", vec!["\\Flagged"], date + 3, false),
+        fixed(
+            b"Subject: no final newline\r\n\r\nthe last line just stops",
+            vec!["\\Flagged"],
+            date + 3,
+            false,
+        ),
         // A line far longer than the 998 characters mail is supposed to keep to.
         fixed(long_line.as_bytes(), vec![], date + 4, false),
         // No headers at all, and an empty body.
@@ -237,7 +269,8 @@ fn odd_messages() -> Vec<CorpusMessage> {
 }
 
 fn large(rng: &mut Rng, megabytes: usize, number: usize) -> CorpusMessage {
-    let mut bytes = format!("Subject: large message {number}\r\nMessage-ID: <large-{number}@example.test>\r\n\r\n").into_bytes();
+    let mut bytes =
+        format!("Subject: large message {number}\r\nMessage-ID: <large-{number}@example.test>\r\n\r\n").into_bytes();
     let line = b"0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-0123456789\r\n";
     while bytes.len() < megabytes * 1024 * 1024 {
         bytes.extend_from_slice(line);
@@ -281,11 +314,21 @@ pub fn corpus(seed: u64) -> Vec<CorpusFolder> {
             if number % 37 == 36 {
                 // A different message that carries the previous one's Message-ID.
                 let previous = String::from_utf8_lossy(&messages[number - 1].bytes).into_owned();
-                let id_line = previous.lines().find(|line| line.starts_with("Message-ID:")).unwrap_or("").to_owned();
+                let id_line = previous
+                    .lines()
+                    .find(|line| line.starts_with("Message-ID:"))
+                    .unwrap_or("")
+                    .to_owned();
                 let own = String::from_utf8_lossy(&message.bytes).into_owned();
                 let replaced: String = own
                     .split("\r\n")
-                    .map(|line| if line.starts_with("Message-ID:") { id_line.as_str() } else { line })
+                    .map(|line| {
+                        if line.starts_with("Message-ID:") {
+                            id_line.as_str()
+                        } else {
+                            line
+                        }
+                    })
                     .collect::<Vec<_>>()
                     .join("\r\n");
                 messages.push(CorpusMessage {

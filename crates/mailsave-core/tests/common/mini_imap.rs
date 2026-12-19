@@ -117,7 +117,10 @@ fn generated_pieces(uid: u32, body_bytes: usize) -> impl Iterator<Item = Vec<u8>
 
 /// How long a generated message is.
 pub fn generated_len(uid: u32, body_bytes: usize) -> usize {
-    generated_pieces(uid, 0).map(|piece| piece.len()).sum::<usize>().max(body_bytes)
+    generated_pieces(uid, 0)
+        .map(|piece| piece.len())
+        .sum::<usize>()
+        .max(body_bytes)
 }
 
 /// The exact bytes of a generated message, for comparing with what a
@@ -237,7 +240,13 @@ impl MiniServer {
 
 /// The UIDs a set such as `1:3,7,9:*` names, as inclusive ranges.
 fn parse_set(text: &str, highest: u32) -> Vec<(u32, u32)> {
-    let number = |part: &str| if part == "*" { highest } else { part.parse().unwrap_or(0) };
+    let number = |part: &str| {
+        if part == "*" {
+            highest
+        } else {
+            part.parse().unwrap_or(0)
+        }
+    };
     text.split(',')
         .map(|item| match item.split_once(':') {
             Some((a, b)) => {
@@ -390,7 +399,11 @@ fn fetch(
                     let Some(message) = list.iter().find(|message| message.uid == uid) else {
                         continue;
                     };
-                    (message.flags.clone(), message.internal_date.clone(), Some(message.bytes.clone()))
+                    (
+                        message.flags.clone(),
+                        message.internal_date.clone(),
+                        Some(message.bytes.clone()),
+                    )
                 }
             };
             let length = match (&stored, generated) {

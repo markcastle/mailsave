@@ -103,7 +103,12 @@ impl Setup {
             .stderr(Stdio::null())
             .spawn()
             .unwrap();
-        child.stdin.take().unwrap().write_all(format!("{PASSWORD}\n").as_bytes()).unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(format!("{PASSWORD}\n").as_bytes())
+            .unwrap();
         let started = Instant::now();
         while !hold_file.exists() {
             assert!(
@@ -158,7 +163,11 @@ fn kill_and_inspect(setup: &Setup, point: &str, stored_at_kill: u64, orphans: u6
     assert_eq!(verify.code, if orphans > 0 { 1 } else { 0 }, "{point}: {verify:?}");
     let verification = &verify.json()["verification"];
     assert_eq!(verification["clean"], true, "{point}");
-    assert_eq!(verification["orphans"].as_array().unwrap().len() as u64, orphans, "{point}");
+    assert_eq!(
+        verification["orphans"].as_array().unwrap().len() as u64,
+        orphans,
+        "{point}"
+    );
 
     // Nothing that was committed is lost, and it is exactly right.
     let now = archived(&setup.archive());
@@ -186,7 +195,9 @@ fn kill_and_inspect(setup: &Setup, point: &str, stored_at_kill: u64, orphans: u6
     assert!(report["verification"].is_null(), "nothing is claimed as verified");
 
     // The archive says it is incomplete.
-    let shown = setup.mailsave.run(&["archives", "show", &setup.archive_text(), "--json"]);
+    let shown = setup
+        .mailsave
+        .run(&["archives", "show", &setup.archive_text(), "--json"]);
     assert_eq!(shown.code, 1, "{shown:?}");
     assert_eq!(shown.json()["archive"]["complete"], false);
     id
@@ -197,8 +208,15 @@ fn assert_complete_exactly_once(setup: &Setup) {
     let verify = setup.mailsave.run(&["verify", &setup.archive_text(), "--json"]);
     assert_eq!(verify.code, 0, "{verify:?}");
     let verification = &verify.json()["verification"];
-    assert_eq!(verification["orphans"].as_array().unwrap().len(), 0, "the leftover object was taken up");
-    let shown = setup.mailsave.run(&["archives", "show", &setup.archive_text(), "--json"]).json();
+    assert_eq!(
+        verification["orphans"].as_array().unwrap().len(),
+        0,
+        "the leftover object was taken up"
+    );
+    let shown = setup
+        .mailsave
+        .run(&["archives", "show", &setup.archive_text(), "--json"])
+        .json();
     assert_eq!(shown["archive"]["complete"], true);
 }
 
@@ -207,7 +225,10 @@ fn killed_after_the_object_was_written_and_before_the_index_knew_it() {
     let setup = Setup::new();
     // The third message's bytes are on disk; its index row is not.
     kill_and_inspect(&setup, "after_object_write:3", 2, 1);
-    let rerun = setup.mailsave.run_with_password(&["backup", "Mini", "--archive", &setup.archive_text(), "--json"], PASSWORD);
+    let rerun = setup.mailsave.run_with_password(
+        &["backup", "Mini", "--archive", &setup.archive_text(), "--json"],
+        PASSWORD,
+    );
     assert_eq!(rerun.code, 0, "{rerun:?}");
     let report = &rerun.json()["report"];
     assert_eq!(report["totals"]["alreadyPresent"], 2);
@@ -224,7 +245,10 @@ fn killed_after_the_object_was_written_and_before_the_index_knew_it() {
 fn killed_after_the_index_commit() {
     let setup = Setup::new();
     kill_and_inspect(&setup, "after_index_commit:3", 3, 0);
-    let rerun = setup.mailsave.run_with_password(&["backup", "Mini", "--archive", &setup.archive_text(), "--json"], PASSWORD);
+    let rerun = setup.mailsave.run_with_password(
+        &["backup", "Mini", "--archive", &setup.archive_text(), "--json"],
+        PASSWORD,
+    );
     assert_eq!(rerun.code, 0, "{rerun:?}");
     assert_eq!(rerun.json()["report"]["totals"]["alreadyPresent"], 3);
     assert_complete_exactly_once(&setup);
@@ -236,7 +260,9 @@ fn killed_in_the_middle_of_the_second_folder_and_resumed() {
     // All of INBOX and two messages of the second folder are done.
     let job = kill_and_inspect(&setup, &format!("mid_folder:{}", INBOX + 2), u64::from(INBOX) + 2, 0);
     // Resuming the interrupted job is an explicit act, and finishes it.
-    let resumed = setup.mailsave.run_with_password(&["jobs", "resume", &job, "--json"], PASSWORD);
+    let resumed = setup
+        .mailsave
+        .run_with_password(&["jobs", "resume", &job, "--json"], PASSWORD);
     assert_eq!(resumed.code, 0, "{resumed:?}");
     let resumed = resumed.json();
     assert_eq!(resumed["job"]["state"], "completed");
@@ -250,10 +276,17 @@ fn killed_twice_in_a_row_still_recovers() {
     let setup = Setup::new();
     setup.backup_killed_at("after_object_write:2");
     setup.backup_killed_at("after_index_commit:2");
-    let rerun = setup.mailsave.run_with_password(&["backup", "Mini", "--archive", &setup.archive_text()], PASSWORD);
+    let rerun = setup
+        .mailsave
+        .run_with_password(&["backup", "Mini", "--archive", &setup.archive_text()], PASSWORD);
     assert_eq!(rerun.code, 0, "{rerun:?}");
     assert_complete_exactly_once(&setup);
     let jobs = setup.mailsave.run(&["jobs", "list", "--json"]).json();
-    let states: Vec<&str> = jobs["jobs"].as_array().unwrap().iter().map(|job| job["state"].as_str().unwrap()).collect();
+    let states: Vec<&str> = jobs["jobs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|job| job["state"].as_str().unwrap())
+        .collect();
     assert_eq!(states, ["completed", "interrupted", "interrupted"]);
 }

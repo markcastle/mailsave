@@ -155,7 +155,12 @@ impl World {
 }
 
 fn completed(outcome: &BackupOutcome) -> &BackupReport {
-    assert_eq!(outcome.job.state, JobState::Completed, "{:?}", outcome.job.error_message);
+    assert_eq!(
+        outcome.job.state,
+        JobState::Completed,
+        "{:?}",
+        outcome.job.error_message
+    );
     outcome.report.as_ref().unwrap()
 }
 
@@ -193,14 +198,23 @@ fn assert_archive_holds(archive: &Path, truth: &BTreeMap<String, Vec<Truth>>) ->
         assert_eq!(present.len(), expected.len(), "occurrences in \"{name}\"");
         let mut local_uids: Vec<u32> = present.iter().map(|message| message.local_uid.get()).collect();
         local_uids.dedup();
-        assert_eq!(local_uids.len(), present.len(), "every occurrence has its own local UID");
+        assert_eq!(
+            local_uids.len(),
+            present.len(),
+            "every occurrence has its own local UID"
+        );
         for wanted in expected {
             let stored = present
                 .iter()
                 .find(|message| message.source.uid.get() == wanted.uid)
                 .unwrap_or_else(|| panic!("UID {} of \"{name}\" is not archived", wanted.uid));
             let hash = stored.object_hash.to_hex();
-            assert_eq!(hash, sha256_hex(&wanted.bytes), "SHA-256 of UID {} in \"{name}\"", wanted.uid);
+            assert_eq!(
+                hash,
+                sha256_hex(&wanted.bytes),
+                "SHA-256 of UID {} in \"{name}\"",
+                wanted.uid
+            );
             // The file itself, read without MailSave.
             let file = archive.join("objects").join(&hash[..2]).join(format!("{hash}.eml"));
             let bytes = std::fs::read(&file).unwrap_or_else(|error| panic!("{}: {error}", file.display()));
@@ -251,7 +265,10 @@ async fn a02_a21_a22_the_synthetic_mailbox_is_backed_up_exactly_and_reruns_recor
     let address = server();
     let corpus = corpus::corpus(SEED);
     let total: usize = corpus.iter().map(|folder| folder.messages.len()).sum();
-    assert!(total > 1000, "A02 asks for more than 1,000 messages; the corpus has {total}");
+    assert!(
+        total > 1000,
+        "A02 asks for more than 1,000 messages; the corpus has {total}"
+    );
 
     // Put the corpus on the server and read the truth back, without MailSave.
     let mut raw = RawImap::sign_in(&address, USER, &password(USER));
@@ -267,10 +284,20 @@ async fn a02_a21_a22_the_synthetic_mailbox_is_backed_up_exactly_and_reruns_recor
         for (sent, stored) in folder.messages.iter().zip(on_server) {
             if sent.server_rewrites {
                 rewritten += 1;
-                assert!(stored.bytes != sent.bytes, "Dovecot was expected to rewrite this message");
-                assert!(stored.bytes == as_dovecot_stores(&sent.bytes), "bare LF to CRLF, NUL to 0x80");
+                assert!(
+                    stored.bytes != sent.bytes,
+                    "Dovecot was expected to rewrite this message"
+                );
+                assert!(
+                    stored.bytes == as_dovecot_stores(&sent.bytes),
+                    "bare LF to CRLF, NUL to 0x80"
+                );
             } else {
-                assert!(stored.bytes == sent.bytes, "a message in {} changed on the server", folder.display_name);
+                assert!(
+                    stored.bytes == sent.bytes,
+                    "a message in {} changed on the server",
+                    folder.display_name
+                );
             }
             let mut flags: Vec<String> = sent.flags.iter().map(|flag| (*flag).to_owned()).collect();
             flags.sort();
@@ -311,7 +338,11 @@ async fn a02_a21_a22_the_synthetic_mailbox_is_backed_up_exactly_and_reruns_recor
             .iter()
             .find(|candidate| candidate.display_name == folder.display_name)
             .unwrap_or_else(|| panic!("no archived folder {}", folder.display_name));
-        assert_eq!(stored.wire_name.as_bytes(), folder.wire_name.as_bytes(), "the exact wire name is kept");
+        assert_eq!(
+            stored.wire_name.as_bytes(),
+            folder.wire_name.as_bytes(),
+            "the exact wire name is kept"
+        );
         assert_eq!(stored.delimiter, Some('/'));
         let messages = reader.messages(stored.id, None, 1_000_000).unwrap();
         for (sent, archived) in folder.messages.iter().zip(&messages) {
@@ -319,7 +350,13 @@ async fn a02_a21_a22_the_synthetic_mailbox_is_backed_up_exactly_and_reruns_recor
             assert_eq!(archived.internal_date.origin.as_str(), "server");
         }
     }
-    let role = |name: &str| folders.iter().find(|folder| folder.display_name == name).unwrap().special_use;
+    let role = |name: &str| {
+        folders
+            .iter()
+            .find(|folder| folder.display_name == name)
+            .unwrap()
+            .special_use
+    };
     assert_eq!(role("Sent").map(|role| role.as_str()), Some("sent"));
     assert_eq!(role("Trash").map(|role| role.as_str()), Some("trash"));
     assert_eq!(role("Junk").map(|role| role.as_str()), Some("junk"));
@@ -332,8 +369,15 @@ async fn a02_a21_a22_the_synthetic_mailbox_is_backed_up_exactly_and_reruns_recor
     // A22, from the server's side.
     let first_logs = new_logs(&logs_before, USER);
     let commands = assert_sessions_only_read(&first_logs);
-    assert!(commands.iter().any(|(verb, line)| verb == "UID FETCH" && line.contains("BODY.PEEK[]")));
-    assert!(commands.iter().all(|(_, line)| !line.contains("BODY[]")), "only PEEK is ever asked for");
+    assert!(
+        commands
+            .iter()
+            .any(|(verb, line)| verb == "UID FETCH" && line.contains("BODY.PEEK[]"))
+    );
+    assert!(
+        commands.iter().all(|(_, line)| !line.contains("BODY[]")),
+        "only PEEK is ever asked for"
+    );
     // Reading changed nothing on the server: not a flag, not a byte.
     assert!(truth_of(&mut raw, &corpus) == truth, "the backup changed the mailbox");
 
@@ -343,15 +387,25 @@ async fn a02_a21_a22_the_synthetic_mailbox_is_backed_up_exactly_and_reruns_recor
     let report = completed(&outcome);
     assert_eq!(report.totals.stored, 0);
     assert_eq!(report.totals.already_present as usize, total);
-    assert_eq!(report.totals.flags_updated, 0, "a flag change that is only \\Recent is not one");
+    assert_eq!(
+        report.totals.flags_updated, 0,
+        "a flag change that is only \\Recent is not one"
+    );
     let commands = assert_sessions_only_read(&new_logs(&logs_before, USER));
-    assert!(commands.iter().all(|(_, line)| !line.contains("BODY")), "no message was fetched again");
+    assert!(
+        commands.iter().all(|(_, line)| !line.contains("BODY")),
+        "no message was fetched again"
+    );
 
     // ---- A21: add, flag and delete on the server, then rerun ----
     let inbox = &truth["INBOX"];
     let (flagged_uid, deleted_uid) = (inbox[10].uid, inbox[20].uid);
     let deleted_bytes = inbox[20].bytes.clone();
-    raw.append("INBOX", "", b"Subject: arrived later\r\n\r\nnew since the last backup\r\n");
+    raw.append(
+        "INBOX",
+        "",
+        b"Subject: arrived later\r\n\r\nnew since the last backup\r\n",
+    );
     raw.append("Gr&APwA3w-e", "\\Seen", b"Subject: auch neu\r\n\r\nnoch eine\r\n");
     raw.set_flags("INBOX", flagged_uid, "\\Seen \\Flagged $Later");
     raw.delete("INBOX", deleted_uid);
@@ -361,8 +415,15 @@ async fn a02_a21_a22_the_synthetic_mailbox_is_backed_up_exactly_and_reruns_recor
     let outcome = world.backup().await;
     let report = completed(&outcome);
     assert_eq!(report.totals.stored, 2, "only the two new messages");
-    assert_eq!(report.totals.flags_updated, 1, "only the one message whose flags changed");
-    let inbox_report = report.folders.iter().find(|folder| folder.display_name == "INBOX").unwrap();
+    assert_eq!(
+        report.totals.flags_updated, 1,
+        "only the one message whose flags changed"
+    );
+    let inbox_report = report
+        .folders
+        .iter()
+        .find(|folder| folder.display_name == "INBOX")
+        .unwrap();
     assert_eq!(inbox_report.archived_but_gone_from_server, Some(1));
     let commands = assert_sessions_only_read(&new_logs(&logs_before, USER));
     assert_eq!(
@@ -389,7 +450,10 @@ async fn a02_a21_a22_the_synthetic_mailbox_is_backed_up_exactly_and_reruns_recor
     assert_eq!(gone.len(), 1);
     assert_eq!(gone[0].source.uid.get(), deleted_uid);
     assert!(reader.read_object(&gone[0].object_hash, 1 << 26).unwrap() == deleted_bytes);
-    let flagged = all.iter().find(|message| message.source.uid.get() == flagged_uid).unwrap();
+    let flagged = all
+        .iter()
+        .find(|message| message.source.uid.get() == flagged_uid)
+        .unwrap();
     assert!(flagged.flags.contains("$Later") && flagged.flags.contains("\\Flagged"));
     assert!(reader.verify(&mut |_| {}).unwrap().is_clean());
     assert_eq!(reader.runs().unwrap().len(), 3);
@@ -425,12 +489,16 @@ impl FaultProxy {
             let connections = connections.clone();
             async move {
                 loop {
-                    let Ok((client, _)) = listener.accept().await else { break };
+                    let Ok((client, _)) = listener.accept().await else {
+                        break;
+                    };
                     let index = connections.fetch_add(1, Ordering::SeqCst);
                     let fault = faults.get(index).copied().unwrap_or(Fault::None);
                     let upstream = upstream.clone();
                     tokio::spawn(async move {
-                        let Ok(server) = TcpStream::connect(&upstream).await else { return };
+                        let Ok(server) = TcpStream::connect(&upstream).await else {
+                            return;
+                        };
                         relay(client, server, fault).await;
                     });
                 }
@@ -452,8 +520,7 @@ async fn relay(client: TcpStream, server: TcpStream, fault: Fault) {
     };
     let mut passed = 0usize;
     let mut buffer = vec![0u8; 16 * 1024];
-    loop {
-        let Ok(read) = from_server.read(&mut buffer).await else { break };
+    while let Ok(read) = from_server.read(&mut buffer).await {
         if read == 0 {
             break;
         }
@@ -509,7 +576,10 @@ async fn a07_a_connection_cut_stalled_and_truncated_mid_message_still_gives_exac
     raw.empty_the_account();
     raw.load(&folders);
     let truth = truth_of(&mut raw, &folders);
-    let unread_before = truth["INBOX"].iter().filter(|message| !message.flags.contains(&"\\Seen".to_owned())).count();
+    let unread_before = truth["INBOX"]
+        .iter()
+        .filter(|message| !message.flags.contains(&"\\Seen".to_owned()))
+        .count();
     assert_eq!(unread_before, 15);
 
     // Connection 0 plans. Connection 1 is cut in the middle of a message
@@ -549,6 +619,9 @@ async fn a07_a_connection_cut_stalled_and_truncated_mid_message_still_gives_exac
     assert!(reader.verify(&mut |_| {}).unwrap().orphans.is_empty());
 
     // The source is exactly as it was: `\Seen` unchanged on every message.
-    assert!(truth_of(&mut raw, &folders) == truth, "the server's flags or bytes changed");
+    assert!(
+        truth_of(&mut raw, &folders) == truth,
+        "the server's flags or bytes changed"
+    );
     assert_sessions_only_read(&new_logs(&logs_before, USER));
 }

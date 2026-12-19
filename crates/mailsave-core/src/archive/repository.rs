@@ -40,8 +40,9 @@ use std::io::Read;
 use super::error::ArchiveError;
 use super::manifest::Manifest;
 use super::model::{
-    ArchivedAccount, BackupRunRecord, Flags, FolderRecord, FolderTotals, FolderScanOutcome, FolderWireName, MessageRecord, NewFolder,
-    NewOccurrence, NewRun, Recorded, RunFolderRecord, RunOutcome, SourceOccurrence, StoredObject,
+    ArchivedAccount, BackupRunRecord, Flags, FolderRecord, FolderScanOutcome, FolderTotals, FolderWireName,
+    MessageRecord, NewFolder, NewOccurrence, NewRun, Recorded, RunFolderRecord, RunOutcome, SourceOccurrence,
+    StoredObject,
 };
 use crate::ids::{AccountId, FolderId, LocalUid, MessageId, ObjectHash, RunId, SourceEpoch, SourceUid};
 

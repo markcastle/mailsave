@@ -147,8 +147,16 @@ pub fn classify_imap(error: &ImapError) -> FailureClass {
 #[must_use]
 pub fn classify_connection_code(code: &str) -> FailureClass {
     match code {
-        "host_not_found" | "no_address" | "lookup_timed_out" | "connection_refused" | "connect_timed_out"
-        | "connect_failed" | "tls_network" | "tls_timed_out" | "connection_lost" | "server_timed_out"
+        "host_not_found"
+        | "no_address"
+        | "lookup_timed_out"
+        | "connection_refused"
+        | "connect_timed_out"
+        | "connect_failed"
+        | "tls_network"
+        | "tls_timed_out"
+        | "connection_lost"
+        | "server_timed_out"
         | "server_ended_session" => FailureClass::Network,
         "tls_version_too_old" | "tls_no_shared_cipher" | "tls_weak_key_exchange" | "tls_insecure_renegotiation" => {
             FailureClass::TlsVersion
@@ -467,8 +475,14 @@ mod tests {
     fn connection_codes_are_sorted_into_classes() {
         assert_eq!(classify_connection_code("connection_refused"), FailureClass::Network);
         assert_eq!(classify_connection_code("server_timed_out"), FailureClass::Network);
-        assert_eq!(classify_connection_code("tls_version_too_old"), FailureClass::TlsVersion);
-        assert_eq!(classify_connection_code("certificate_changed"), FailureClass::Certificate);
+        assert_eq!(
+            classify_connection_code("tls_version_too_old"),
+            FailureClass::TlsVersion
+        );
+        assert_eq!(
+            classify_connection_code("certificate_changed"),
+            FailureClass::Certificate
+        );
         assert_eq!(classify_connection_code("authentication_failed"), FailureClass::Auth);
         assert_eq!(classify_connection_code("secret_unavailable"), FailureClass::Auth);
         assert_eq!(classify_connection_code("not_imap"), FailureClass::Protocol);

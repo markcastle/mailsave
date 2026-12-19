@@ -250,34 +250,44 @@ pub fn resume(world: &World<'_>, storage: &Storage, args: &ResumeArgs, output: &
         Err(reply) => return reply,
     };
     // The plan carries the limits the job was started with.
-    let limits = detail.plan.as_ref().map_or_else(BackupLimits::default, |plan| plan.limits);
+    let limits = detail
+        .plan
+        .as_ref()
+        .map_or_else(BackupLimits::default, |plan| plan.limits);
     let live = world.terminal.live_progress() && !output.is_json();
     let job = detail.job.id;
-    let done = storage.with_backup(world, args.password_stdin, limits, async |service, connector, secrets| {
-        let stop = StopSignal::new();
-        let mut source = AccountConnector::new(connector, account.clone(), secrets);
-        let mut time = SystemTime::new();
-        let mut display = Display {
-            output,
-            live,
-            folders_done: 0,
-        };
-        let runtime = Runtime {
-            connector: &mut source,
-            time: &mut time,
-            stop: &stop,
-        };
-        let outcome = tokio::select! {
-            outcome = service.resume(job, &account, runtime, &mut display) => outcome,
-            never = stop_requests(stop.clone()) => match never {},
-        };
-        display.output.end_live();
-        match outcome {
-            Ok(outcome) => reply_for(&outcome),
-            Err(error @ ServiceError::WrongState { .. }) => Reply::needs_attention(crate::capitalised(&format!("{error}."))),
-            Err(error) => service_error(&error),
-        }
-    });
+    let done = storage.with_backup(
+        world,
+        args.password_stdin,
+        limits,
+        async |service, connector, secrets| {
+            let stop = StopSignal::new();
+            let mut source = AccountConnector::new(connector, account.clone(), secrets);
+            let mut time = SystemTime::new();
+            let mut display = Display {
+                output,
+                live,
+                folders_done: 0,
+            };
+            let runtime = Runtime {
+                connector: &mut source,
+                time: &mut time,
+                stop: &stop,
+            };
+            let outcome = tokio::select! {
+                outcome = service.resume(job, &account, runtime, &mut display) => outcome,
+                never = stop_requests(stop.clone()) => match never {},
+            };
+            display.output.end_live();
+            match outcome {
+                Ok(outcome) => reply_for(&outcome),
+                Err(error @ ServiceError::WrongState { .. }) => {
+                    Reply::needs_attention(crate::capitalised(&format!("{error}.")))
+                }
+                Err(error) => service_error(&error),
+            }
+        },
+    );
     done.unwrap_or_else(Reply::failed)
 }
 

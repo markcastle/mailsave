@@ -26,7 +26,9 @@ use tokio::sync::{mpsc, oneshot};
 /// The archive thread ended before it could answer, which only happens if
 /// a call on it panicked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("the part of MailSave that writes the archive stopped unexpectedly. Nothing that was already saved is lost; run the backup again")]
+#[error(
+    "the part of MailSave that writes the archive stopped unexpectedly. Nothing that was already saved is lost; run the backup again"
+)]
 pub struct ArchiveThreadGone;
 
 type Work<A> = Box<dyn FnOnce(&mut A) + Send>;

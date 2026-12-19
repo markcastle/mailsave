@@ -111,7 +111,10 @@ fn a_100_000_message_inventory_does_not_make_memory_grow_with_the_folder() {
     let plan = |count: u32| {
         let (mailsave, _server, dir) = setup(vec![MiniFolder::generated("INBOX", count, 400)]);
         let archive = dir.path().join("Mini.mailarc").to_string_lossy().into_owned();
-        let run = measure(&mailsave, &["backup", "Mini", "--archive", &archive, "--dry-run", "--json"]);
+        let run = measure(
+            &mailsave,
+            &["backup", "Mini", "--archive", &archive, "--dry-run", "--json"],
+        );
         assert_eq!(run.code, 0, "{}", run.stdout);
         let json: serde_json::Value = serde_json::from_str(&run.stdout).unwrap();
         assert_eq!(json["plan"]["estimate"]["messagesToFetch"], count);
@@ -132,7 +135,10 @@ fn a_100_000_message_inventory_does_not_make_memory_grow_with_the_folder() {
     // little else. Holding per-message metadata for the whole folder would
     // be tens of megabytes.
     let growth = large.peak_rss_bytes.saturating_sub(small.peak_rss_bytes);
-    assert!(growth < 16 * MIB, "memory grew by {growth} bytes for 99,000 more messages");
+    assert!(
+        growth < 16 * MIB,
+        "memory grew by {growth} bytes for 99,000 more messages"
+    );
     assert!(large.peak_rss_bytes < 96 * MIB, "{} bytes", large.peak_rss_bytes);
 }
 
@@ -145,7 +151,15 @@ fn large_messages_stay_within_the_in_flight_budget() {
         let archive = dir.path().join("Mini.mailarc").to_string_lossy().into_owned();
         let run = measure(
             &mailsave,
-            &["backup", "Mini", "--archive", &archive, "--max-message-size", "32M", "--json"],
+            &[
+                "backup",
+                "Mini",
+                "--archive",
+                &archive,
+                "--max-message-size",
+                "32M",
+                "--json",
+            ],
         );
         assert_eq!(run.code, 0, "{}", run.stdout);
         let json: serde_json::Value = serde_json::from_str(&run.stdout).unwrap();

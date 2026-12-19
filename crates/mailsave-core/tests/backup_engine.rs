@@ -113,7 +113,10 @@ impl Harness {
     }
 
     async fn try_plan(&mut self) -> Result<BackupPlan, BackupError> {
-        let existing = self.archive_path.exists().then(|| FsArchiveReader::open(&self.archive_path).unwrap());
+        let existing = self
+            .archive_path
+            .exists()
+            .then(|| FsArchiveReader::open(&self.archive_path).unwrap());
         let request = PlanRequest {
             account: &self.account,
             archive_path: &self.archive_path,
@@ -265,7 +268,11 @@ async fn a_first_backup_stores_every_occurrence_exactly_and_reports_it() {
     assert_eq!(nested[0].object_hash, nested[1].object_hash);
     assert_ne!(nested[0].local_uid, nested[1].local_uid);
     assert_eq!(inbox[3].object_hash, nested[0].object_hash);
-    assert_eq!(reader.object_totals().unwrap().0, 4, "six occurrences, four distinct messages");
+    assert_eq!(
+        reader.object_totals().unwrap().0,
+        4,
+        "six occurrences, four distinct messages"
+    );
     assert!(h.archived("Empty").is_empty());
     assert_eq!(folder(&report, "Empty").state, "completed");
     // The run is recorded as complete, with its security profile.
@@ -332,7 +339,11 @@ async fn a_rerun_records_only_what_changed_and_removes_nothing() {
         "the deleted message's bytes are still there"
     );
     assert_eq!(by_uid(3).flags.to_vec(), ["\\Flagged", "\\Seen"]);
-    assert_eq!(by_uid(1).flags.to_vec(), ["\\Seen"], "a flag change that is only \\Recent is not recorded");
+    assert_eq!(
+        by_uid(1).flags.to_vec(),
+        ["\\Seen"],
+        "a flag change that is only \\Recent is not recorded"
+    );
     assert_eq!(by_uid(5).source_presence, SourcePresence::Present);
     h.assert_archive_verifies();
 }
@@ -421,17 +432,28 @@ async fn one_bad_message_fails_alone_with_its_reason_and_the_job_continues() {
     });
     let plan = h.plan().await;
     assert_eq!(plan.estimate.messages_over_limit, 1);
-    assert!(plan.warnings.iter().any(|warning| warning.code == "messages_over_limit"));
+    assert!(
+        plan.warnings
+            .iter()
+            .any(|warning| warning.code == "messages_over_limit")
+    );
 
     let (end, report) = h.run(&plan).await;
     assert_eq!(end, RunEnd::CompletedWithWarnings);
     let inbox = folder(&report, "INBOX");
     assert_eq!(inbox.counts.failed, 5);
-    assert_eq!(inbox.counts.stored, 5, "the good messages around the bad ones are stored");
+    assert_eq!(
+        inbox.counts.stored, 5,
+        "the good messages around the bad ones are stored"
+    );
     assert_eq!(inbox.state, "completed");
     let code = |n: u32| report.failures.iter().find(|note| note.uid == n).unwrap();
     assert_eq!(code(5).code, "too_large");
-    assert_eq!(code(5).announced_bytes, Some(5000), "an oversized message fails with its size");
+    assert_eq!(
+        code(5).announced_bytes,
+        Some(5000),
+        "an oversized message fails with its size"
+    );
     assert!(code(5).reason.contains("5000 bytes") && code(5).reason.contains("limit of 1000"));
     assert_eq!(code(6).code, "server_refused");
     assert!(code(6).reason.contains("internal error"));
@@ -509,7 +531,10 @@ async fn a_message_that_kills_the_connection_every_time_fails_alone_and_the_job_
     let inbox = folder(&report, "INBOX");
     assert_eq!(inbox.state, "completed");
     assert_eq!(inbox.counts.failed, 1);
-    assert_eq!(inbox.counts.stored, 3, "the messages after the bad one were still stored");
+    assert_eq!(
+        inbox.counts.stored, 3,
+        "the messages after the bad one were still stored"
+    );
     let failure = &report.failures[0];
     assert_eq!((failure.uid, failure.code.as_str()), (3, "connection_lost_each_time"));
     assert!(failure.reason.contains("tried 4 times"), "{}", failure.reason);
@@ -566,7 +591,11 @@ async fn a_server_that_cannot_be_reached_any_more_ends_the_run_honestly_and_a_re
     assert_eq!(run.status, RunStatus::Failed);
     assert!(!run.inventory_complete);
     assert_eq!(reader.run_folders(run.id).unwrap()[0].status, ScanStatus::Failed);
-    assert!(h.archived("INBOX").iter().all(|record| record.source_presence == SourcePresence::Present));
+    assert!(
+        h.archived("INBOX")
+            .iter()
+            .all(|record| record.source_presence == SourcePresence::Present)
+    );
     h.assert_archive_verifies();
 
     h.source.clear_hook();
@@ -575,7 +604,11 @@ async fn a_server_that_cannot_be_reached_any_more_ends_the_run_honestly_and_a_re
     assert_eq!(end, RunEnd::Completed);
     assert_eq!(report.totals.stored, 4);
     assert_eq!(report.totals.already_present, 2);
-    assert_eq!(h.source.bodies_fetched().len(), 4, "what was stored is not fetched again");
+    assert_eq!(
+        h.source.bodies_fetched().len(),
+        4,
+        "what was stored is not fetched again"
+    );
     assert!(report.archive_complete);
 }
 
@@ -653,7 +686,11 @@ async fn a_server_that_marks_mail_read_despite_peek_stops_the_account_after_one_
     assert_eq!(end, RunEnd::NeedsAttention);
     let error = report.error.as_ref().unwrap();
     assert_eq!(error.code, "server_ignores_peek");
-    assert!(error.message.contains("INBOX") && error.message.contains("UID 2"), "{}", error.message);
+    assert!(
+        error.message.contains("INBOX") && error.message.contains("UID 2"),
+        "{}",
+        error.message
+    );
     // UID 1 was already read, so it could not show the problem. UID 2 was
     // unread: it is the only message the server got to mark.
     assert_eq!(h.source.bodies_fetched(), [1, 2]);
@@ -748,7 +785,11 @@ async fn a_pause_takes_effect_between_messages_and_a_later_run_continues() {
     let (end, report) = h.run_observed(&plan, &mut recorder).await;
     assert_eq!(end, RunEnd::Paused);
     assert_eq!(report.outcome, "paused");
-    assert_eq!(h.source.bodies_fetched(), [1, 2], "no message is started after the pause");
+    assert_eq!(
+        h.source.bodies_fetched(),
+        [1, 2],
+        "no message is started after the pause"
+    );
     let inbox = folder(&report, "INBOX");
     assert_eq!(inbox.state, "stopped");
     assert_eq!(inbox.counts.stored, 2);
@@ -757,7 +798,11 @@ async fn a_pause_takes_effect_between_messages_and_a_later_run_continues() {
     assert!(!report.archive_complete, "an unfinished archive is labelled incomplete");
     assert_eq!(
         recorder.folders,
-        [(0, "stopped".to_owned()), (1, "not_reached".to_owned()), (2, "not_reached".to_owned())]
+        [
+            (0, "stopped".to_owned()),
+            (1, "not_reached".to_owned()),
+            (2, "not_reached".to_owned())
+        ]
     );
     assert_eq!(recorder.phases, [RunPhase::Copying]);
     assert_eq!(recorder.runs.len(), 1);
@@ -790,7 +835,11 @@ async fn a_cancel_stops_at_a_safe_boundary_and_keeps_what_was_copied() {
     let (end, report) = h.run_observed(&plan, &mut recorder).await;
     assert_eq!(end, RunEnd::Cancelled);
     assert_eq!(report.totals.stored, 1);
-    assert_eq!(h.archived("INBOX").len(), 1, "cancel does not roll back what was copied (J-2)");
+    assert_eq!(
+        h.archived("INBOX").len(),
+        1,
+        "cancel does not roll back what was copied (J-2)"
+    );
     h.assert_archive_verifies();
 }
 
@@ -861,7 +910,11 @@ async fn a_renumbered_folder_is_matched_by_content_and_nothing_is_dropped_or_dup
     assert_eq!(inbox.counts.stored, 0);
     assert!(report.warnings.iter().any(|warning| warning.contains("renumbered")));
     let archived = h.archived("INBOX");
-    assert_eq!(archived.len(), 4, "no second copy of the folder, and the vanished message is kept");
+    assert_eq!(
+        archived.len(),
+        4,
+        "no second copy of the folder, and the vanished message is kept"
+    );
     assert_eq!(archived[0].source_presence, SourcePresence::Absent);
     assert!(archived[1..].iter().all(|record| record.source.epoch.get() == 2000));
     assert_eq!(h.reader().object_totals().unwrap(), objects_before);
@@ -872,7 +925,8 @@ async fn a_renumbered_folder_is_matched_by_content_and_nothing_is_dropped_or_dup
 async fn a_folder_renumbered_between_plan_and_run_is_left_for_a_new_plan() {
     let mut h = Harness::new(small_mailbox());
     let plan = h.plan().await;
-    h.source.edit(|mailbox| mailbox.folder("INBOX").uid_validity = Some(2000));
+    h.source
+        .edit(|mailbox| mailbox.folder("INBOX").uid_validity = Some(2000));
     let (end, report) = h.run(&plan).await;
     assert_eq!(end, RunEnd::CompletedWithWarnings);
     let inbox = folder(&report, "INBOX");
@@ -905,7 +959,9 @@ async fn a_folder_renumbered_during_the_run_fails_alone_and_marks_nothing_absent
     assert_eq!(inbox.state, "failed");
     assert!(inbox.error.as_ref().unwrap().contains("renumbered"));
     assert!(
-        h.archived("INBOX").iter().all(|record| record.source_presence == SourcePresence::Present),
+        h.archived("INBOX")
+            .iter()
+            .all(|record| record.source_presence == SourcePresence::Present),
         "a scan that did not complete marks nothing as gone (AF-11)"
     );
     assert_eq!(folder(&report, "Projects/2026").state, "completed");
@@ -927,7 +983,10 @@ async fn a_server_without_uidvalidity_is_rescanned_in_full_and_matched_by_conten
     let (end, report) = h.backup().await;
     assert_eq!(end, RunEnd::Completed);
     let inbox = folder(&report, "INBOX");
-    assert_eq!(inbox.counts.rebound, 4, "every message is fetched again and matched by content");
+    assert_eq!(
+        inbox.counts.rebound, 4,
+        "every message is fetched again and matched by content"
+    );
     assert_eq!(inbox.counts.stored, 0);
     assert_eq!(h.archived("INBOX").len(), 4);
     assert_eq!(h.reader().object_totals().unwrap(), objects);
@@ -940,12 +999,21 @@ async fn a_server_that_does_not_confirm_read_only_is_backed_up_and_the_report_sa
     mailbox.folder("INBOX").read_only_confirmed = false;
     let mut h = Harness::new(mailbox);
     let plan = h.plan().await;
-    assert!(plan.warnings.iter().any(|warning| warning.code == "read_only_not_confirmed"));
+    assert!(
+        plan.warnings
+            .iter()
+            .any(|warning| warning.code == "read_only_not_confirmed")
+    );
     assert!(!plan.folders[0].read_only_confirmed);
     let (end, report) = h.run(&plan).await;
     assert_eq!(end, RunEnd::Completed);
     assert_eq!(report.totals.stored, 6);
-    assert!(report.warnings.iter().any(|warning| warning.contains("did not confirm")));
+    assert!(
+        report
+            .warnings
+            .iter()
+            .any(|warning| warning.contains("did not confirm"))
+    );
 }
 
 #[tokio::test]
@@ -973,7 +1041,10 @@ async fn a_stale_plan_or_an_edited_account_is_refused_before_anything_is_touched
     let error = report.error.as_ref().unwrap();
     assert_eq!(error.code, "plan_stale");
     assert!(error.message.contains("the server"), "{}", error.message);
-    assert!(h.source.calls().is_empty(), "no connection is made to the wrong mailbox");
+    assert!(
+        h.source.calls().is_empty(),
+        "no connection is made to the wrong mailbox"
+    );
     assert!(h.reader().runs().unwrap().is_empty(), "the archive has no run");
 
     // The right account, but the plan is too old.
@@ -1003,7 +1074,11 @@ async fn an_archive_that_cannot_be_written_ends_the_run_at_once_and_stays_openab
     let error = report.error.as_ref().unwrap();
     assert_eq!(error.class, "storage");
     assert!(error.remedy.contains("free space"));
-    assert_eq!(h.source.bodies_fetched(), [1, 2, 3], "nothing more is fetched once storing fails");
+    assert_eq!(
+        h.source.bodies_fetched(),
+        [1, 2, 3],
+        "nothing more is fetched once storing fails"
+    );
     assert_eq!(folder(&report, "INBOX").counts.stored, 2);
     // What was stored before is intact.
     std::fs::remove_file(h.archive_path.join(".tmp")).unwrap();
@@ -1023,7 +1098,12 @@ async fn a_weak_profile_is_recorded_and_the_report_recommends_a_new_password() {
     let (_, report) = h.run(&plan).await;
     assert!(report.weak_security);
     assert_eq!(report.security_profile, "plaintext");
-    assert!(report.recommendations.iter().any(|advice| advice.contains("Change this account's password")));
+    assert!(
+        report
+            .recommendations
+            .iter()
+            .any(|advice| advice.contains("Change this account's password"))
+    );
     assert_eq!(h.reader().runs().unwrap()[0].security_profile.as_str(), "plaintext");
 
     let mut strict = Harness::new(small_mailbox());
@@ -1041,7 +1121,10 @@ async fn named_folders_limit_the_backup_and_an_unknown_name_is_an_error() {
     assert_eq!(plan.folders.len(), 1);
     assert_eq!(plan.folders[0].display_name, "Projects/2026");
     assert_eq!(
-        plan.skipped_folders.iter().filter(|folder| folder.reason == "not_selected").count(),
+        plan.skipped_folders
+            .iter()
+            .filter(|folder| folder.reason == "not_selected")
+            .count(),
         3
     );
     let (end, report) = h.run(&plan).await;
@@ -1058,7 +1141,11 @@ async fn named_folders_limit_the_backup_and_an_unknown_name_is_an_error() {
     h.selection = FolderSelection::Named(vec!["Projects".into()]);
     let plan = h.plan().await;
     assert!(plan.folders.is_empty());
-    assert!(plan.skipped_folders.iter().any(|folder| folder.reason == "not_selectable"));
+    assert!(
+        plan.skipped_folders
+            .iter()
+            .any(|folder| folder.reason == "not_selectable")
+    );
 }
 
 #[tokio::test]
@@ -1073,7 +1160,11 @@ async fn a_folder_that_cannot_be_inventoried_is_left_out_of_the_plan_with_its_re
     });
     let plan = h.plan().await;
     assert_eq!(plan.folders.len(), 2);
-    let failed = plan.skipped_folders.iter().find(|folder| folder.reason == "failed").unwrap();
+    let failed = plan
+        .skipped_folders
+        .iter()
+        .find(|folder| folder.reason == "failed")
+        .unwrap();
     assert_eq!(failed.display_name, "Projects/2026");
     assert!(failed.detail.as_ref().unwrap().contains("NOPERM"));
     assert!(plan.warnings.iter().any(|warning| warning.code == "folders_unreadable"));
@@ -1135,7 +1226,10 @@ async fn progress_is_real_coalesced_and_ends_with_a_final_snapshot() {
     let mut mailbox = Mailbox::default();
     let mut inbox = MemFolder::new("INBOX");
     for n in 0..300 {
-        inbox.add(MemMessage::new(format!("Subject: {n}\r\n\r\n{}", "x".repeat(1000)).as_bytes(), &[]));
+        inbox.add(MemMessage::new(
+            format!("Subject: {n}\r\n\r\n{}", "x".repeat(1000)).as_bytes(),
+            &[],
+        ));
     }
     mailbox.folders.push(inbox);
     let mut h = Harness::new(mailbox);
@@ -1154,13 +1248,20 @@ async fn progress_is_real_coalesced_and_ends_with_a_final_snapshot() {
     assert_eq!(report.totals.stored, 300);
 
     let snapshots = &recorder.progress;
-    let copying: Vec<&BackupProgress> = snapshots.iter().filter(|snapshot| snapshot.phase == "copying").collect();
+    let copying: Vec<&BackupProgress> = snapshots
+        .iter()
+        .filter(|snapshot| snapshot.phase == "copying")
+        .collect();
     // Six seconds at four a second is 24; never one per message.
     assert!((20..=26).contains(&copying.len()), "{} snapshots", copying.len());
     assert!(snapshots.windows(2).all(|pair| pair[0].revision < pair[1].revision));
     assert!(snapshots.iter().all(|snapshot| snapshot.totals_are_estimates));
     // Counts only ever grow and are real.
-    assert!(copying.windows(2).all(|pair| pair[0].messages.stored <= pair[1].messages.stored));
+    assert!(
+        copying
+            .windows(2)
+            .all(|pair| pair[0].messages.stored <= pair[1].messages.stored)
+    );
     let early = copying[1];
     assert_eq!(early.bytes_per_second, None, "no rate before three seconds of work");
     assert_eq!(early.seconds_remaining, None, "and so no remaining time either");
@@ -1187,7 +1288,12 @@ async fn capabilities_that_changed_since_the_plan_are_reported_and_do_not_stop_a
     h.source.set_capabilities(&["IMAP4REV1", "IDLE"]);
     let (end, report) = h.run(&plan).await;
     assert_eq!(end, RunEnd::Completed);
-    assert!(report.warnings.iter().any(|warning| warning.contains("capabilities changed")));
+    assert!(
+        report
+            .warnings
+            .iter()
+            .any(|warning| warning.contains("capabilities changed"))
+    );
 }
 
 #[tokio::test]

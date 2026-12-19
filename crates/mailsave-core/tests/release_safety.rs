@@ -18,7 +18,10 @@ use std::path::{Path, PathBuf};
 const FEATURE: &str = "test-hooks";
 
 fn root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").canonicalize().unwrap()
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .unwrap()
 }
 
 fn read(relative: &str) -> String {
@@ -30,8 +33,14 @@ fn read(relative: &str) -> String {
 fn no_default_feature_set_includes_the_test_hooks() {
     for manifest in ["crates/mailsave-core/Cargo.toml", "crates/mailsave-cli/Cargo.toml"] {
         let text = read(manifest);
-        assert!(text.contains(&format!("{FEATURE} = [")), "{manifest} defines the feature");
-        let defaults: Vec<&str> = text.lines().filter(|line| line.trim_start().starts_with("default =")).collect();
+        assert!(
+            text.contains(&format!("{FEATURE} = [")),
+            "{manifest} defines the feature"
+        );
+        let defaults: Vec<&str> = text
+            .lines()
+            .filter(|line| line.trim_start().starts_with("default ="))
+            .collect();
         assert_eq!(defaults.len(), 1, "{manifest}");
         assert!(!defaults[0].contains(FEATURE), "{manifest}: {}", defaults[0]);
     }
@@ -53,7 +62,10 @@ fn nothing_that_builds_or_ships_a_release_names_the_test_hooks() {
         assert!(!read(file).contains(FEATURE), "{file} must not mention {FEATURE}");
     }
     // CI may name it, but only to run tests with it.
-    for line in read(".github/workflows/ci.yml").lines().filter(|line| line.contains(FEATURE)) {
+    for line in read(".github/workflows/ci.yml")
+        .lines()
+        .filter(|line| line.contains(FEATURE))
+    {
         assert!(
             line.contains("cargo test") || line.trim_start().starts_with('#'),
             "ci.yml uses {FEATURE} for something other than a test: {line}"
@@ -73,7 +85,9 @@ fn a_release_build_with_the_test_hooks_cannot_compile() {
     for line in workspace.lines() {
         let line = line.trim();
         if line.starts_with('[') {
-            in_release_profile = line.starts_with("[profile.") && !line.starts_with("[profile.dev") && !line.starts_with("[profile.test");
+            in_release_profile = line.starts_with("[profile.")
+                && !line.starts_with("[profile.dev")
+                && !line.starts_with("[profile.test");
         }
         assert!(
             !(in_release_profile && line.replace(' ', "").starts_with("debug-assertions=true")),

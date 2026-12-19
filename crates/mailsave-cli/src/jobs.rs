@@ -190,7 +190,11 @@ pub fn archives(storage: &Storage) -> Reply {
 pub fn archive(path: &Path) -> Reply {
     match BackupService::archive(path) {
         Ok(summary) => {
-            let exit = if summary.complete { Exit::Success } else { Exit::Warnings };
+            let exit = if summary.complete {
+                Exit::Success
+            } else {
+                Exit::Warnings
+            };
             Reply::new(exit, show::archive(&summary)).with("archive", &summary)
         }
         Err(error) => archive_error(&error),

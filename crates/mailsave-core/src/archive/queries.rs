@@ -12,8 +12,9 @@ use rusqlite::{Connection, OptionalExtension, Row};
 
 use super::error::{ArchiveError, index_error, index_invalid};
 use super::model::{
-    ArchivedAccount, BackupRunRecord, FolderTotals, BackupScope, DateOrigin, Flags, FolderRecord, FolderWireName, InternalDate,
-    MessageRecord, RunCounts, RunFolderRecord, RunStatus, ScanStatus, SourceOccurrence, SourcePresence, SpecialUse,
+    ArchivedAccount, BackupRunRecord, BackupScope, DateOrigin, Flags, FolderRecord, FolderTotals, FolderWireName,
+    InternalDate, MessageRecord, RunCounts, RunFolderRecord, RunStatus, ScanStatus, SourceOccurrence, SourcePresence,
+    SpecialUse,
 };
 use crate::clock::Timestamp;
 use crate::ids::{
@@ -313,7 +314,9 @@ pub(crate) fn run_messages(
     after: Option<MessageId>,
     limit: u32,
 ) -> Result<Vec<MessageRecord>, ArchiveError> {
-    let sql = format!("SELECT {MESSAGE_COLUMNS} {MESSAGE_FROM} WHERE m.stored_by_run = ?1 AND m.id > ?2 ORDER BY m.id LIMIT ?3");
+    let sql = format!(
+        "SELECT {MESSAGE_COLUMNS} {MESSAGE_FROM} WHERE m.stored_by_run = ?1 AND m.id > ?2 ORDER BY m.id LIMIT ?3"
+    );
     let after = after.map_or(i64::MIN, MessageId::get);
     collect(conn, &sql, (run.to_string(), after, limit), raw_message, message_from)
 }
@@ -342,9 +345,11 @@ pub(crate) fn folder_totals(conn: &Connection, folder: FolderId) -> Result<Folde
 /// The number of distinct stored messages and the bytes they take.
 pub(crate) fn object_totals(conn: &Connection) -> Result<(u64, u64), ArchiveError> {
     let (count, bytes): (i64, i64) = conn
-        .query_row("SELECT count(*), coalesce(sum(byte_length), 0) FROM objects", [], |row| {
-            Ok((row.get(0)?, row.get(1)?))
-        })
+        .query_row(
+            "SELECT count(*), coalesce(sum(byte_length), 0) FROM objects",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
         .map_err(read_error)?;
     Ok((u64_of("object count", count)?, u64_of("object bytes", bytes)?))
 }

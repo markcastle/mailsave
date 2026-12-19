@@ -52,9 +52,7 @@ use crate::archive::{
 };
 use crate::clock::{Clock, SystemClock, Timestamp};
 use crate::ids::{JobId, RunId};
-use crate::jobs::{
-    JobError, JobFolderCounts, JobFolderRecord, JobKind, JobRecord, JobState, NewJob, RequestedAction,
-};
+use crate::jobs::{JobError, JobFolderCounts, JobFolderRecord, JobKind, JobRecord, JobState, NewJob, RequestedAction};
 use crate::persistence::{AppDatabase, AppLock, JobStore, PersistenceError};
 
 use super::control::{StopRequest, StopSignal};
@@ -400,7 +398,15 @@ impl<'a> BackupService<'a> {
         let Runtime { connector, time, stop } = runtime;
         // Planning holds no lock, so it says it is alive by itself.
         let planned = {
-            let planning = self.plan(account, request, Runtime { connector: &mut *connector, time: &mut *time, stop });
+            let planning = self.plan(
+                account,
+                request,
+                Runtime {
+                    connector: &mut *connector,
+                    time: &mut *time,
+                    stop,
+                },
+            );
             tokio::pin!(planning);
             let mut beat = tokio::time::interval(HEARTBEAT);
             loop {
@@ -788,7 +794,8 @@ impl<'a> BackupService<'a> {
             .ok_or(ServiceError::NoReport { id: job.id })?;
         // What the run really stored is counted from the rows it left,
         // because a scan that never ended has no totals of its own.
-        let mut stored: std::collections::BTreeMap<crate::ids::FolderId, (u64, u64)> = std::collections::BTreeMap::new();
+        let mut stored: std::collections::BTreeMap<crate::ids::FolderId, (u64, u64)> =
+            std::collections::BTreeMap::new();
         let mut after = None;
         loop {
             let page = archive.run_messages(run_id, after, 1000)?;
@@ -1108,7 +1115,10 @@ mod tests {
             [S::CompletedWithWarnings]
         );
         assert_eq!(settle_path(S::Running, RunEnd::Paused), [S::Pausing, S::Paused]);
-        assert_eq!(settle_path(S::Running, RunEnd::Cancelled), [S::Cancelling, S::Cancelled]);
+        assert_eq!(
+            settle_path(S::Running, RunEnd::Cancelled),
+            [S::Cancelling, S::Cancelled]
+        );
         assert_eq!(settle_path(S::Running, RunEnd::NeedsAttention), [S::NeedsAttention]);
         assert_eq!(settle_path(S::Running, RunEnd::Failed), [S::Failed]);
         // Completing without verification is never recorded as success.

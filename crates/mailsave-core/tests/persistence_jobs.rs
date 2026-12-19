@@ -77,7 +77,10 @@ fn a_job_is_created_as_a_draft_and_found_by_id_or_by_the_start_of_its_id() {
     assert_eq!(job.account_name, "Anna");
     assert_eq!(job.archive_path, "/tmp/Anna.mailarc");
     assert_eq!((job.created_at, job.updated_at), (clock.at(), clock.at()));
-    assert_eq!((job.started_at, job.finished_at, job.queue_position), (None, None, None));
+    assert_eq!(
+        (job.started_at, job.finished_at, job.queue_position),
+        (None, None, None)
+    );
     assert_eq!(store.get(job.id).unwrap(), job);
 
     let text = job.id.to_string();
@@ -88,10 +91,7 @@ fn a_job_is_created_as_a_draft_and_found_by_id_or_by_the_start_of_its_id() {
         let error = store.find(nothing).unwrap_err();
         assert!(matches!(error, JobError::NotFound { .. }), "{nothing}: {error}");
     }
-    assert!(matches!(
-        store.get(JobId::new_random()),
-        Err(JobError::NotFound { .. })
-    ));
+    assert!(matches!(store.get(JobId::new_random()), Err(JobError::NotFound { .. })));
     // The start of an ID that two jobs share is refused, not guessed at.
     let mut others = Vec::new();
     loop {
@@ -119,7 +119,14 @@ fn state_changes_follow_the_state_machine_and_stamp_the_times() {
     // Not allowed: nothing changes.
     let error = store.transition(job.id, JobState::Running).unwrap_err();
     assert!(
-        matches!(error, JobError::InvalidTransition { from: JobState::Draft, to: JobState::Running, .. }),
+        matches!(
+            error,
+            JobError::InvalidTransition {
+                from: JobState::Draft,
+                to: JobState::Running,
+                ..
+            }
+        ),
         "{error}"
     );
     assert!(error.to_string().contains("draft") && error.to_string().contains("running"));
@@ -182,7 +189,11 @@ fn the_queue_gives_places_in_order_and_counts_only_waiters_that_are_alive() {
     store.heartbeat(ids[1]).unwrap();
     store.heartbeat(ids[2]).unwrap();
     let alive_since = Timestamp::from_unix_seconds(clock.at().unix_seconds() - 15).unwrap();
-    assert_eq!(store.queued_ahead(ids[2], alive_since).unwrap(), 1, "the dead waiter no longer counts");
+    assert_eq!(
+        store.queued_ahead(ids[2], alive_since).unwrap(),
+        1,
+        "the dead waiter no longer counts"
+    );
     assert_eq!(store.queued_ahead(ids[1], alive_since).unwrap(), 0);
 
     // A job that is not queued has nobody ahead.
@@ -233,9 +244,14 @@ fn plan_report_error_and_archive_run_are_stored_as_given() {
     store.set_plan(job.id, r#"{"planVersion":1}"#).unwrap();
     store.set_summary(job.id, r#"{"reportVersion":1}"#).unwrap();
     store.set_archive_run(job.id, "run-1").unwrap();
-    store.set_error(job.id, Some(("network", "The connection kept failing."))).unwrap();
+    store
+        .set_error(job.id, Some(("network", "The connection kept failing.")))
+        .unwrap();
     assert_eq!(store.plan(job.id).unwrap().as_deref(), Some(r#"{"planVersion":1}"#));
-    assert_eq!(store.summary(job.id).unwrap().as_deref(), Some(r#"{"reportVersion":1}"#));
+    assert_eq!(
+        store.summary(job.id).unwrap().as_deref(),
+        Some(r#"{"reportVersion":1}"#)
+    );
     assert_eq!(store.archive_run(job.id).unwrap().as_deref(), Some("run-1"));
     let stored = store.get(job.id).unwrap();
     assert_eq!(stored.error_code.as_deref(), Some("network"));
@@ -275,7 +291,10 @@ fn folder_outcomes_are_stored_replaced_and_cleared() {
     };
     store.save_folder(&folder(1, "failed", 2)).unwrap();
     store.save_folder(&folder(0, "completed", 9)).unwrap();
-    assert_eq!(store.folders(job.id).unwrap(), [folder(0, "completed", 9), folder(1, "failed", 2)]);
+    assert_eq!(
+        store.folders(job.id).unwrap(),
+        [folder(0, "completed", 9), folder(1, "failed", 2)]
+    );
     // Saving the same folder again replaces it.
     store.save_folder(&folder(1, "completed", 4)).unwrap();
     assert_eq!(store.folders(job.id).unwrap()[1], folder(1, "completed", 4));
@@ -344,8 +363,14 @@ fn an_account_knows_which_jobs_use_it() {
     let make = |account, states: &[JobState]| walk(&store, store.create(&new_job(account)).unwrap().id, states);
     make(anna, &TO_RUNNING);
     make(anna, &TO_RUNNING[..3]);
-    make(anna, &[TO_RUNNING.as_slice(), &[JobState::Pausing, JobState::Paused]].concat());
-    make(anna, &[TO_RUNNING.as_slice(), &[JobState::Verifying, JobState::Completed]].concat());
+    make(
+        anna,
+        &[TO_RUNNING.as_slice(), &[JobState::Pausing, JobState::Paused]].concat(),
+    );
+    make(
+        anna,
+        &[TO_RUNNING.as_slice(), &[JobState::Verifying, JobState::Completed]].concat(),
+    );
     make(bob, &[]);
     let usage = store.usage(anna).unwrap();
     assert_eq!((usage.running, usage.paused), (2, 1));
@@ -359,7 +384,9 @@ fn a_database_from_before_jobs_is_copied_aside_and_upgraded_without_losing_anyth
     let clock = ManualClock::new();
     {
         let db = AppDatabase::open(dir.path(), Box::new(clock.clone())).unwrap();
-        db.settings().save(&mailsave_core::persistence::Settings::default()).unwrap();
+        db.settings()
+            .save(&mailsave_core::persistence::Settings::default())
+            .unwrap();
     }
     // Take the file back to the layout of the previous version.
     let file = dir.path().join(mailsave_core::persistence::DATABASE_FILE);
@@ -371,7 +398,10 @@ fn a_database_from_before_jobs_is_copied_aside_and_upgraded_without_losing_anyth
     let db = AppDatabase::open(dir.path(), Box::new(clock.clone())).unwrap();
     assert_eq!(db.schema_version().unwrap(), LATEST_SCHEMA_VERSION);
     assert_eq!(LATEST_SCHEMA_VERSION, 3);
-    assert!(!db.settings().is_unsaved().unwrap(), "the settings survived the upgrade");
+    assert!(
+        !db.settings().is_unsaved().unwrap(),
+        "the settings survived the upgrade"
+    );
     db.jobs().create(&new_job(AccountId::new_random())).unwrap();
     let copies: Vec<String> = std::fs::read_dir(dir.path())
         .unwrap()
@@ -382,7 +412,11 @@ fn a_database_from_before_jobs_is_copied_aside_and_upgraded_without_losing_anyth
     // The copy is the old layout: no jobs table.
     let copy = rusqlite::Connection::open(dir.path().join(&copies[0])).unwrap();
     let has_jobs: bool = copy
-        .query_row("SELECT count(*) = 1 FROM sqlite_schema WHERE name = 'jobs'", [], |row| row.get(0))
+        .query_row(
+            "SELECT count(*) = 1 FROM sqlite_schema WHERE name = 'jobs'",
+            [],
+            |row| row.get(0),
+        )
         .unwrap();
     assert!(!has_jobs);
 }
@@ -401,7 +435,9 @@ fn a_stored_job_this_version_cannot_read_is_reported_and_left_alone() {
         ("account_id", "nobody", "account ID"),
     ] {
         let before: String = raw
-            .query_row(&format!("SELECT {column} FROM jobs"), [], |row| row.get::<_, Option<String>>(0))
+            .query_row(&format!("SELECT {column} FROM jobs"), [], |row| {
+                row.get::<_, Option<String>>(0)
+            })
             .unwrap()
             .unwrap_or_default();
         raw.execute(&format!("UPDATE jobs SET {column} = ?1"), [value]).unwrap();
@@ -418,7 +454,8 @@ fn a_stored_job_this_version_cannot_read_is_reported_and_left_alone() {
         if before.is_empty() {
             raw.execute(&format!("UPDATE jobs SET {column} = NULL"), []).unwrap();
         } else {
-            raw.execute(&format!("UPDATE jobs SET {column} = ?1"), [before]).unwrap();
+            raw.execute(&format!("UPDATE jobs SET {column} = ?1"), [before])
+                .unwrap();
         }
     }
     assert_eq!(store.get(job.id).unwrap(), job);

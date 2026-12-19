@@ -45,9 +45,9 @@ use mailsave_core::accounts::{Account, AuthMode, NewAccount, SecretStorage};
 use mailsave_core::archive::{ArchiveReader, FolderWireName, FsArchiveReader, FsArchiveWriter};
 use mailsave_core::backup::retry::classify_imap;
 use mailsave_core::backup::{
-    AccountSnapshot, BackupError, BackupLimits, BackupOptions, BackupPlan, BackupReport, ConnectProblem,
-    FailureClass, FolderSelection, NoObserver, PlanEstimate, PlanRequest, Planned, PlannedFolder, RunEnd, RunParts,
-    SecurityUsed, SourceConnection, SourceConnector, StopSignal, plan_backup, run_backup,
+    AccountSnapshot, BackupError, BackupLimits, BackupOptions, BackupPlan, BackupReport, ConnectProblem, FailureClass,
+    FolderSelection, NoObserver, PlanEstimate, PlanRequest, Planned, PlannedFolder, RunEnd, RunParts, SecurityUsed,
+    SourceConnection, SourceConnector, StopSignal, plan_backup, run_backup,
 };
 use mailsave_core::clock::Clock;
 use mailsave_core::ids::{AccountId, JobId};
@@ -418,17 +418,32 @@ async fn backup_meets(case_file: &str, expected: Expected, quirk: Option<&str>) 
     );
     let inbox = &report.folders[0];
     assert_eq!(inbox.state, "completed", "{case_file}: {:?}", inbox.error);
-    assert_eq!(report.folders[1].state, "completed", "{case_file}: the job went on to the next folder");
-    assert_eq!(harness.archived(1).unwrap().0, GOOD_BODY, "{case_file}: the ordinary message is stored");
+    assert_eq!(
+        report.folders[1].state, "completed",
+        "{case_file}: the job went on to the next folder"
+    );
+    assert_eq!(
+        harness.archived(1).unwrap().0,
+        GOOD_BODY,
+        "{case_file}: the ordinary message is stored"
+    );
     assert!(report.commands.read_only, "{case_file}");
-    assert!(report.commands.sent.iter().all(|entry| entry.command != "STORE"), "{case_file}");
+    assert!(
+        report.commands.sent.iter().all(|entry| entry.command != "STORE"),
+        "{case_file}"
+    );
     match expected {
         Expected::Stored => {
             assert_eq!(end, RunEnd::Completed, "{case_file}");
             assert_eq!((inbox.counts.stored, inbox.counts.failed), (2, 0), "{case_file}");
-            let (bytes, _) = harness.archived(2).unwrap_or_else(|| panic!("{case_file}: the message is not archived"));
+            let (bytes, _) = harness
+                .archived(2)
+                .unwrap_or_else(|| panic!("{case_file}: the message is not archived"));
             if let Some(body) = &case.expect_body {
-                assert!(&bytes == body, "{case_file}: the archived bytes are not the bytes the server sent");
+                assert!(
+                    &bytes == body,
+                    "{case_file}: the archived bytes are not the bytes the server sent"
+                );
             }
             assert_eq!(report.verification.as_ref().unwrap().messages_intact, 2, "{case_file}");
         }
@@ -437,7 +452,11 @@ async fn backup_meets(case_file: &str, expected: Expected, quirk: Option<&str>) 
             assert_eq!((inbox.counts.stored, inbox.counts.failed), (1, 1), "{case_file}");
             let failure = &report.failures[0];
             assert_eq!(failure.uid, 2, "{case_file}");
-            assert!(codes.contains(&failure.code.as_str()), "{case_file}: failed as {}", failure.code);
+            assert!(
+                codes.contains(&failure.code.as_str()),
+                "{case_file}: failed as {}",
+                failure.code
+            );
             assert!(harness.archived(2).is_none(), "{case_file}");
         }
     }
@@ -448,7 +467,10 @@ async fn backup_meets(case_file: &str, expected: Expected, quirk: Option<&str>) 
             report.quirks
         );
     }
-    let verify = FsArchiveReader::open(&harness.archive).unwrap().verify(&mut |_| {}).unwrap();
+    let verify = FsArchiveReader::open(&harness.archive)
+        .unwrap()
+        .verify(&mut |_| {})
+        .unwrap();
     assert!(verify.is_clean(), "{case_file}");
     (harness, report)
 }
@@ -463,15 +485,28 @@ async fn cases_02_and_03_an_unusable_internal_date_is_replaced_and_the_substitut
     for case in ["02-invalid-internaldate.imap", "03-internaldate-nil.imap"] {
         let (harness, _) = backup_meets(case, Expected::Stored, Some("internal_date_unusable")).await;
         let (_, origin) = harness.archived(2).unwrap();
-        assert_ne!(origin, "server", "{case}: the archive says the date is not the server's (LG-5)");
+        assert_ne!(
+            origin, "server",
+            "{case}: the archive says the date is not the server's (LG-5)"
+        );
     }
 }
 
 #[tokio::test]
 async fn cases_04_05_06_and_12_odd_but_harmless_responses_do_not_cost_a_message() {
     backup_meets("04-unknown-response-code.imap", Expected::Stored, None).await;
-    backup_meets("05-unknown-untagged-response.imap", Expected::Stored, Some("unrecognised_response")).await;
-    backup_meets("06-missing-space-in-fetch.imap", Expected::Stored, Some("fetch_recovered")).await;
+    backup_meets(
+        "05-unknown-untagged-response.imap",
+        Expected::Stored,
+        Some("unrecognised_response"),
+    )
+    .await;
+    backup_meets(
+        "06-missing-space-in-fetch.imap",
+        Expected::Stored,
+        Some("fetch_recovered"),
+    )
+    .await;
     backup_meets("12-bare-lf-response-lines.imap", Expected::Stored, None).await;
 }
 
@@ -505,7 +540,12 @@ async fn case_16_a_nil_body_fails_that_message_only() {
 
 #[tokio::test]
 async fn case_25_a_response_without_a_uid_is_accepted_for_the_one_message_asked_for() {
-    backup_meets("25-fetch-response-without-uid.imap", Expected::Stored, Some("fetch_without_uid")).await;
+    backup_meets(
+        "25-fetch-response-without-uid.imap",
+        Expected::Stored,
+        Some("fetch_without_uid"),
+    )
+    .await;
 }
 
 #[tokio::test]
@@ -517,7 +557,11 @@ async fn case_33_a_server_that_hangs_up_on_one_message_every_time_costs_that_mes
     )
     .await;
     assert_eq!(report.connection.retries, 3, "the fetch was tried four times");
-    assert!(report.failures[0].reason.contains("lost every time"), "{}", report.failures[0].reason);
+    assert!(
+        report.failures[0].reason.contains("lost every time"),
+        "{}",
+        report.failures[0].reason
+    );
 }
 
 /// Plans against a list case and runs the plan, so that the folders the
@@ -531,17 +575,31 @@ async fn folders_reach_the_archive(case_file: &str) -> (Harness, BackupPlan, Bac
         session.list_folders().await.unwrap()
     };
     let mut connector = Scripted::new(vec![imap_fake::load(case_file)]);
-    let planned = harness.plan(&mut connector).await.unwrap_or_else(|error| panic!("{case_file}: {error}"));
+    let planned = harness
+        .plan(&mut connector)
+        .await
+        .unwrap_or_else(|error| panic!("{case_file}: {error}"));
     assert!(planned.commands.read_only, "{case_file}");
     let plan = planned.plan;
     let selectable: Vec<_> = listed.folders.iter().filter(|folder| folder.selectable).collect();
-    assert_eq!(plan.folders.len(), selectable.len(), "{case_file}: every folder that can be opened is planned");
+    assert_eq!(
+        plan.folders.len(),
+        selectable.len(),
+        "{case_file}: every folder that can be opened is planned"
+    );
     for (planned, listed) in plan.folders.iter().zip(&selectable) {
-        assert_eq!(planned.wire_name_hex, listed.wire_name.to_hex(), "{case_file}: exact wire bytes (LG-6)");
+        assert_eq!(
+            planned.wire_name_hex,
+            listed.wire_name.to_hex(),
+            "{case_file}: exact wire bytes (LG-6)"
+        );
         assert_eq!(planned.display_name, listed.display_name, "{case_file}");
     }
     assert_eq!(
-        plan.skipped_folders.iter().filter(|folder| folder.reason == "not_selectable").count(),
+        plan.skipped_folders
+            .iter()
+            .filter(|folder| folder.reason == "not_selectable")
+            .count(),
         listed.folders.len() - selectable.len(),
         "{case_file}: a parent that holds no mail is not opened (IM-8)"
     );
@@ -553,7 +611,10 @@ async fn folders_reach_the_archive(case_file: &str) -> (Harness, BackupPlan, Bac
     let archived = reader.folders(reader.accounts().unwrap()[0].id()).unwrap();
     assert_eq!(archived.len(), selectable.len(), "{case_file}");
     for (stored, listed) in archived.iter().zip(&selectable) {
-        assert_eq!(stored.wire_name, listed.wire_name, "{case_file}: the archive keeps the exact wire bytes");
+        assert_eq!(
+            stored.wire_name, listed.wire_name,
+            "{case_file}: the archive keeps the exact wire bytes"
+        );
         assert_eq!(stored.display_name, listed.display_name, "{case_file}");
         assert_eq!(stored.delimiter, listed.delimiter, "{case_file}");
     }
@@ -624,8 +685,19 @@ async fn case_23_a_uidvalidity_of_zero_is_planned_as_sent_and_recorded() {
     let mut connector = Scripted::new(vec![case]);
     let planned = harness.plan(&mut connector).await.unwrap();
     assert_eq!(planned.plan.folders.len(), 1);
-    assert_eq!(planned.plan.folders[0].epoch, Some(0), "kept as the server sent it (LG-7)");
-    assert!(planned.quirks.iter().any(|quirk| quirk.kind == "mailbox_number_recovered"), "{:?}", planned.quirks);
+    assert_eq!(
+        planned.plan.folders[0].epoch,
+        Some(0),
+        "kept as the server sent it (LG-7)"
+    );
+    assert!(
+        planned
+            .quirks
+            .iter()
+            .any(|quirk| quirk.kind == "mailbox_number_recovered"),
+        "{:?}",
+        planned.quirks
+    );
 }
 
 #[tokio::test]
@@ -640,14 +712,23 @@ async fn case_26_one_unreadable_response_in_an_inventory_does_not_fail_the_plan(
     // One message's response could not be read: it has no announced size,
     // and that is said, not hidden.
     assert_eq!(inbox.messages_without_size, 1);
-    assert_eq!(inbox.messages_over_limit, 1, "the one announced as 4 GB is flagged before the run");
+    assert_eq!(
+        inbox.messages_over_limit, 1,
+        "the one announced as 4 GB is flagged before the run"
+    );
     assert!(planned.plan.skipped_folders.is_empty());
     assert!(
         planned.quirks.iter().any(|quirk| quirk.kind == "fetch_unreadable"),
         "{:?}",
         planned.quirks
     );
-    assert!(planned.plan.warnings.iter().any(|warning| warning.code == "messages_over_limit"));
+    assert!(
+        planned
+            .plan
+            .warnings
+            .iter()
+            .any(|warning| warning.code == "messages_over_limit")
+    );
 }
 
 #[tokio::test]
@@ -660,7 +741,10 @@ async fn case_27_a_server_that_forbids_password_sign_in_stops_the_backup_and_get
         "{error}"
     );
     assert!(error.to_string().contains("LOGINDISABLED"), "{error}");
-    assert!(connector.client_lines().iter().all(|line| !line.contains(PASSWORD)), "the password was not sent");
+    assert!(
+        connector.client_lines().iter().all(|line| !line.contains(PASSWORD)),
+        "the password was not sent"
+    );
     assert_eq!(connector.servers.len(), 1, "a refused sign-in is not tried again");
     assert!(!harness.archive.exists());
 }
@@ -683,9 +767,18 @@ async fn case_29_a_preauthenticated_connection_is_planned_without_credentials() 
     let mut connector = Scripted::new(vec![case]);
     let planned = harness.plan(&mut connector).await.unwrap();
     assert_eq!(planned.plan.folders.len(), 1);
-    assert!(planned.quirks.iter().any(|quirk| quirk.kind == "pre_authenticated"), "{:?}", planned.quirks);
+    assert!(
+        planned.quirks.iter().any(|quirk| quirk.kind == "pre_authenticated"),
+        "{:?}",
+        planned.quirks
+    );
     let lines = connector.client_lines();
-    assert!(lines.iter().all(|line| !line.contains("LOGIN") && !line.contains(PASSWORD)), "{lines:?}");
+    assert!(
+        lines
+            .iter()
+            .all(|line| !line.contains("LOGIN") && !line.contains(PASSWORD)),
+        "{lines:?}"
+    );
 }
 
 /// Where each corpus file is covered. A file that is in neither list fails
@@ -708,7 +801,10 @@ fn every_corpus_case_is_met_by_a_backup_or_is_named_as_not_backups_to_meet() {
         let excluded = NOT_BACKUPS.contains(&number);
         assert!(met ^ excluded, "{file} is not accounted for in backup_quirks.rs");
         if met {
-            assert!(source.contains(&format!("\"{file}\"")), "{file} is listed as met but no test loads it");
+            assert!(
+                source.contains(&format!("\"{file}\"")),
+                "{file} is listed as met but no test loads it"
+            );
         }
     }
 }

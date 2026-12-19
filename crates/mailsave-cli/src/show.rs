@@ -256,7 +256,11 @@ pub fn report(report: &BackupReport) -> String {
     }
     for (title, notes, more) in [
         ("Could not be stored", &report.failures, report.failures_not_listed),
-        ("Vanished before they could be fetched", &report.vanished, report.vanished_not_listed),
+        (
+            "Vanished before they could be fetched",
+            &report.vanished,
+            report.vanished_not_listed,
+        ),
     ] {
         if notes.is_empty() {
             continue;
@@ -267,7 +271,9 @@ pub fn report(report: &BackupReport) -> String {
         }
         let unlisted = notes.len().saturating_sub(20) as u64 + more;
         if unlisted > 0 {
-            lines.push(format!("  and {unlisted} more; `mailsave report` with --format csv lists them"));
+            lines.push(format!(
+                "  and {unlisted} more; `mailsave report` with --format csv lists them"
+            ));
         }
     }
     match &report.verification {
@@ -424,7 +430,10 @@ pub fn job(detail: &JobDetail) -> String {
     }
     match job.state {
         JobState::Paused | JobState::Interrupted | JobState::NeedsAttention => {
-            lines.push(format!("Continue it with: mailsave jobs resume {}", &job.id.to_string()[..8]));
+            lines.push(format!(
+                "Continue it with: mailsave jobs resume {}",
+                &job.id.to_string()[..8]
+            ));
         }
         _ => {}
     }

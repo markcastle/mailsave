@@ -114,7 +114,10 @@ enum Attempt {
     Fatal(RunFailure),
     /// Worth repeating after a wait. `in_operation` is true when the
     /// session was up and the failure happened during the read itself.
-    Transient { failure: RunFailure, in_operation: bool },
+    Transient {
+        failure: RunFailure,
+        in_operation: bool,
+    },
     Throttled(ImapError),
     Operation(ImapError),
 }
@@ -254,7 +257,9 @@ impl<'a, C: SourceConnector, T: TimeSource> Link<'a, C, T> {
         expected: Option<SourceEpoch>,
     ) -> Result<ExaminedFolder, ReadFailure> {
         self.open = None;
-        let examined = self.read(async |session: &mut C::Session| session.examine(folder).await).await?;
+        let examined = self
+            .read(async |session: &mut C::Session| session.examine(folder).await)
+            .await?;
         if expected.is_some() && examined.uid_validity != expected {
             return Err(ReadFailure::EpochChanged);
         }
