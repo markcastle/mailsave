@@ -69,6 +69,18 @@ imap-codec = { version = "=2.0.0-alpha.10", default-features = false }
 imap-types = { version = "=2.0.0-alpha.8", default-features = false }
 # MD5 for the CRAM-MD5 sign-in mechanism only (RFC 2195, specification SEC-8).
 md-5 = "0.11"
+# Named only for its compile-time level cap. imap-next writes every protocol
+# fragment, passwords and message bodies included, as TRACE events. The
+# `max_level_debug` features remove TRACE events from every crate in any
+# program that links mailsave-core, so no logger can ever receive them.
+# The `log` and `log-always` features must stay off: they would forward
+# events to the `log` crate. See AGENTS.md "Safety rules" and
+# crates/mailsave-core/tests/logging_safety.rs, which fails if this changes.
+tracing = { version = "0.1", default-features = false, features = ["std", "max_level_debug", "release_max_level_debug"] }
+# Reads a password at the keyboard without showing it (mailsave-cli, CLI-1).
+rpassword = "7"
+# The engine, for the command-line program.
+mailsave-core = { path = "crates/mailsave-core" }
 
 # TLS for mail connections (mailsave-core's tls module, ADR 0002). One
 # crypto provider for the workspace, ring, chosen explicitly in code.
