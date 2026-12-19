@@ -468,8 +468,9 @@ pub fn verify(summary: &VerifySummary, archive: &str) -> String {
             lines.push(format!("  INDEX: {problem}"));
         }
         lines.push(
-            "Nothing was changed. If the mail is still on the server, move the damaged file out of the archive \
-             and run the backup again: it stores the message afresh."
+            "Nothing was changed. MailSave does not repair an archive, and a later backup into this archive does \
+             not fetch these messages again. If the mail is still on the server, back the account up into a new \
+             archive to get a good copy; otherwise restore the files from a copy of this archive."
                 .to_owned(),
         );
     }

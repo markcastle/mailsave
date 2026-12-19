@@ -20,6 +20,15 @@ default = ["legacy-tls"]
 # The Legacy TLS backend of the engine (vendored OpenSSL). Without it,
 # accounts on the Legacy TLS profile fail with a clear message.
 legacy-tls = ["mailsave-core/legacy-tls"]
+# Test-only stopping points inside a backup, for the tests that kill the
+# real program (tests/cli_backup_crash.rs, ADR 0005). Never part of a
+# shipped build: the engine refuses to compile with it in a release profile.
+test-hooks = ["mailsave-core/test-hooks"]
+
+# Built and run only with `--features test-hooks`; see the file's notes.
+[[test]]
+name = "cli_backup_crash"
+required-features = ["test-hooks"]
 
 [dependencies]
 clap.workspace = true
