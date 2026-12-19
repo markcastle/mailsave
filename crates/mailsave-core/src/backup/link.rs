@@ -18,6 +18,11 @@
 //! - **The session sat idle:** send a `NOOP` first.
 //! - **A stop-now request:** drop the read where it stands.
 //!
+//! - **The connection is lost every time during the same read**, although
+//!   connecting works each time: the read is given up as
+//!   [`ReadFailure::Unfetchable`]. The engine fails that one message and
+//!   goes on; whether the server is really gone shows at the next read.
+//!
 //! A failure that concerns one message or one folder is handed back to the
 //! caller with the session still open ([`ReadFailure::Operation`]); the
 //! engine decides what it means. Failures no retry can fix (a refused
@@ -76,6 +81,11 @@ pub(crate) enum ReadFailure {
     Operation(ImapError),
     /// After reconnecting, the open folder had a different UIDVALIDITY.
     EpochChanged,
+    /// The connection was made every time, and lost every time while this
+    /// one read was in progress. The server is there; it is this read that
+    /// it cannot get through. For a message that means "this message
+    /// cannot be fetched", not "the server is down" (LG-2).
+    Unfetchable(RunFailure),
     /// The run cannot continue.
     Fatal(RunFailure),
 }
@@ -102,8 +112,9 @@ enum Attempt {
     Stopped,
     EpochChanged,
     Fatal(RunFailure),
-    /// Worth repeating after a wait.
-    Transient(RunFailure),
+    /// Worth repeating after a wait. `in_operation` is true when the
+    /// session was up and the failure happened during the read itself.
+    Transient { failure: RunFailure, in_operation: bool },
     Throttled(ImapError),
     Operation(ImapError),
 }
@@ -261,7 +272,12 @@ impl<'a, C: SourceConnector, T: TimeSource> Link<'a, C, T> {
         }
         let connection = match self.connector.connect().await {
             Ok(connection) => connection,
-            Err(problem) if problem.class.is_transient() => return Err(Attempt::Transient(problem.into())),
+            Err(problem) if problem.class.is_transient() => {
+                return Err(Attempt::Transient {
+                    failure: problem.into(),
+                    in_operation: false,
+                });
+            }
             Err(problem) => return Err(Attempt::Fatal(problem.into())),
         };
         self.stats.connections += 1;
@@ -286,24 +302,27 @@ impl<'a, C: SourceConnector, T: TimeSource> Link<'a, C, T> {
                     Ok(())
                 }
             }
-            Err(error) => Err(self.classify(error)),
+            Err(error) => Err(self.classify(error, false)),
         }
     }
 
     /// Sorts a failed command into what to do next, discarding the session
     /// if it is of no further use.
-    fn classify(&mut self, error: ImapError) -> Attempt {
+    fn classify(&mut self, error: ImapError, in_operation: bool) -> Attempt {
         let class = classify_imap(&error);
         if error.scope() == FailureScope::Session {
             self.discard_session();
-            return Attempt::Transient(RunFailure {
-                class,
-                code: "connection_lost".to_owned(),
-                message: error.to_string(),
-                remedy: "Check the network connection and that the mail server is reachable, then run the backup \
-                         again. It continues where it stopped."
-                    .to_owned(),
-            });
+            return Attempt::Transient {
+                failure: RunFailure {
+                    class,
+                    code: "connection_lost".to_owned(),
+                    message: error.to_string(),
+                    remedy: "Check the network connection and that the mail server is reachable, then run the \
+                             backup again. It continues where it stopped."
+                        .to_owned(),
+                },
+                in_operation,
+            };
         }
         if class == FailureClass::Throttling {
             Attempt::Throttled(error)
@@ -321,19 +340,22 @@ impl<'a, C: SourceConnector, T: TimeSource> Link<'a, C, T> {
         let now = self.time.elapsed();
         let idle = now.saturating_sub(self.last_used);
         let Some(session) = self.session.as_mut() else {
-            return Err(Attempt::Transient(RunFailure {
-                class: FailureClass::Network,
-                code: "connection_lost".to_owned(),
-                message: "The connection to the mail server was lost.".to_owned(),
-                remedy: "Run the backup again. It continues where it stopped.".to_owned(),
-            }));
+            return Err(Attempt::Transient {
+                failure: RunFailure {
+                    class: FailureClass::Network,
+                    code: "connection_lost".to_owned(),
+                    message: "The connection to the mail server was lost.".to_owned(),
+                    remedy: "Run the backup again. It continues where it stopped.".to_owned(),
+                },
+                in_operation: false,
+            });
         };
         if idle >= self.keepalive_after {
             // The server may have given up on a session that sat idle
             // (IM-14). A NOOP either wakes it or shows that it is gone.
             self.stats.keepalives += 1;
             if let Err(error) = session.keepalive().await {
-                return Err(self.classify(error));
+                return Err(self.classify(error, false));
             }
         }
         let Some(session) = self.session.as_mut() else {
@@ -349,7 +371,7 @@ impl<'a, C: SourceConnector, T: TimeSource> Link<'a, C, T> {
             }
         };
         self.last_used = self.time.elapsed();
-        outcome.map_err(|error| self.classify(error))
+        outcome.map_err(|error| self.classify(error, true))
     }
 
     /// Runs one read against the source, reconnecting, waiting and
@@ -360,6 +382,9 @@ impl<'a, C: SourceConnector, T: TimeSource> Link<'a, C, T> {
     ) -> Result<R, ReadFailure> {
         let mut retries = 0u32;
         let mut throttles = 0u32;
+        // True while every failure so far happened during the read itself,
+        // on a session that had just been opened without trouble.
+        let mut always_in_operation = true;
         loop {
             if self.stop.is_stop_now() {
                 return Err(ReadFailure::Stopped);
@@ -385,7 +410,11 @@ impl<'a, C: SourceConnector, T: TimeSource> Link<'a, C, T> {
                         return Err(ReadFailure::Operation(error));
                     }
                 }
-                Err(Attempt::Transient(mut failure)) => {
+                Err(Attempt::Transient {
+                    mut failure,
+                    in_operation,
+                }) => {
+                    always_in_operation &= in_operation;
                     retries += 1;
                     let jitter = self.time.jitter();
                     let Some(delay) = self.retry.delay(retries, jitter) else {
@@ -394,7 +423,11 @@ impl<'a, C: SourceConnector, T: TimeSource> Link<'a, C, T> {
                             failure.message,
                             self.retry.max_retries + 1
                         );
-                        return Err(ReadFailure::Fatal(failure));
+                        return Err(if always_in_operation {
+                            ReadFailure::Unfetchable(failure)
+                        } else {
+                            ReadFailure::Fatal(failure)
+                        });
                     };
                     self.stats.retries += 1;
                     self.wait(delay).await?;

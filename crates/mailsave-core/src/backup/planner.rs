@@ -72,7 +72,7 @@ pub fn free_disk_bytes(path: &Path) -> Option<u64> {
 fn stopped_or(failure: ReadFailure) -> Result<String, BackupError> {
     match failure {
         ReadFailure::Stopped => Err(BackupError::Stopped),
-        ReadFailure::Fatal(failure) => Err(BackupError::Source(failure)),
+        ReadFailure::Fatal(failure) | ReadFailure::Unfetchable(failure) => Err(BackupError::Source(failure)),
         ReadFailure::Operation(error) => Ok(error.to_string()),
         ReadFailure::EpochChanged => Ok("the server renumbered the folder while it was being read".to_owned()),
     }

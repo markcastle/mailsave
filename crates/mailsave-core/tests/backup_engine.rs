@@ -489,12 +489,59 @@ async fn a_connection_dropped_mid_fetch_is_replaced_and_the_message_is_fetched_a
 }
 
 #[tokio::test]
-async fn a_connection_that_keeps_failing_ends_the_run_honestly_and_a_rerun_completes_it() {
+async fn a_message_that_kills_the_connection_every_time_fails_alone_and_the_job_continues() {
     let mut h = Harness::new(small_mailbox());
     let plan = h.plan().await;
+    h.source.clear_calls();
+    // Connecting works every time; fetching UID 3 drops the line every time.
     h.source.set_hook(|call, _| match call {
         Call::Body(3) => Reply::Fail(closed("FETCH")),
         _ => Reply::Proceed,
+    });
+    let (end, report) = h.run(&plan).await;
+    assert_eq!(end, RunEnd::CompletedWithWarnings, "{report:?}");
+    assert_eq!(
+        h.time.sleeps(),
+        [Duration::from_secs(1), Duration::from_secs(2), Duration::from_secs(4)],
+        "three retries, exponential backoff"
+    );
+    assert_eq!(h.source.bodies_fetched().iter().filter(|uid| **uid == 3).count(), 4);
+    let inbox = folder(&report, "INBOX");
+    assert_eq!(inbox.state, "completed");
+    assert_eq!(inbox.counts.failed, 1);
+    assert_eq!(inbox.counts.stored, 3, "the messages after the bad one were still stored");
+    let failure = &report.failures[0];
+    assert_eq!((failure.uid, failure.code.as_str()), (3, "connection_lost_each_time"));
+    assert!(failure.reason.contains("tried 4 times"), "{}", failure.reason);
+    assert_eq!(folder(&report, "Projects/2026").counts.stored, 2);
+    assert!(report.archive_complete);
+    h.assert_archive_verifies();
+}
+
+#[tokio::test]
+async fn a_server_that_cannot_be_reached_any_more_ends_the_run_honestly_and_a_rerun_completes_it() {
+    let mut h = Harness::new(small_mailbox());
+    let plan = h.plan().await;
+    // The line drops during the third message and the server is then gone.
+    let down = Arc::new(Mutex::new(false));
+    h.source.set_hook({
+        let down = down.clone();
+        move |call, _| {
+            let mut down = down.lock().unwrap();
+            match call {
+                Call::Body(3) => {
+                    *down = true;
+                    Reply::Fail(closed("FETCH"))
+                }
+                Call::Connect if *down => Reply::Refuse(ConnectProblem {
+                    class: FailureClass::Network,
+                    code: "connection_refused".into(),
+                    message: "The server refused the connection.".into(),
+                    remedy: "Check that it is running.".into(),
+                }),
+                _ => Reply::Proceed,
+            }
+        }
     });
     let (end, report) = h.run(&plan).await;
     assert_eq!(end, RunEnd::Failed);

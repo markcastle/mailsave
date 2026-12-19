@@ -798,9 +798,26 @@ async fn an_archive_that_cannot_be_opened_fails_the_job_and_shows_in_the_archive
 async fn a_run_that_fails_keeps_its_report_and_the_reason_on_the_job() {
     let world = World::new();
     let mut source = MemorySource::new(mailbox(4));
-    source.set_hook(|call, _| match call {
-        Call::Body(2) => Reply::Fail(mailsave_core::imap::ImapError::ConnectionClosed { during: "FETCH" }),
-        _ => Reply::Proceed,
+    // The line drops during the second message and the server is then gone.
+    let down = Arc::new(Mutex::new(false));
+    source.set_hook({
+        let down = down.clone();
+        move |call, _| {
+            let mut down = down.lock().unwrap();
+            match call {
+                Call::Body(2) => {
+                    *down = true;
+                    Reply::Fail(mailsave_core::imap::ImapError::ConnectionClosed { during: "FETCH" })
+                }
+                Call::Connect if *down => Reply::Refuse(ConnectProblem {
+                    class: FailureClass::Network,
+                    code: "connection_lost".into(),
+                    message: "The server is gone.".into(),
+                    remedy: "Check the network. The backup continues where it stopped.".into(),
+                }),
+                _ => Reply::Proceed,
+            }
+        }
     });
     let mut seen = Seen::default();
     let outcome = backup(&world, &mut source, &mut FakeTime::new(), &StopSignal::new(), &mut seen).await;
@@ -808,6 +825,7 @@ async fn a_run_that_fails_keeps_its_report_and_the_reason_on_the_job() {
     assert_eq!(seen.states.last(), Some(&JobState::Failed));
     assert_eq!(outcome.job.error_code.as_deref(), Some("connection_lost"));
     assert!(outcome.job.error_message.as_ref().unwrap().contains("continues where it stopped"));
+    *down.lock().unwrap() = false;
     let report = world.service().report(&outcome.job.id.to_string()).unwrap();
     assert_eq!(report.outcome, "failed");
     assert_eq!(report.totals.stored, 1);

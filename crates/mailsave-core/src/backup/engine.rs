@@ -21,7 +21,8 @@
 //! | One message cannot be fetched or stored | That message is reported as failed; the folder goes on (LG-2). |
 //! | A planned message is gone | Reported as vanished; not an error (RR-2). |
 //! | The folder cannot be opened or listed, or was renumbered mid-run | The folder fails; the run goes on with the next. |
-//! | The connection keeps failing, or sign-in is refused | The run ends; the report says why. |
+//! | The connection is lost every time one message is fetched, but connecting works | That message is reported as failed; the folder goes on. |
+//! | The server cannot be reached, or sign-in is refused | The run ends; the report says why. |
 //! | The archive cannot be written | The run ends at once: nothing more could be saved. |
 //! | The server marks a fetched message as read despite `PEEK` | The run ends for this account and says which message (LG-8). |
 
@@ -463,7 +464,7 @@ where
                 self.folder_not_scanned(planned, "not_reached", None);
                 return FolderEnd::Stopped;
             }
-            Err(ReadFailure::Fatal(failure)) => {
+            Err(ReadFailure::Fatal(failure) | ReadFailure::Unfetchable(failure)) => {
                 self.folder_not_scanned(planned, "not_reached", None);
                 return FolderEnd::Fatal(failure);
             }
@@ -685,7 +686,9 @@ where
     async fn folder_broke(&mut self, work: Work, failure: ReadFailure) -> FolderEnd {
         match failure {
             ReadFailure::Stopped => self.folder_stopped(work).await,
-            ReadFailure::Fatal(failure) => {
+            // Outside a message fetch, a read that cannot be got through
+            // ends the run like any other lost connection.
+            ReadFailure::Fatal(failure) | ReadFailure::Unfetchable(failure) => {
                 let message = failure.message.clone();
                 match self.end_unfinished(work, "failed", message).await {
                     Ok(()) => FolderEnd::Fatal(failure),
@@ -787,6 +790,23 @@ where
             Ok(message) => message,
             Err(ReadFailure::Operation(error)) => {
                 return self.message_not_fetched(work, uid, error, before).await;
+            }
+            Err(ReadFailure::Unfetchable(failure)) => {
+                // The server was reachable every time and dropped the
+                // connection every time this message was asked for. That
+                // is this message's failure, not the job's (LG-2). If the
+                // server is really gone, the next read will say so.
+                self.message_failed(
+                    work,
+                    uid,
+                    "connection_lost_each_time",
+                    format!(
+                        "The connection was lost every time this message was fetched. {}",
+                        failure.message
+                    ),
+                    before.and_then(|before| before.announced_size),
+                );
+                return Ok(());
             }
             Err(other) => return Err(other),
         };
