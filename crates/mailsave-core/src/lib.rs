@@ -38,6 +38,7 @@ pub mod clock;
 pub mod error;
 pub mod ids;
 pub mod security;
+pub mod tls;
 
 mod hex;
 

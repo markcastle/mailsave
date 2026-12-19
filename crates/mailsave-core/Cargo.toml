@@ -11,6 +11,12 @@ publish = false
 [lints]
 workspace = true
 
+[features]
+default = ["legacy-tls"]
+# The Legacy TLS backend (vendored OpenSSL 3.5) for accounts whose security
+# profile is Legacy TLS. Without it such accounts fail with a clear error.
+legacy-tls = ["dep:openssl", "dep:openssl-sys", "dep:tokio-openssl", "dep:openssl-src"]
+
 [dependencies]
 # "limits" lets the archive index cap the size of any value read from an
 # untrusted index.sqlite (specification AF-9).
@@ -20,6 +26,21 @@ serde_json.workspace = true
 sha2.workspace = true
 thiserror.workspace = true
 uuid.workspace = true
+rustls.workspace = true
+rustls-platform-verifier.workspace = true
+tokio = { workspace = true, features = ["io-util"] }
+tokio-rustls.workspace = true
+x509-parser.workspace = true
+openssl = { workspace = true, optional = true }
+openssl-sys = { workspace = true, optional = true }
+tokio-openssl = { workspace = true, optional = true }
+
+# Named only to set the vendored OpenSSL's build features; see the workspace
+# Cargo.toml and ADR 0002.
+[build-dependencies]
+openssl-src = { workspace = true, optional = true }
 
 [dev-dependencies]
 tempfile.workspace = true
+rcgen.workspace = true
+tokio = { workspace = true, features = ["io-util", "macros", "net", "rt-multi-thread", "time"] }

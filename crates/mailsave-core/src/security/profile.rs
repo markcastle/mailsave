@@ -506,6 +506,10 @@ pub enum CertificateProblem {
     NotYetValid,
     /// The certificate is for a different host name.
     HostNameMismatch,
+    /// The certificate is signed with SHA-1 or MD5, or has an RSA key shorter
+    /// than 2048 bits. Modern verifiers refuse it even when everything else
+    /// is right; it is typical of servers set up before about 2015.
+    ObsoleteAlgorithm,
     /// Any other failure of the chain or name check.
     Other,
 }
