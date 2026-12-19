@@ -191,22 +191,28 @@ async fn an_obsolete_certificate_is_named_and_works_pinned() {
     };
     let server = TestServer::start(Prelude::Implicit, openssl_server(leaf, tls10)).await;
     let profile = legacy(IMPLICIT, TRUST_STORE);
-    let error = expect_failure(server.connect(&backends(), "localhost", profile).await);
-    let TlsFailureKind::CertificateRejected { problems, .. } = error.kind().clone() else {
-        panic!("{:?} ({})", error.kind(), error.detail());
-    };
-    assert!(
-        problems.contains(&CertificateProblem::ObsoleteAlgorithm),
-        "{problems:?}"
-    );
-    let peer = error.peer().unwrap();
-    assert_eq!(peer.key_algorithm, "RSA");
-    assert_eq!(peer.key_bits, Some(1024));
-    assert!(
-        peer.signature_algorithm.to_ascii_lowercase().contains("sha1"),
-        "{}",
-        peer.signature_algorithm
-    );
+    // The trust decision belongs to the operating system. Linux and macOS
+    // refuse a 1024-bit, SHA-1 certificate even under a trusted root.
+    // Windows still accepts one, so there the connection simply succeeds.
+    let outcome = server.connect(&backends(), "localhost", profile).await;
+    if !(cfg!(windows) && outcome.is_ok()) {
+        let error = expect_failure(outcome);
+        let TlsFailureKind::CertificateRejected { problems, .. } = error.kind().clone() else {
+            panic!("{:?} ({})", error.kind(), error.detail());
+        };
+        assert!(
+            problems.contains(&CertificateProblem::ObsoleteAlgorithm),
+            "{problems:?}"
+        );
+        let peer = error.peer().unwrap();
+        assert_eq!(peer.key_algorithm, "RSA");
+        assert_eq!(peer.key_bits, Some(1024));
+        assert!(
+            peer.signature_algorithm.to_ascii_lowercase().contains("sha1"),
+            "{}",
+            peer.signature_algorithm
+        );
+    }
 
     let connected = server
         .connect(
