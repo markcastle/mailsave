@@ -23,6 +23,18 @@ sha2 = "0.11"
 tempfile = "3"
 thiserror = "2"
 uuid = { version = "1", features = ["v4", "serde"] }
+# Account credentials in the operating system's store (mailsave-core,
+# ADR 0003). `keyring-core` is the keyring-rs v4 API; each platform's store
+# is its own crate. Linux uses the pure-Rust zbus Secret Service client, so
+# no libdbus or OpenSSL is needed to build. All MIT OR Apache-2.0.
+keyring-core = "1"
+apple-native-keyring-store = { version = "1", features = ["keychain"] }
+windows-native-keyring-store = { version = "1", default-features = false }
+zbus-secret-service-keyring-store = { version = "1", features = ["crypto-rust"] }
+# Wipes passwords and tokens from memory when they are dropped.
+zeroize = "1"
+# The platform's per-user data folder, for the application database.
+dirs = "7"
 # Release tooling and `mailsave update` (crates/xtask, mailsave-update,
 # mailsave-cli). The updater's own crate, for the CLI to use.
 mailsave-update = { path = "crates/mailsave-update" }

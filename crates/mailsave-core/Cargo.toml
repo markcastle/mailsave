@@ -34,6 +34,20 @@ x509-parser.workspace = true
 openssl = { workspace = true, optional = true }
 openssl-sys = { workspace = true, optional = true }
 tokio-openssl = { workspace = true, optional = true }
+dirs.workspace = true
+keyring-core.workspace = true
+zeroize.workspace = true
+
+# One credential store per platform (ADR 0003). Only the one for the target
+# is compiled.
+[target.'cfg(target_os = "windows")'.dependencies]
+windows-native-keyring-store.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+apple-native-keyring-store.workspace = true
+
+[target.'cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))'.dependencies]
+zbus-secret-service-keyring-store.workspace = true
 
 # Named only to set the vendored OpenSSL's build features; see the workspace
 # Cargo.toml and ADR 0002.
