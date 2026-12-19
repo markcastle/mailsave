@@ -244,8 +244,16 @@ mod platform {
             // `Local`: kept on this machine only. The default, `Enterprise`,
             // copies the credential to every machine a roaming profile
             // signs in to.
-            let modifiers = std::collections::HashMap::from([("persistence", "Local")]);
-            Entry::new_in_store_with_modifiers(backend, PRODUCT_NAME, user, &modifiers)
+            //
+            // Only Credential Manager understands the modifier, so it is
+            // only sent there. Any other store (the tests use an in-memory
+            // one) refuses modifiers it does not know.
+            if backend.as_any().is::<windows_native_keyring_store::Store>() {
+                let modifiers = std::collections::HashMap::from([("persistence", "Local")]);
+                Entry::new_in_store_with_modifiers(backend, PRODUCT_NAME, user, &modifiers)
+            } else {
+                Entry::new_in_store(backend, PRODUCT_NAME, user)
+            }
         }
         #[cfg(not(target_os = "windows"))]
         {
