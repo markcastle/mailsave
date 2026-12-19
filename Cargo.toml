@@ -79,8 +79,9 @@ md-5 = "0.11"
 tracing = { version = "0.1", default-features = false, features = ["std", "max_level_debug", "release_max_level_debug"] }
 # Reads a password at the keyboard without showing it (mailsave-cli, CLI-1).
 rpassword = "7"
-# The engine, for the command-line program.
-mailsave-core = { path = "crates/mailsave-core" }
+# The engine, for the command-line program. Its features are chosen by the
+# program that uses it (the Legacy TLS backend is one).
+mailsave-core = { path = "crates/mailsave-core", default-features = false }
 
 # TLS for mail connections (mailsave-core's tls module, ADR 0002). One
 # crypto provider for the workspace, ring, chosen explicitly in code.
