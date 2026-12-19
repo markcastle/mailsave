@@ -4,12 +4,14 @@ Scripts that start real mail servers for integration tests. Everything here is f
 
 ## Dovecot
 
-`dovecot/start.sh` starts a Dovecot for two sets of tests:
+`dovecot/start.sh` starts a Dovecot for four sets of tests:
 
 - the IMAP adapter tests in `crates/mailsave-core/tests/imap_dovecot.rs`;
-- the end-to-end tests of the `mailsave` program in `crates/mailsave-cli/tests/cli_dovecot.rs`.
+- the end-to-end tests of the `mailsave` program in `crates/mailsave-cli/tests/cli_dovecot.rs`;
+- the backup engine tests in `crates/mailsave-core/tests/backup_dovecot.rs` (the synthetic A02 mailbox, reruns, and a proxy that breaks connections);
+- the backup through the `mailsave` program in `crates/mailsave-cli/tests/cli_backup_dovecot.rs`.
 
-Both are marked `#[ignore]`, so a plain `cargo test` reports them as ignored, never as passed, on a machine without Dovecot. Run them with `--ignored` and the address of the server:
+All are marked `#[ignore]`, so a plain `cargo test` reports them as ignored, never as passed, on a machine without Dovecot. Run them with `--ignored` and the address of the server:
 
 ```bash
 sudo apt-get install -y dovecot-imapd
@@ -28,22 +30,34 @@ MAILSAVE_TEST_DOVECOT=127.0.0.1:11143 cargo test -p mailsave-cli --test cli_dove
 ```
 
 ```bash
+MAILSAVE_TEST_DOVECOT=127.0.0.1:11143 cargo test -p mailsave-core --test backup_dovecot -- --ignored
+```
+
+```bash
+MAILSAVE_TEST_DOVECOT=127.0.0.1:11143 cargo test -p mailsave-cli --test cli_backup_dovecot -- --ignored
+```
+
+```bash
 sudo tests/servers/dovecot/stop.sh
 ```
 
 What the instance looks like:
 
 - Listens on `127.0.0.1:11143` only (`PORT=...` changes the port), without TLS. The adapter under test takes a connected stream; TLS is tested with its own module.
-- Two users from a passwd-file: `alice` / `alice-synthetic-pass` and `bob` / `bob-synthetic-pass`. Two accounts on one server are what acceptance test A01 needs.
+- Five users from a passwd-file, each with the password `<name>-synthetic-pass`: `alice` and `bob` (two accounts on one server are what acceptance test A01 needs), and `carol`, `dave` and `erin` for the backup tests, one user per test file so that the files can run at the same time.
+- The server writes its own record of every session under `<run directory>/rawlog/<user>/`: a `.in` file with what the client sent and a `.out` file with what the server answered. The backup tests read the `.in` files of the sessions MailSave opened and check that only reading commands are in them. Set `MAILSAVE_TEST_DOVECOT_DIR` if the run directory is not the default.
+- The backup tests empty their own user's mailbox and fill it again each time, with a few lines of raw IMAP that share no code with MailSave (`crates/mailsave-core/tests/common/corpus.rs`).
 - Sign-in mechanisms `PLAIN`, `LOGIN` and `CRAM-MD5`.
 - Maildir storage under the run directory (default `/tmp/mailsave-test-dovecot`), hierarchy separator `/`, and four auto-created special-use folders: Drafts, Sent, Trash, Junk.
 - `start.sh` wipes the run directory every time, so the mailboxes start empty. The tests seed what they need and skip seeding when it is already there, so they can be re-run against the same instance.
 
-The start script needs root because Dovecot's master process drops privileges itself; mail is owned by the unprivileged `dovenull` user the package creates.
+The start script needs root because Dovecot's master process drops privileges itself. Run through `sudo`, the mail and the session logs belong to the user who called it, so that the tests can read the logs; run directly as root, they belong to the unprivileged `dovenull` user the package creates.
 
 CI does all of this in its `mail-server` job (`.github/workflows/ci.yml`), which also runs the credential store contract against a headless keyring.
 
 ## Servers started by the tests themselves
+
+The backup commands are also tested against a very small IMAP server that the tests start themselves (`crates/mailsave-core/tests/common/mini_imap.rs`): plain `std::net`, a mailbox in memory, and its own list of every command it received. It is what lets `mailsave backup` be run end to end, cut off mid-message and killed on every platform without a mail server installed. It is a test tool, not evidence about any real server.
 
 The TLS tests need servers with good, bad and old encryption. Those are started inside the test process on `127.0.0.1` by `crates/mailsave-core/tests/tls_support`, with certificates made at test time, so they need nothing installed. They answer like a very small IMAP server with one empty folder. The end-to-end tests of the `mailsave` program use them too (`crates/mailsave-cli/tests/cli_security.rs`).
 

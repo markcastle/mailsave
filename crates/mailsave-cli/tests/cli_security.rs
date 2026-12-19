@@ -822,6 +822,37 @@ fn a25_a_tls_1_0_server_fails_under_strict_naming_legacy_tls_and_works_after_opt
     assert!(text.stdout.contains("  INBOX"), "{text:?}");
     assert!(text.stdout.contains("1 folders."), "{text:?}");
 
+    // A25: after opting in, a backup succeeds over TLS 1.0, and its report
+    // records the profile, what was really negotiated, and the advice to
+    // change the password (SEC-5, SEC-6). The test server's one folder is
+    // empty, so this proves the journey over the old protocol, not volume.
+    let backups = tempfile::tempdir().unwrap();
+    let archive = backups.path().join("Museum.mailarc");
+    let backup = mailsave.run_with_password(
+        &["--json", "backup", "Museum", "--archive", &archive.to_string_lossy()],
+        CANARY,
+    );
+    assert_eq!(backup.code, 0, "{backup:?}");
+    let backup = backup.json();
+    assert_eq!(backup["job"]["state"], "completed");
+    assert_eq!(backup["report"]["securityProfile"], "legacy_tls_pinned");
+    assert_eq!(backup["report"]["security"]["tlsVersion"], "TLS 1.0");
+    assert_eq!(backup["report"]["security"]["encrypted"], true);
+    assert_eq!(backup["report"]["weakSecurity"], true);
+    assert!(
+        backup["report"]["recommendations"][0]
+            .as_str()
+            .unwrap()
+            .contains("Change this account's password"),
+        "{backup}"
+    );
+    assert_eq!(backup["report"]["archiveComplete"], true);
+    assert_eq!(backup["plan"]["securityProfile"], "legacy_tls_pinned");
+    assert_read_only(&backup["report"]);
+    let shown = mailsave.run(&["archives", "show", &archive.to_string_lossy()]);
+    assert_eq!(shown.code, 0, "{shown:?}");
+    assert!(shown.stdout.contains("Account \"Museum\""), "{shown:?}");
+
     // Going back to Strict forgets the pin; the old server fails again.
     let back = mailsave.run(&["accounts", "edit", "Museum", "--security", "strict"]);
     assert_eq!(back.code, 0, "{back:?}");

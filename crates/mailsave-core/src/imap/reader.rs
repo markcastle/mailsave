@@ -136,6 +136,11 @@ pub struct FolderInventory {
 
 /// Takes the inventory of the open folder in bounded batches (RL-3).
 ///
+/// The result holds one record per message, so it grows with the folder.
+/// Code that only needs totals, or that works through a very large folder,
+/// should loop over [`MailboxReader::list_uids`] in batches itself, as the
+/// inventory use case and the backup engine do.
+///
 /// Lists the UIDs, then asks for metadata `batch_size` messages at a time
 /// (a `batch_size` of zero is treated as one). The default batch size is
 /// [`SessionOptions::DEFAULT_INVENTORY_BATCH`].

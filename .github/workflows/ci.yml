@@ -134,6 +134,7 @@ jobs:
     runs-on: ubuntu-22.04
     env:
       MAILSAVE_TEST_DOVECOT: 127.0.0.1:11143
+      MAILSAVE_TEST_DOVECOT_DIR: /tmp/mailsave-test-dovecot
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master, 2026-12
@@ -142,14 +143,29 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: Install Dovecot and a headless keyring
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends dovecot-imapd gnome-keyring dbus-x11
-      # Root, because Dovecot's master process drops to its own unprivileged
-      # user by itself. The server listens on 127.0.0.1:11143 only.
+      # Root, because Dovecot's master process drops privileges by itself.
+      # The server listens on 127.0.0.1:11143 only. Its mail and session
+      # logs belong to the user who ran sudo, so the tests can read the logs.
       - name: Start the throwaway Dovecot
         run: sudo tests/servers/dovecot/start.sh
       - name: The IMAP adapter against Dovecot
         run: cargo test --locked -p mailsave-core --test imap_dovecot -- --ignored
       - name: The mailsave program against Dovecot (A01, A26)
         run: cargo test --locked -p mailsave-cli --test cli_dovecot -- --ignored
+      # The synthetic A02 mailbox (1,000+ messages) is put on the server by
+      # raw IMAP, backed up, and compared file by file; a proxy then cuts,
+      # stalls and truncates connections mid-message. The server's own
+      # session logs are read to check that MailSave only sent reading
+      # commands.
+      - name: Backup from Dovecot through the engine (A02, A07, A21, A22)
+        run: cargo test --locked -p mailsave-core --test backup_dovecot -- --ignored
+      - name: Backup from Dovecot through the mailsave program (A02, A29)
+        run: cargo test --locked -p mailsave-cli --test cli_backup_dovecot -- --ignored
+      # The real program is killed with SIGKILL at chosen moments of a
+      # backup. Needs the test-only stopping points, which no other build
+      # has; crates/mailsave-core/tests/release_safety.rs keeps it that way.
+      - name: Kill the mailsave program in the middle of a backup (A10)
+        run: cargo test --locked -p mailsave-cli --features test-hooks --test cli_backup_crash
       # ADR 0003's recipe: a session bus for this one command, and a login
       # keyring unlocked with a throwaway password.
       - name: The credential store contract against a real keyring

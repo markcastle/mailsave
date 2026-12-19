@@ -57,6 +57,18 @@ The desktop shell (`mailsave-app`) is left out because it only runs inside a win
 
 Some tests only mean something against the real thing: a real mail server, a real keyring. They are marked `#[ignore]`, so `cargo test --workspace` reports them as ignored and never as passed. [tests/servers/README.md](../tests/servers/README.md) has the commands for the mail server tests, and [ADR 0003](adr/0003-credential-storage.md) has the ones for the keyring. CI runs both in its own job.
 
+Two more kinds of test are not part of the plain run:
+
+- **Killing the program.** `crates/mailsave-cli/tests/cli_backup_crash.rs` kills the real `mailsave` with `SIGKILL` at chosen moments of a backup. It needs stopping points inside the engine that exist only with the `test-hooks` cargo feature ([ADR 0005](adr/0005-backup-jobs-and-test-hooks.md)), so it is built and run only like this, on Linux and macOS:
+
+  ```sh
+  cargo test -p mailsave-cli --features test-hooks --test cli_backup_crash
+  ```
+
+  Never build anything you ship with that feature. The engine refuses to compile with it in a release profile, and `crates/mailsave-core/tests/release_safety.rs` checks that no release tooling names it.
+
+- **Size.** `cargo test -p mailsave-cli --test cli_backup_memory -- --ignored` backs up 100,000 messages and prints the time and the peak memory. It takes about five minutes.
+
 To run the command line from source ([command-line.md](command-line.md) is its guide):
 
 ```sh
@@ -72,7 +84,7 @@ cargo run -p mailsave-cli -- --help
 | lint | Formatting, Clippy with warnings denied, the licence list is current, `shellcheck` passes on the shell scripts, `install.ps1` parses |
 | test | Every Rust test passes on Windows, macOS and Ubuntu 22.04 |
 | release tooling tests | `xtask`, `mailsave-update` and the CLI on their own |
-| real mail server and keyring tests | The IMAP adapter and the `mailsave` program against a throwaway Dovecot on the runner, and the credential store against a headless keyring. These are the tests that are ignored everywhere else |
+| real mail server and keyring tests | The IMAP adapter, the backup engine and the `mailsave` program against a throwaway Dovecot on the runner (including the 1,000-message synthetic mailbox and a proxy that breaks connections), the `mailsave` program killed with `SIGKILL` in the middle of a backup, and the credential store against a headless keyring. These are the tests that are ignored, or not built, everywhere else |
 | screens | Frontend lint, type check (`ui:build` runs `tsc`), unit tests and build |
 | dependency audit | `cargo audit` and `npm audit` find no known vulnerability |
 | coverage | At least 90% of lines covered, or it fails |

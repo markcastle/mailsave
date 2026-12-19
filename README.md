@@ -10,22 +10,29 @@
 
 MailSave is a free, open-source desktop tool that backs up, restores and migrates email over IMAP. It runs on your own computer. There is no account to create, no subscription and no telemetry.
 
-> 🚧 **MailSave is at the start of its build.** It cannot back up or move mail yet. [docs/STATUS.md](docs/STATUS.md) says exactly what exists and what has been tested. Please do not point it at mail you care about until a release says you can.
+> 🚧 **MailSave is still being built.** It can back up a mailbox from the command line; it cannot restore or migrate yet, and nothing has been released. [docs/STATUS.md](docs/STATUS.md) says exactly what exists and what has been tested. Please do not rely on it as your only copy of mail you care about until a release says you can.
 
 ## What works today
 
-Only the first step, in the desktop app and from the command line:
+Accounts, in the desktop app and from the command line:
 
 - ✅ Save a mail account, in the app's Accounts screen or with `mailsave accounts add`. The password goes into your system's credential store, never into a file of MailSave's, or is kept only until MailSave closes if you prefer.
 - ✅ Test its connection step by step, and be told which step failed and what to do.
 - ✅ Reach servers with old TLS, a certificate nobody vouches for, or no encryption, each only after you choose it for that account. Weak choices keep a warning badge.
 - ✅ List its folders and count the mail in them. This only reads: nothing is downloaded, changed or marked as read.
 
+Backup, from the command line (the desktop screens for it come next):
+
+- ✅ `mailsave backup <account> --archive <folder>.mailarc` copies every folder into an archive on your disk, one ordinary `.eml` file per message. Run it again and only what is new is fetched. Nothing on the server is changed, deleted or marked as read.
+- ✅ `--dry-run` shows first what a backup would do, as an estimate.
+- ✅ A dropped connection is picked up again; one bad message is reported and the rest carries on; Ctrl-C pauses cleanly and `mailsave jobs resume` continues.
+- ✅ `mailsave verify` checks every stored message against its SHA-256, and `mailsave report` and `mailsave archives show` say what happened and what an archive holds.
+
 The desktop app and the command line share one data folder, so an account added in one is there in the other.
 
 ![The Accounts screen with a Plaintext account and its warning badge](docs/images/m1-accounts-list-weak-badge.png)
 
-Not yet: backing up, restoring, migrating and Microsoft 365 sign-in. So far this has run against one server product (Dovecot), on Linux only; see [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md).
+Not yet: restoring, migrating, backup from the desktop app, and Microsoft 365 sign-in. So far this has run against one server product (Dovecot), on Linux only; see [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md). An archive is not encrypted: keep it on a disk you trust.
 
 [docs/command-line.md](docs/command-line.md) shows how to use it.
 

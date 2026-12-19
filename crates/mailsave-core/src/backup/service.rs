@@ -339,12 +339,15 @@ impl<'a> BackupService<'a> {
         C: SourceConnector,
         T: TimeSource,
     {
-        check_archive_name(&request.archive_path)?;
-        let existing = Self::existing_archive(&request.archive_path)?;
+        // The path is kept with the job, which may be continued from
+        // another working directory: store it in full.
+        let archive_path = std::path::absolute(&request.archive_path).unwrap_or_else(|_| request.archive_path.clone());
+        check_archive_name(&archive_path)?;
+        let existing = Self::existing_archive(&archive_path)?;
         let view: Option<&dyn ArchiveReader> = existing.as_ref().map(|reader| reader as &dyn ArchiveReader);
         let plan_request = PlanRequest {
             account,
-            archive_path: &request.archive_path,
+            archive_path: &archive_path,
             selection: request.selection.clone(),
             limits: request.limits,
         };
@@ -386,7 +389,10 @@ impl<'a> BackupService<'a> {
             kind: JobKind::Backup,
             account_id: account.id(),
             account_name: account.display_name().to_owned(),
-            archive_path: request.archive_path.to_string_lossy().into_owned(),
+            archive_path: std::path::absolute(&request.archive_path)
+                .unwrap_or_else(|_| request.archive_path.clone())
+                .to_string_lossy()
+                .into_owned(),
         })?;
         let job = store.transition(job.id, JobState::Planning)?;
         events.state(&job);

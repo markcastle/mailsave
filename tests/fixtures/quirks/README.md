@@ -31,6 +31,8 @@ Two things happen without being in a script:
 
 The parser and the fake server are in `crates/mailsave-core/tests/common/imap_fake.rs`. Every case is replayed against the adapter by `crates/mailsave-core/tests/imap_quirks_corpus.rs` (the `APPEND` cases 18 to 20 by `crates/mailsave-core/src/imap/driver_tests.rs`, because the read-only session cannot send an `APPEND`). A test in that file fails when a `.imap` file here has no test, so adding a case means adding its test.
 
+The cases are also met by a real backup: `crates/mailsave-core/tests/backup_quirks.rs` splices each recorded answer into the longer conversation of a backup or a plan and checks that the job goes on and the archive is right (acceptance test A30). It too has a test that fails when a file here is neither met there nor named as not a backup's to meet (the `APPEND` and XOAUTH2 cases).
+
 ## Cases
 
 | File | What it does | Origin |
