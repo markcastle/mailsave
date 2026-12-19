@@ -60,7 +60,7 @@ Not advertised in this configuration: `UTF8=ACCEPT`, `APPENDLIMIT`, `QUOTA`, `AU
 - **Version:** the same package; `dovecot --version` printed `2.3.21 (47349e2482)`.
 - **Configuration:** throwaway instance from `tests/servers/dovecot/` (template and start script). Maildir storage, passwd-file with two synthetic users, 127.0.0.1 port 11143 only, no TLS listener, `disable_plaintext_auth = no`, `auth_mechanisms = plain login cram-md5`, separator `/`, four auto-created special-use folders.
 - **Client:** the `mailsave_core::imap` adapter (read-only operations) on `imap-next` 0.3.4, `imap-codec` 2.0.0-alpha.10, `imap-types` 2.0.0-alpha.8. Test mail was seeded with raw `CREATE` and `APPEND` lines by the test itself, and a few facts were checked with `nc`.
-- **Rerun:** `tests/servers/dovecot/start.sh`, then `MAILSAVE_TEST_DOVECOT=127.0.0.1:11143 cargo test -p mailsave-core --test imap_dovecot`. Eight tests passed.
+- **Rerun:** `tests/servers/dovecot/start.sh`, then `MAILSAVE_TEST_DOVECOT=127.0.0.1:11143 cargo test -p mailsave-core --test imap_dovecot -- --ignored`. Eight tests passed.
 
 Greeting on port 11143 in this configuration:
 
@@ -88,3 +88,27 @@ IMAP4rev1 SASL-IR LOGIN-REFERRALS ID ENABLE IDLE LITERAL+ AUTH=PLAIN AUTH=LOGIN 
 | Commands sent | The adapter's audit over all of the above | Only `AUTHENTICATE`, `LOGIN`, `NAMESPACE`, `LIST`, `EXAMINE`, `STATUS`, `UID FETCH`, `NOOP`, `LOGOUT`. |
 
 Not observed here: TLS of any kind, `XLIST` (Dovecot does not offer it), `LOGINDISABLED`, any malformed response (Dovecot sent none), `UTF8=ACCEPT`, a mailbox with more than four messages.
+
+### The `mailsave` program, 2026-12-19
+
+- **Date:** 2026-12-19
+- **Version and configuration:** the same instance as the previous entry (Dovecot 2.3.21 from `tests/servers/dovecot/`, port 11143, no TLS listener, two synthetic users).
+- **Client:** the `mailsave` command-line program (debug build), which goes through `mailsave_core::connection`: name lookup, TCP, the account's security profile, greeting, capabilities, sign-in, then read-only commands. Test mail was put there by the test with raw `CREATE` and `APPEND` lines.
+- **Rerun:** `tests/servers/dovecot/start.sh`, then `MAILSAVE_TEST_DOVECOT=127.0.0.1:11143 cargo test -p mailsave-cli --test cli_dovecot -- --ignored`. Two tests passed.
+
+| Area | What was run | What happened |
+|---|---|---|
+| No encryption offered | `mailsave accounts test` on an account set to Strict with STARTTLS | The plaintext exchange before TLS showed no `STARTTLS` capability (the instance has `ssl = no`). MailSave stopped in the TLS phase, named Plaintext as the only profile that would work, and sent neither a sign-in nor any other command (A26). |
+| Plaintext profile | The same account after `accounts edit --security plaintext --accept-plaintext-risk` | All seven phases passed. The greeting text was `Dovecot (Ubuntu) ready.` and 38 capabilities were advertised after sign-in. |
+| Sign-in on an unencrypted link | Automatic choice of mechanism with `AUTH=PLAIN AUTH=LOGIN AUTH=CRAM-MD5` offered | `AUTHENTICATE CRAM-MD5` was used, so the password itself did not cross the wire. |
+| Wrong password | `alice`'s account with `bob`'s password | Refused at the sign-in phase; one attempt. |
+| Two accounts | `mailsave folders --inventory` for `alice` and for `bob` | Each listed its own folders only, with its own message counts (A01). |
+| Folder roles | The folder list | `Sent`, `Drafts`, `Trash` and `Junk` reported with the role from the server's special-use attribute on plain `LIST`. |
+| Inventory | `EXAMINE` and `UID FETCH` on every folder | A folder with two appended messages reported 2 messages and an announced size equal to the bytes appended (372). Every `EXAMINE` was confirmed `[READ-ONLY]`. Empty folders needed no `UID FETCH`. |
+| Commands sent | The program's own report of the session | Connection test: `AUTHENTICATE`, `NAMESPACE`, `LIST`, `LOGOUT`. Inventory: the same plus `EXAMINE` and `UID FETCH`. No `CAPABILITY` command was needed: the greeting and the sign-in answer both carried the list. |
+
+Not observed here: TLS of any kind against Dovecot (the TLS paths of the program were run only against the test suite's own in-process servers, which are not a real server product), name lookup of a real host name (the server is addressed by IP), more than two messages in a folder, Windows or macOS.
+
+## In-process test servers (not a server product)
+
+The TLS behaviour of the engine and of the `mailsave` program is tested against servers the test suite starts itself on 127.0.0.1 (`crates/mailsave-core/tests/tls_support`): rustls for TLS 1.2 and 1.3, the vendored OpenSSL 3.5 for TLS 1.0, 1.1 and old cipher suites, with certificates made at test time. They prove MailSave's side of each case (old protocol, self-signed, expired, wrong name, changed certificate, STARTTLS not offered, no TLS). They say nothing about how a real old server product behaves, and are listed here only so that nobody reads those tests as compatibility with one.

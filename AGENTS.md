@@ -13,6 +13,7 @@ Do not build the embedded IMAP server, schedules, cloud storage or any other def
 - Never report a verification level that was not reached. Never hide a failure.
 - No secrets in logs, SQLite, config, frontend responses, arguments, source control or fixtures.
 - Transport security is weakened only through a per-account security profile the user chose (section 5). Never automatically.
+- Protocol traffic never reaches a log. The IMAP library (`imap-next`) writes every protocol fragment, sign-in commands and message bodies included, as `tracing` events at TRACE level. The workspace `Cargo.toml` therefore turns on `tracing`'s `max_level_debug` and `release_max_level_debug` features, which remove TRACE events at compile time. Do not remove those features, do not enable `tracing`'s `log` or `log-always` feature anywhere in the workspace, and do not add a logger that would need them. `crates/mailsave-core/tests/logging_safety.rs` fails if any of this changes. For protocol diagnostics use the scrubbed transcript (`SessionOptions::capture_transcript`).
 - Messages are inert bytes. No HTML rendering, no shell, no arbitrary file access from the UI.
 - Never silently overwrite or repair user data.
 - Use only disposable test accounts and synthetic mail. Never contact a real mail server, register an app, publish a release or use a signing key without the owner's explicit go-ahead.
@@ -42,6 +43,8 @@ cargo clippy --workspace --all-targets -- -D warnings
 ```bash
 cargo test --workspace
 ```
+
+Tests that need a real mail server or a real keyring are marked `#[ignore]`, so the command above reports them as ignored and never as passed. `tests/servers/README.md` says how to run them; CI runs them in its `mail-server` job.
 
 ```bash
 cargo llvm-cov --workspace --exclude mailsave-app --fail-under-lines 90 --summary-only
