@@ -223,6 +223,26 @@ impl PlaintextAcknowledgement {
     }
 }
 
+// Reading a saved account back from the application database must rebuild
+// the acknowledgement the user gave when the account was saved. That is not
+// the user agreeing again, so it does not go through `given_by_user`. These
+// constructors are crate-private: only the persistence layer, which wrote
+// the record with the original time, calls them. Code outside the crate can
+// still only obtain an acknowledgement from the "I understand" step.
+impl LegacyTlsAcknowledgement {
+    /// Rebuilds an acknowledgement that was given earlier and stored with its time.
+    pub(crate) fn restored(acknowledged_at: Timestamp) -> Self {
+        Self { acknowledged_at }
+    }
+}
+
+impl PlaintextAcknowledgement {
+    /// Rebuilds an acknowledgement that was given earlier and stored with its time.
+    pub(crate) fn restored(acknowledged_at: Timestamp) -> Self {
+        Self { acknowledged_at }
+    }
+}
+
 /// How an account connects: the single source of truth for transport security.
 ///
 /// The variants are the rows of the table in specification section 5. Pinning

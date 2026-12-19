@@ -35,8 +35,10 @@
 pub mod accounts;
 pub mod archive;
 pub mod clock;
+pub mod credentials;
 pub mod error;
 pub mod ids;
+pub mod persistence;
 pub mod security;
 
 mod hex;

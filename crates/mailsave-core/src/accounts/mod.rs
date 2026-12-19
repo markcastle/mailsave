@@ -9,9 +9,9 @@
 //!
 //! - **Secrets.** An account never holds a password or token. It only says
 //!   where its secret lives ([`SecretStorage`]), and the credential store
-//!   (a later milestone) looks it up by [`AccountId`].
-//! - **Storage.** Saving and loading accounts arrives with the application
-//!   database in M1.
+//!   ([`crate::credentials`]) looks it up by [`AccountId`].
+//! - **Storage.** Saving and loading is behind [`AccountRepository`],
+//!   implemented on the application database by [`crate::persistence`].
 //! - **Networking.** Whether two host names are aliases of one server is a DNS
 //!   question. This module takes the answer as an argument
 //!   ([`same_mailbox`]) and stays pure.
@@ -20,8 +20,17 @@
 //! the same mailbox (AC-7) is [`check_transfer_endpoints`].
 
 mod host;
+mod record;
+mod repository;
+mod service;
 
 pub use host::{Host, HostMatch, addresses_overlap, compare_hosts};
+pub use record::{AccountRecord, ConnectionPhase, ConnectionTestOutcome, ConnectionTestResult};
+pub use repository::AccountRepository;
+pub use service::{
+    AccountJobs, AccountService, AccountServiceError, AccountSummary, AccountWarning, JobUsage, LastTestSummary,
+    NoJobs, Removed, Saved, secret_kind,
+};
 
 use std::num::NonZeroU16;
 
