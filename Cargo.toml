@@ -49,6 +49,27 @@ tauri-plugin-updater = "2"
 # The shell's timers (the first update check and the hourly one).
 tokio = { version = "1", features = ["time"] }
 
+# TLS for mail connections (mailsave-core's tls module, ADR 0002). One
+# crypto provider for the workspace, ring, chosen explicitly in code.
+rustls = { version = "0.23", default-features = false, features = ["std", "tls12", "ring"] }
+rustls-platform-verifier = "0.7"
+tokio-rustls = { version = "0.26", default-features = false, features = ["tls12", "ring"] }
+# Reads server certificates for the pinning dialog and failure reasons.
+x509-parser = { version = "0.18", features = ["verify"] }
+# The Legacy TLS backend: OpenSSL compiled from source and linked statically.
+# Pinned exactly: openssl-sys 0.9.119 and openssl 0.10.83 moved the vendored
+# build to OpenSSL 4 (openssl-src 400.x); these are the last releases that
+# build the 3.5 LTS line that ADR 0002 chose and tested.
+openssl = { version = "=0.10.82", features = ["vendored"] }
+openssl-sys = "=0.9.118"
+tokio-openssl = "0.6"
+# Pins the vendored OpenSSL to the 3.5 LTS line and turns on the weak
+# ciphers (3DES, RC4) and the legacy provider. Must be a build-dependency of
+# the crate that uses it, or cargo ignores the features (ADR 0002).
+openssl-src = { version = "=300.5.5", features = ["weak-crypto", "legacy"] }
+# Throwaway certificates generated at test time (tests only).
+rcgen = "0.14"
+
 # Panicking on bad input is a bug in a tool people trust with their mail.
 # Tests may unwrap; see the cfg_attr at the top of each crate.
 [workspace.lints.rust]

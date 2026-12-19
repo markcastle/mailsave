@@ -33,6 +33,9 @@ pub enum Error {
     /// An archive operation failed. See [`ArchiveError`].
     #[error(transparent)]
     Archive(#[from] ArchiveError),
+    /// A connection could not be secured as its profile asks. See [`crate::tls::TlsError`].
+    #[error(transparent)]
+    Tls(#[from] crate::tls::TlsError),
 }
 
 /// Shorthand for results that use the crate-wide [`Error`].
