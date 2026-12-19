@@ -50,6 +50,19 @@ pub enum Error {
     /// Talking to a mail server failed. See [`crate::imap::ImapError`].
     #[error(transparent)]
     Imap(#[from] crate::imap::ImapError),
+    /// A connection stopped at one of its phases. See
+    /// [`crate::connection::ConnectionFailure`].
+    #[error(transparent)]
+    Connection(#[from] crate::connection::ConnectionFailure),
+}
+
+impl From<crate::connection::ConnectionError> for Error {
+    fn from(error: crate::connection::ConnectionError) -> Self {
+        match error {
+            crate::connection::ConnectionError::Account(error) => Self::AccountService(error),
+            crate::connection::ConnectionError::Failed(failure) => Self::Connection(failure),
+        }
+    }
 }
 
 /// Shorthand for results that use the crate-wide [`Error`].
