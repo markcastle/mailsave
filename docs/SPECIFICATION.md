@@ -531,8 +531,12 @@ Typed DTOs, camelCase JSON, stable enum strings, versioned report formats, TypeS
 | Commands | Purpose |
 |---|---|
 | list_accounts, save_account, remove_account | Account DTOs without secrets; secrets go in through a separate write-only call |
-| test_account, list_folders | Connection result, capabilities, folder tree |
+| set_account_password | The write-only secret call: stores a password where the account keeps it (M1 addition) |
+| list_security_profiles | The profiles the account form offers, with the engine's own exposure statement for the SEC-5 acknowledgement (M1 addition) |
+| test_account, list_folders | Connection result, capabilities, folder tree; `list_folders` also takes the inventory |
+| cancel_inventory | Stops a running inventory after the folder being counted (M1 addition) |
 | inspect_certificate, pin_certificate | Show a failing certificate; store the user's acceptance |
+| diagnose_account | The opt-in Legacy TLS diagnostic, only on an explicit Diagnose action (M1 addition) |
 | begin_oauth, cancel_oauth | Flow status; browser opens externally |
 | create_archive, open_archive, list_archives, inspect_archive, verify_archive | Archive summaries and verification jobs |
 | plan_transfer, get_plan, start_job | Plan, then a durable job |
@@ -544,7 +548,7 @@ Typed DTOs, camelCase JSON, stable enum strings, versioned report formats, TypeS
 | open_release_notes | Opens the release page for a validated version in the system browser; the page itself has no permission to open links |
 | get_settings, update_settings | Validated settings |
 
-Events: `job_state_changed`, `job_progress`, `job_warning`, `job_finished`, `auth_state_changed`, `update_available`. Each carries an ID and an increasing revision. Events are hints; snapshots are authoritative. No message content, secrets or transcripts in events. Errors carry: code, user message, retryable, suggested action, correlation ID.
+Events: `job_state_changed`, `job_progress`, `job_warning`, `job_finished`, `auth_state_changed`, `update_available`, and `inventory_progress` (M1 addition: one folder of a running inventory, by operation ID). Each carries an ID and an increasing revision. Events are hints; snapshots are authoritative. No message content, secrets or transcripts in events. Errors carry: code, user message, retryable, suggested action, correlation ID.
 
 ## 13. Security and privacy
 

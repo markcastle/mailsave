@@ -264,7 +264,7 @@ Exit codes are the same for every command:
 
 ## Where MailSave keeps its data
 
-Accounts and settings are in one folder. It is the folder the desktop app is meant to share; today the desktop app's account screens are not connected yet, so only this program uses it.
+Accounts and settings are in one folder, shared with the desktop app: an account added in one is there in the other.
 
 | System | Folder |
 |---|---|
