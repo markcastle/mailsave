@@ -242,6 +242,12 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # Git Bash brings its own Perl, which lacks modules OpenSSL's build
+      # needs. Strawberry Perl, already on the runner, has them. The engine's
+      # legacy TLS backend builds OpenSSL from source (ADR 0002).
+      - name: Use a full Perl for the OpenSSL build (Windows)
+        if: runner.os == 'Windows'
+        run: echo "OPENSSL_SRC_PERL=C:/Strawberry/perl/bin/perl.exe" >> "$GITHUB_ENV"
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master, 2026-12
         with:
           toolchain: ${{ env.RUST_TOOLCHAIN }}

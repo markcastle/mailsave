@@ -15,6 +15,7 @@ The release pipeline is a port of the one Task Rail and Keevoro use. Task Rail's
     ```
 
 - **On Windows**, the Visual Studio C++ build tools. **On macOS**, the Xcode command line tools (`xcode-select --install`).
+- **On Windows, also [Strawberry Perl](https://strawberryperl.com/).** The engine builds OpenSSL from source for its legacy TLS backend, and that build needs a full Perl. Build from PowerShell or the Visual Studio prompt. In Git Bash, which has its own smaller Perl, point the build at the full one first: `export OPENSSL_SRC_PERL=C:/Strawberry/perl/bin/perl.exe`.
 
 Then, once:
 
