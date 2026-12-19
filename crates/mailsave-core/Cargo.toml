@@ -37,6 +37,12 @@ tokio-openssl = { workspace = true, optional = true }
 dirs.workspace = true
 keyring-core.workspace = true
 zeroize.workspace = true
+# The IMAP adapter: the protocol state machine and codec (ADR 0001), and MD5
+# for CRAM-MD5.
+imap-next.workspace = true
+imap-codec.workspace = true
+imap-types.workspace = true
+md-5.workspace = true
 
 # One credential store per platform (ADR 0003). Only the one for the target
 # is compiled.
@@ -57,4 +63,5 @@ openssl-src = { workspace = true, optional = true }
 [dev-dependencies]
 tempfile.workspace = true
 rcgen.workspace = true
-tokio = { workspace = true, features = ["io-util", "macros", "net", "rt-multi-thread", "time"] }
+# Runs the TLS and IMAP tests against in-process servers and Dovecot.
+tokio = { workspace = true, features = ["io-util", "macros", "net", "rt", "rt-multi-thread", "test-util", "time"] }

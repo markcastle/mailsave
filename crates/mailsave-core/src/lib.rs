@@ -38,6 +38,7 @@ pub mod clock;
 pub mod credentials;
 pub mod error;
 pub mod ids;
+pub mod imap;
 pub mod persistence;
 pub mod security;
 pub mod tls;

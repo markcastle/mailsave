@@ -1,0 +1,62 @@
+# Throwaway Dovecot for MailSave's IMAP adapter tests (crates/mailsave-core/tests/imap_dovecot.rs).
+# Listens on 127.0.0.1:@PORT@ only, without TLS: the adapter under test is handed a
+# connected stream and TLS is another module's job. Synthetic users and mail only.
+# @RUNDIR@ and @PORT@ are filled in by start.sh.
+protocols = imap
+listen = 127.0.0.1
+base_dir = @RUNDIR@/run
+state_dir = @RUNDIR@/state
+instance_name = mailsave-imap-tests
+log_path = @RUNDIR@/dovecot.log
+info_log_path = @RUNDIR@/dovecot.log
+ssl = no
+# Plaintext sign-in is allowed because the listener is loopback only.
+disable_plaintext_auth = no
+# cram-md5 works because the passwd-file stores the synthetic passwords in the clear.
+auth_mechanisms = plain login cram-md5
+mail_location = maildir:@RUNDIR@/mail/%u/Maildir
+default_internal_user = dovenull
+default_login_user = dovenull
+default_internal_group = dovenull
+first_valid_uid = 1
+first_valid_gid = 1
+
+passdb {
+  driver = passwd-file
+  args = scheme=PLAIN username_format=%u @RUNDIR@/users
+}
+userdb {
+  driver = passwd-file
+  args = username_format=%u @RUNDIR@/users
+}
+
+service imap-login {
+  inet_listener imap {
+    address = 127.0.0.1
+    port = @PORT@
+  }
+  inet_listener imaps {
+    port = 0
+  }
+}
+
+namespace inbox {
+  inbox = yes
+  separator = /
+  mailbox Drafts {
+    special_use = \Drafts
+    auto = create
+  }
+  mailbox Sent {
+    special_use = \Sent
+    auto = create
+  }
+  mailbox Trash {
+    special_use = \Trash
+    auto = create
+  }
+  mailbox Junk {
+    special_use = \Junk
+    auto = create
+  }
+}

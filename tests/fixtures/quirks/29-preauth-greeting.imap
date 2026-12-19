@@ -1,0 +1,10 @@
+# PREAUTH greeting: the connection is already authenticated, so no credentials may be sent (RFC 3501 section 7.1.4).
+# scenario: preauth
+S: * PREAUTH IMAP4rev1 server logged in as spike
+C: CAPABILITY
+S: * CAPABILITY IMAP4rev1 UIDPLUS
+S: {tag} OK capability done
+C: EXAMINE
+S: * 0 EXISTS
+S: * OK [UIDVALIDITY 7] UIDs valid
+S: {tag} OK [READ-ONLY] examined

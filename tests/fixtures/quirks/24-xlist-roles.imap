@@ -1,0 +1,23 @@
+# No SPECIAL-USE attributes on LIST, but XLIST is advertised (old Gmail and Exchange): roles come from XLIST (spec LG-1, IM-12).
+# scenario: list
+S: * OK [CAPABILITY IMAP4rev1 XLIST] fake ready
+C: LOGIN
+S: {tag} OK logged in
+C: LIST "" *
+S: * LIST (\HasNoChildren) "/" "INBOX"
+S: * LIST (\Noselect \HasChildren) "/" "[Gmail]"
+S: * LIST (\HasNoChildren) "/" "[Gmail]/All Mail"
+S: * LIST (\HasNoChildren) "/" "[Gmail]/Sent Mail"
+S: * LIST (\HasNoChildren) "/" "[Gmail]/Spam"
+S: * LIST (\HasNoChildren) "/" "[Gmail]/Starred"
+S: * LIST (\HasNoChildren) "/" "Trash"
+S: {tag} OK list done
+C: XLIST "" "*"
+S: * XLIST (\HasNoChildren \Inbox) "/" "Inbox"
+S: * XLIST (\Noselect \HasChildren) "/" "[Gmail]"
+S: * XLIST (\HasNoChildren \AllMail) "/" "[Gmail]/All Mail"
+S: * XLIST (\HasNoChildren \Sent) "/" "[Gmail]/Sent Mail"
+S: * XLIST (\HasNoChildren \Spam) "/" "[Gmail]/Spam"
+S: * XLIST (\HasNoChildren \Starred) "/" "[Gmail]/Starred"
+S: * XLIST garbage that is not a list line
+S: {tag} OK xlist done

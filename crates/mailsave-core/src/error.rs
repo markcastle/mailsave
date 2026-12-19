@@ -47,6 +47,9 @@ pub enum Error {
     /// An account use case failed. See [`AccountServiceError`].
     #[error(transparent)]
     AccountService(#[from] AccountServiceError),
+    /// Talking to a mail server failed. See [`crate::imap::ImapError`].
+    #[error(transparent)]
+    Imap(#[from] crate::imap::ImapError),
 }
 
 /// Shorthand for results that use the crate-wide [`Error`].

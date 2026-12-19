@@ -1,0 +1,23 @@
+# A UID inventory in which single responses are broken: one NIL date, one line nobody can read, one for a UID that was not asked for (spec LG-2).
+# scenario: inventory
+S: * OK [CAPABILITY IMAP4rev1] fake ready
+C: LOGIN
+S: {tag} OK logged in
+C: EXAMINE
+S: * 4 EXISTS
+S: * OK [UIDVALIDITY 42] UIDs valid
+S: * OK [UIDNEXT 9] next
+S: {tag} OK [READ-ONLY] examined
+C: FETCH 1:* UID
+S: * 1 FETCH (UID 2)
+S: * 2 FETCH (UID 3 FLAGS (\Seen))
+S: * 3 FETCH (UID 5)
+S: * 4 FETCH (UID 8)
+S: {tag} OK uid list done
+C: FETCH 2:3,5,8 (UID FLAGS INTERNALDATE RFC822.SIZE)
+S: * 1 FETCH (UID 2 FLAGS (\Seen $Forwarded) INTERNALDATE "01-Feb-2020 12:34:56 +0100" RFC822.SIZE 1200)
+S: * 2 FETCH (UID 3 FLAGS (\Recent) INTERNALDATE NIL RFC822.SIZE 300)
+S: * 3 FETCH UID 5 FLAGS \Seen no parentheses at all
+S: * 9 FETCH (UID 77 FLAGS (\Deleted) INTERNALDATE "01-Feb-2020 12:34:56 +0100" RFC822.SIZE 1)
+S: * 4 FETCH (FLAGS (\Flagged \XUnknownSystemFlag odd-keyword) UID 8 RFC822.SIZE 4000000000 INTERNALDATE " 1-Mar-2021 00:00:00 -0500")
+S: {tag} OK metadata done
