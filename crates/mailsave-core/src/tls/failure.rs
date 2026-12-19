@@ -315,16 +315,21 @@ fn primary_problem(problems: &[CertificateProblem]) -> CertificateProblem {
 ///
 /// The certificate's own problems come first. The verifier adds a problem
 /// only if it is not already listed; an untrusted issuer is not added when
-/// the certificate is self-signed, which already explains it. The result is
-/// never empty.
+/// the certificate is self-signed, which already explains it, and "expired"
+/// is not added when the dates show the certificate is not valid yet. The
+/// result is never empty.
 pub(crate) fn certificate_problems(
     visible: Vec<CertificateProblem>,
     from_verifier: Option<CertificateProblem>,
 ) -> Vec<CertificateProblem> {
     let mut problems = visible;
     if let Some(problem) = from_verifier {
-        let explained =
-            problem == CertificateProblem::UnknownIssuer && problems.contains(&CertificateProblem::SelfSigned);
+        // Windows has one verdict for "outside its validity period" and
+        // reports it as expired, even when the certificate's dates show it
+        // is not valid yet. The dates are the better evidence.
+        let explained = (problem == CertificateProblem::UnknownIssuer
+            && problems.contains(&CertificateProblem::SelfSigned))
+            || (problem == CertificateProblem::Expired && problems.contains(&CertificateProblem::NotYetValid));
         if !explained && !problems.contains(&problem) {
             problems.push(problem);
         }
@@ -481,6 +486,10 @@ mod tests {
             [P::SelfSigned]
         );
         assert_eq!(certificate_problems(vec![P::Expired], Some(P::Expired)), [P::Expired]);
+        assert_eq!(
+            certificate_problems(vec![P::NotYetValid], Some(P::Expired)),
+            [P::NotYetValid]
+        );
         assert_eq!(
             certificate_problems(vec![P::HostNameMismatch], Some(P::UnknownIssuer)),
             [P::HostNameMismatch, P::UnknownIssuer]
