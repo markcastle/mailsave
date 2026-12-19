@@ -521,6 +521,8 @@ pub mod openssl_servers {
     }
 
     pub fn rsa_pki() -> &'static RsaPki {
+        // Before any OpenSSL call of our own: see `legacy_providers`.
+        super::legacy_providers();
         static RSA: OnceLock<RsaPki> = OnceLock::new();
         RSA.get_or_init(|| {
             let pki = pki();
@@ -639,6 +641,13 @@ pub mod openssl_servers {
 
 /// Loads OpenSSL's legacy provider (for RC4 servers) the same way the
 /// backend does: once, kept for the life of the process.
+///
+/// Every test helper that calls OpenSSL directly calls this first. While
+/// one thread is loading a provider explicitly, OpenSSL stops offering its
+/// implicit default provider, so another thread generating a key at that
+/// moment fails with "unable to fetch drbg". Waiting here until both
+/// providers are loaded closes that window. The product is not exposed to
+/// it: it only uses OpenSSL after loading the providers itself.
 #[cfg(feature = "legacy-tls")]
 pub fn legacy_providers() {
     static PROVIDERS: OnceLock<(openssl::provider::Provider, openssl::provider::Provider)> = OnceLock::new();
