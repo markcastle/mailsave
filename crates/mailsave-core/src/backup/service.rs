@@ -765,16 +765,31 @@ impl<'a> BackupService<'a> {
             .into_iter()
             .find(|run| run.id == run_id)
             .ok_or(ServiceError::NoReport { id: job.id })?;
+        // What the run really stored is counted from the rows it left,
+        // because a scan that never ended has no totals of its own.
+        let mut stored: std::collections::BTreeMap<crate::ids::FolderId, (u64, u64)> = std::collections::BTreeMap::new();
+        let mut after = None;
+        loop {
+            let page = archive.run_messages(run_id, after, 1000)?;
+            let Some(last) = page.last() else { break };
+            after = Some(last.id);
+            for message in &page {
+                let entry = stored.entry(message.folder_id).or_default();
+                entry.0 += 1;
+                entry.1 += message.byte_length;
+            }
+        }
         let mut folders = Vec::new();
         let mut totals = FolderCounts::default();
         for scan in archive.run_folders(run_id)? {
             let Some(folder) = archive.folder(scan.folder_id)? else {
                 continue;
             };
+            let (messages, bytes) = stored.get(&scan.folder_id).copied().unwrap_or_default();
             let counts = FolderCounts {
                 discovered: scan.uid_count,
-                stored: scan.counts.messages_stored,
-                bytes_stored: scan.counts.bytes_stored,
+                stored: messages,
+                bytes_stored: bytes,
                 failed: scan.counts.messages_failed,
                 ..FolderCounts::default()
             };
