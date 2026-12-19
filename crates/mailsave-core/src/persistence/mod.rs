@@ -41,7 +41,7 @@ mod settings;
 pub use accounts::SqliteAccountRepository;
 pub use database::AppDatabase;
 pub use error::PersistenceError;
-pub use location::{DATABASE_FILE, LOCK_FILE, default_data_dir};
+pub use location::{DATA_DIR_ENV, DATABASE_FILE, LOCK_FILE, default_data_dir, resolve_data_dir};
 pub use lock::AppLock;
 pub use schema::{LATEST_SCHEMA_VERSION, SCHEMA_MAJOR};
 pub use settings::{Settings, SettingsStore, Theme};

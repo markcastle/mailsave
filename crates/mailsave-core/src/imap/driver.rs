@@ -58,7 +58,7 @@ use imap_types::response::{
     Code, CommandContinuationRequest, Data, Greeting as WireGreeting, GreetingKind as WireGreetingKind, Status,
     StatusBody, StatusKind,
 };
-use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::time::Instant;
 
 use super::audit::{CommandAudit, is_source_safe};
@@ -82,9 +82,12 @@ const CLOSE_TIMEOUT: Duration = Duration::from_secs(5);
 /// Send`, so a `TcpStream`, a TLS stream and a `tokio::io::DuplexStream`
 /// all qualify. The sibling `tls` module produces these; this module only
 /// consumes them.
-pub trait ImapStream: AsyncRead + AsyncWrite + Unpin + Send {}
-
-impl<T: AsyncRead + AsyncWrite + Unpin + Send> ImapStream for T {}
+///
+/// This is the very trait the `tls` module returns its streams as
+/// ([`crate::tls::MailStream`]), under the name this module has always used,
+/// so a `Box<dyn MailStream>` from [`crate::tls::connect`] is handed to
+/// [`ImapConnection::open`](super::ImapConnection::open) as it is.
+pub use crate::tls::MailStream as ImapStream;
 
 /// How long the driver waits for a command (specification RL-5).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -330,7 +333,7 @@ impl Driver {
     /// greeting, and the I/O and timeout errors. All leave the driver
     /// broken.
     pub(crate) async fn read_greeting(&mut self) -> Result<GreetingInfo, ImapError> {
-        const DURING: &str = "the greeting";
+        const DURING: &str = super::error::GREETING_STEP;
         let deadline = self.deadline(Wait::Total);
         loop {
             match self.step(&deadline, DURING).await? {

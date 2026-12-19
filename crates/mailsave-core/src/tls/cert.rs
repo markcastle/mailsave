@@ -31,6 +31,12 @@ const EARLIEST: i64 = -62_135_596_800;
 const LATEST: i64 = 253_402_300_799;
 /// Shortest RSA key that modern verifiers accept, in bits.
 const MIN_RSA_BITS: usize = 2048;
+/// Longest validity period Apple's verifier accepts for a server
+/// certificate, in seconds (825 days).
+const APPLE_MAX_VALIDITY_SECONDS: i64 = 825 * 24 * 60 * 60;
+/// 1 July 2019 00:00 UTC: certificates issued from this day on fall under
+/// Apple's 825-day rule.
+const APPLE_VALIDITY_RULE_START: i64 = 1_561_939_200;
 
 /// The certificate bytes the server sent could not be read as X.509.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -128,9 +134,20 @@ impl CertSummary {
     /// Trust in the issuer cannot be judged here: the caller adds
     /// [`CertificateProblem::UnknownIssuer`] when the verifier says so and
     /// nothing here explains it. The order is fixed (dates, self-signature,
-    /// name, algorithm) so reports are stable.
+    /// name, algorithm, validity period) so reports are stable.
+    ///
+    /// [`CertificateProblem::ValidityTooLong`] is reported only on Apple
+    /// systems, the only ones with that rule; see
+    /// [`CertSummary::exceeds_apple_validity_limit`].
     #[must_use]
     pub fn visible_problems(&self, host: &str, now: Timestamp) -> Vec<CertificateProblem> {
+        self.visible_problems_on(host, now, cfg!(any(target_os = "macos", target_os = "ios")))
+    }
+
+    /// [`CertSummary::visible_problems`] with the operating system's rule
+    /// about validity periods passed in, so both answers can be tested on
+    /// any machine.
+    fn visible_problems_on(&self, host: &str, now: Timestamp, apple_rules: bool) -> Vec<CertificateProblem> {
         let mut problems = Vec::new();
         if now > self.not_after {
             problems.push(CertificateProblem::Expired);
@@ -147,7 +164,32 @@ impl CertSummary {
         if self.uses_obsolete_algorithm() {
             problems.push(CertificateProblem::ObsoleteAlgorithm);
         }
+        if apple_rules && self.exceeds_apple_validity_limit() {
+            problems.push(CertificateProblem::ValidityTooLong);
+        }
         problems
+    }
+
+    /// Whether the certificate is valid for longer than macOS and iOS
+    /// accept.
+    ///
+    /// Apple's rule ("Requirements for trusted certificates in iOS 13 and
+    /// macOS 10.15"): a TLS server certificate issued on or after 1 July
+    /// 2019 must be valid for 825 days or fewer. It applies even under a
+    /// root the user added themselves, and the system verifier reports the
+    /// refusal only as a generic failure. Reading the dates here turns
+    /// that into a named problem, so the connection test can say what is
+    /// wrong and suggest pinning.
+    ///
+    /// This is a heuristic on what the certificate shows: "issued" is taken
+    /// to be the start of validity. Apple's stricter 398-day limit covers
+    /// only certificates from the roots shipped with the system and is not
+    /// checked here; such a certificate comes from a public authority that
+    /// already follows it.
+    #[must_use]
+    pub fn exceeds_apple_validity_limit(&self) -> bool {
+        self.not_before.unix_seconds() >= APPLE_VALIDITY_RULE_START
+            && self.not_after.unix_seconds() - self.not_before.unix_seconds() > APPLE_MAX_VALIDITY_SECONDS
     }
 
     /// Whether one of the certificate's names covers `host`: an exact match,
@@ -294,6 +336,47 @@ mod tests {
         );
         small.key_bits = Some(2048);
         assert!(small.visible_problems("localhost", at(1_500)).is_empty());
+    }
+
+    #[test]
+    fn a_validity_period_over_825_days_is_a_named_problem_on_apple_systems_only() {
+        const DAY: i64 = 24 * 60 * 60;
+        let mut cert = summary(&["localhost"]);
+        // Issued on 1 July 2019, valid for exactly 825 days: allowed.
+        cert.not_before = at(APPLE_VALIDITY_RULE_START);
+        cert.not_after = at(APPLE_VALIDITY_RULE_START + 825 * DAY);
+        assert!(!cert.exceeds_apple_validity_limit());
+        let now = at(APPLE_VALIDITY_RULE_START + DAY);
+        assert!(cert.visible_problems_on("localhost", now, true).is_empty());
+
+        // One second longer: refused by Apple's verifier, fine elsewhere.
+        cert.not_after = at(APPLE_VALIDITY_RULE_START + 825 * DAY + 1);
+        assert!(cert.exceeds_apple_validity_limit());
+        assert_eq!(
+            cert.visible_problems_on("localhost", now, true),
+            [CertificateProblem::ValidityTooLong]
+        );
+        assert!(cert.visible_problems_on("localhost", now, false).is_empty());
+        let expected: &[CertificateProblem] = if cfg!(any(target_os = "macos", target_os = "ios")) {
+            &[CertificateProblem::ValidityTooLong]
+        } else {
+            &[]
+        };
+        assert_eq!(cert.visible_problems("localhost", now), expected);
+
+        // Issued the day before the rule began: a ten-year certificate is
+        // still accepted.
+        cert.not_before = at(APPLE_VALIDITY_RULE_START - DAY);
+        cert.not_after = at(APPLE_VALIDITY_RULE_START + 3650 * DAY);
+        assert!(!cert.exceeds_apple_validity_limit());
+
+        // It is listed after the other problems.
+        cert.not_before = at(APPLE_VALIDITY_RULE_START);
+        cert.self_signed = true;
+        assert_eq!(
+            cert.visible_problems_on("localhost", now, true),
+            [CertificateProblem::SelfSigned, CertificateProblem::ValidityTooLong]
+        );
     }
 
     #[test]

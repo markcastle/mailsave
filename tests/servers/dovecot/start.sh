@@ -37,13 +37,16 @@ chown -R dovenull:dovenull "$RUNDIR/mail"
 chmod 755 "$RUNDIR"
 
 sed -e "s#@RUNDIR@#$RUNDIR#g" -e "s#@PORT@#$PORT#g" "$HERE/dovecot.conf.template" > "$RUNDIR/dovecot.conf"
-dovecot -c "$RUNDIR/dovecot.conf"
+# The daemon must not keep this script's output open: a caller that pipes the
+# script (`start.sh | tail`, or a CI step) would otherwise wait for ever.
+dovecot -c "$RUNDIR/dovecot.conf" </dev/null >"$RUNDIR/start.log" 2>&1
 
 # Wait until the listener answers, so a test started right after this script does not race it.
 for _ in $(seq 1 50); do
   if (exec 3<>"/dev/tcp/127.0.0.1/$PORT") 2>/dev/null; then
     echo "dovecot $(dovecot --version) is listening on 127.0.0.1:$PORT (run directory $RUNDIR)"
-    echo "run the tests with: MAILSAVE_TEST_DOVECOT=127.0.0.1:$PORT cargo test -p mailsave-core --test imap_dovecot"
+    echo "run the tests with: MAILSAVE_TEST_DOVECOT=127.0.0.1:$PORT cargo test -p mailsave-core --test imap_dovecot -- --ignored"
+    echo "               and: MAILSAVE_TEST_DOVECOT=127.0.0.1:$PORT cargo test -p mailsave-cli --test cli_dovecot -- --ignored"
     exit 0
   fi
   sleep 0.1

@@ -4,7 +4,12 @@ Scripts that start real mail servers for integration tests. Everything here is f
 
 ## Dovecot
 
-`dovecot/start.sh` starts a Dovecot that the IMAP adapter tests in `crates/mailsave-core/tests/imap_dovecot.rs` run against. Those tests are opt-in: without the environment variable below they return at once, so `cargo test` passes on a machine without Dovecot.
+`dovecot/start.sh` starts a Dovecot for two sets of tests:
+
+- the IMAP adapter tests in `crates/mailsave-core/tests/imap_dovecot.rs`;
+- the end-to-end tests of the `mailsave` program in `crates/mailsave-cli/tests/cli_dovecot.rs`.
+
+Both are marked `#[ignore]`, so a plain `cargo test` reports them as ignored, never as passed, on a machine without Dovecot. Run them with `--ignored` and the address of the server:
 
 ```bash
 sudo apt-get install -y dovecot-imapd
@@ -15,7 +20,11 @@ sudo tests/servers/dovecot/start.sh
 ```
 
 ```bash
-MAILSAVE_TEST_DOVECOT=127.0.0.1:11143 cargo test -p mailsave-core --test imap_dovecot
+MAILSAVE_TEST_DOVECOT=127.0.0.1:11143 cargo test -p mailsave-core --test imap_dovecot -- --ignored
+```
+
+```bash
+MAILSAVE_TEST_DOVECOT=127.0.0.1:11143 cargo test -p mailsave-cli --test cli_dovecot -- --ignored
 ```
 
 ```bash
@@ -32,6 +41,10 @@ What the instance looks like:
 
 The start script needs root because Dovecot's master process drops privileges itself; mail is owned by the unprivileged `dovenull` user the package creates.
 
-In CI on Linux: install the package, run `start.sh`, run the test command above with the variable set, run `stop.sh`.
+CI does all of this in its `mail-server` job (`.github/workflows/ci.yml`), which also runs the credential store contract against a headless keyring.
+
+## Servers started by the tests themselves
+
+The TLS tests need servers with good, bad and old encryption. Those are started inside the test process on `127.0.0.1` by `crates/mailsave-core/tests/tls_support`, with certificates made at test time, so they need nothing installed. They answer like a very small IMAP server with one empty folder. The end-to-end tests of the `mailsave` program use them too (`crates/mailsave-cli/tests/cli_security.rs`).
 
 The older `spikes/imap-client/dovecot/` scripts belong to the M0 spike and are kept with it; they use a different port (10143) and one user.

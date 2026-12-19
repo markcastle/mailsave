@@ -12,6 +12,19 @@ MailSave is a free, open-source desktop tool that backs up, restores and migrate
 
 > 🚧 **MailSave is at the start of its build.** It cannot back up or move mail yet. [docs/STATUS.md](docs/STATUS.md) says exactly what exists and what has been tested. Please do not point it at mail you care about until a release says you can.
 
+## What works today
+
+Only the first step, and only from the command line:
+
+- ✅ Save a mail account with `mailsave accounts add`. The password goes into your system's credential store, never into a file of MailSave's.
+- ✅ Test its connection step by step with `mailsave accounts test`, and be told which step failed and what to do.
+- ✅ Reach servers with old TLS, a certificate nobody vouches for, or no encryption, each only after you choose it for that account.
+- ✅ List its folders and count the mail in them with `mailsave folders --inventory`. This only reads: nothing is downloaded, changed or marked as read.
+
+Not yet: backing up, restoring, migrating, Microsoft 365 sign-in, and all of the above in the desktop app, whose window opens but is not connected to accounts yet. So far this has run against one server product (Dovecot) on Linux; see [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md).
+
+[docs/command-line.md](docs/command-line.md) shows how to use it.
+
 ## What it is for
 
 - 💾 **Back up** a mailbox to a folder on your disk. Every message is an ordinary `.eml` file you can open without MailSave.
@@ -45,7 +58,7 @@ flowchart LR
 
 | Part | Where | What it does |
 |---|---|---|
-| Engine | `crates/mailsave-core` | Accounts, archives, transfers, jobs. No user interface. |
+| Engine | `crates/mailsave-core` | Accounts, connections, IMAP, archives; later transfers and jobs. No user interface. |
 | Command line | `crates/mailsave-cli` | The `mailsave` program. |
 | Updater | `crates/mailsave-update` | Finds, checks and installs a newer release. |
 | Project tooling | `crates/xtask` | Changelog, version numbers, cutting a release. |
@@ -57,6 +70,7 @@ flowchart LR
 |---|---|
 | [docs/SPECIFICATION.md](docs/SPECIFICATION.md) | Know what MailSave will do and why |
 | [docs/STATUS.md](docs/STATUS.md) | Know what is built and tested today |
+| [docs/command-line.md](docs/command-line.md) | Use the `mailsave` command line |
 | [docs/developing.md](docs/developing.md) | Build, test and release it |
 | [docs/ARCHIVE_FORMAT.md](docs/ARCHIVE_FORMAT.md) | Read a backup without MailSave |
 | [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) | See which servers it has really been tested with |

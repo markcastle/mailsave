@@ -613,3 +613,41 @@ fn a_canary_password_appears_nowhere() {
         );
     }
 }
+
+#[test]
+fn an_account_is_found_by_id_or_by_name_and_a_shared_name_needs_the_id() {
+    let f = Fixture::new();
+    let work = new_account("Work mail", SecretStorage::SessionOnly);
+    let work_id = work.id;
+    let twin_a = new_account("Twin", SecretStorage::SessionOnly);
+    let twin_a_id = twin_a.id;
+    let mut twin_b = new_account("twin", SecretStorage::SessionOnly);
+    twin_b.username = "bert".to_owned();
+    f.run(|service| {
+        for new in [work, twin_a, twin_b] {
+            service.create(new, None).unwrap();
+        }
+        assert_eq!(service.find(&work_id.to_string()).unwrap().id(), work_id);
+        assert_eq!(service.find("  WORK MAIL ").unwrap().id(), work_id);
+        assert_eq!(service.find(&twin_a_id.to_string()).unwrap().id(), twin_a_id);
+
+        let ambiguous = service.find("Twin").unwrap_err();
+        assert!(
+            matches!(&ambiguous, AccountServiceError::AmbiguousAccount { count: 2, .. }),
+            "{ambiguous:?}"
+        );
+        assert!(ambiguous.to_string().contains("use the account's ID"), "{ambiguous}");
+
+        let missing = service.find("Nobody").unwrap_err();
+        assert!(matches!(&missing, AccountServiceError::NoSuchAccount { reference } if reference == "Nobody"));
+        assert!(missing.to_string().contains("list the saved accounts"), "{missing}");
+        // An ID that matches nothing is treated as a name, and is not found either.
+        assert!(matches!(
+            service.find(&AccountId::new_random().to_string()),
+            Err(AccountServiceError::NoSuchAccount { .. })
+        ));
+        // A very long mistyped name is not echoed back in full.
+        let long = "x".repeat(500);
+        assert!(service.find(&long).unwrap_err().to_string().len() < 300);
+    });
+}

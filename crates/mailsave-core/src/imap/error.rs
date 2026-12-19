@@ -21,6 +21,10 @@ use crate::ids::SourceUid;
 /// The longest piece of server-supplied text kept in an error or a quirk.
 pub(crate) const MAX_SERVER_TEXT: usize = 300;
 
+/// The step name carried by errors that happen while the adapter waits for
+/// the server's greeting. See [`ImapError::is_greeting_failure`].
+pub(crate) const GREETING_STEP: &str = "the greeting";
+
 /// How much of the work a failure affects (specification LG-2).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum FailureScope {
@@ -262,6 +266,26 @@ impl ImapError {
     }
 }
 
+impl ImapError {
+    /// True if the failure happened before or while the server's greeting
+    /// was read, as opposed to during a command.
+    ///
+    /// [`ImapConnection::open`](crate::imap::ImapConnection::open) reads the
+    /// greeting and then the capabilities; the connection test uses this to
+    /// say which of the two steps failed (specification AC-3).
+    #[must_use]
+    pub fn is_greeting_failure(&self) -> bool {
+        match self {
+            Self::GreetingUnreadable { .. } | Self::ServerRefused { .. } => true,
+            Self::Io { during, .. }
+            | Self::ConnectionClosed { during }
+            | Self::ServerBye { during, .. }
+            | Self::Timeout { during, .. } => *during == GREETING_STEP,
+            _ => false,
+        }
+    }
+}
+
 /// Makes text that came from a server safe to keep and show.
 ///
 /// The result has at most [`MAX_SERVER_TEXT`] characters, and control
@@ -285,6 +309,23 @@ mod tests {
 
     fn uid(n: u32) -> SourceUid {
         SourceUid::new(n).unwrap()
+    }
+
+    #[test]
+    fn greeting_failures_are_told_apart_from_command_failures() {
+        assert!(ImapError::GreetingUnreadable { excerpt: "x".into() }.is_greeting_failure());
+        assert!(ImapError::ServerRefused { text: "x".into() }.is_greeting_failure());
+        assert!(ImapError::ConnectionClosed { during: GREETING_STEP }.is_greeting_failure());
+        assert!(
+            ImapError::Timeout {
+                during: GREETING_STEP,
+                seconds: 30,
+                kind: TimeoutKind::Total
+            }
+            .is_greeting_failure()
+        );
+        assert!(!ImapError::ConnectionClosed { during: "CAPABILITY" }.is_greeting_failure());
+        assert!(!ImapError::LoginDisabled.is_greeting_failure());
     }
 
     #[test]

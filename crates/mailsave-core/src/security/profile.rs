@@ -530,6 +530,12 @@ pub enum CertificateProblem {
     /// than 2048 bits. Modern verifiers refuse it even when everything else
     /// is right; it is typical of servers set up before about 2015.
     ObsoleteAlgorithm,
+    /// The certificate is valid for longer than this operating system
+    /// accepts. macOS and iOS refuse a server certificate issued on or after
+    /// 1 July 2019 that is valid for more than 825 days, whoever issued it.
+    /// Typical of a self-managed server whose certificate was made to last
+    /// ten years.
+    ValidityTooLong,
     /// Any other failure of the chain or name check.
     Other,
 }

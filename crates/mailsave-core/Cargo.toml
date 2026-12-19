@@ -28,7 +28,9 @@ thiserror.workspace = true
 uuid.workspace = true
 rustls.workspace = true
 rustls-platform-verifier.workspace = true
-tokio = { workspace = true, features = ["io-util"] }
+# "net" for the real DNS lookup and TCP connection behind
+# `connection::Network`; "rt" because the lookup runs on a blocking thread.
+tokio = { workspace = true, features = ["io-util", "net", "rt"] }
 tokio-rustls.workspace = true
 x509-parser.workspace = true
 openssl = { workspace = true, optional = true }
@@ -43,6 +45,8 @@ imap-next.workspace = true
 imap-codec.workspace = true
 imap-types.workspace = true
 md-5.workspace = true
+# Caps tracing at DEBUG at compile time; see the workspace Cargo.toml.
+tracing.workspace = true
 
 # One credential store per platform (ADR 0003). Only the one for the target
 # is compiled.
