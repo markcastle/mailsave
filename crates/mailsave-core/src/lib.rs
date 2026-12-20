@@ -4,40 +4,80 @@
 //! with mail they cannot replace, so this crate is written to be boring and
 //! checkable: plain data types with validated constructors, typed errors that
 //! tell the person what to do next, and traits only where the code meets the
-//! outside world (the archive on disk, the clock).
+//! outside world (the network, a mail server, the archive on disk, the
+//! credential store, the clock).
 //!
 //! # What is here today
+//!
+//! Milestone M1 (accounts and inventory) is in place: an account can be
+//! saved, its connection tested phase by phase, its folders listed and its
+//! mail counted, all without changing anything on the server. The archive
+//! format of M2 exists, but nothing fetches mail into it yet.
 //!
 //! | Module | Job |
 //! |---|---|
 //! | [`ids`] | Typed identifiers, so an account ID can never be passed where a folder ID is expected. |
 //! | [`clock`] | UTC timestamps and the [`clock::Clock`] trait that makes time testable. |
 //! | [`security`] | Connection security profiles (specification section 5) as pure data and rules. |
-//! | [`accounts`] | The saved account model and its validation. No secrets, no storage. |
+//! | [`accounts`] | The saved account, its validation, and [`accounts::AccountService`]: create, edit, remove, pin a certificate. |
+//! | [`credentials`] | Where passwords and tokens live: the operating system's store, or memory for this run only. |
+//! | [`persistence`] | The application database (accounts, settings), its migrations, its lock and where it lives. |
+//! | [`tls`] | Turns a network connection into the stream a security profile asks for: rustls, or the vendored OpenSSL for Legacy TLS. |
+//! | [`imap`] | The IMAP adapter: sign-in, folder list, inventory and fetch over any stream, read-only. |
+//! | [`connection`] | The use cases that join the four above: connection test, folder list, inventory, certificate inspection. Start here to connect to an account. |
 //! | [`archive`] | The `mailarc` version 1 archive format: objects, index, journal, verification. |
 //! | [`error`] | One error type that wraps each module's own error. |
 //!
-//! Networking, the transfer engine, jobs and persistence of accounts arrive in
-//! later milestones and are deliberately absent.
+//! The transfer engine, jobs, restore and migration arrive in later
+//! milestones and are deliberately absent.
+//!
+//! # How the modules depend on each other
+//!
+//! ```text
+//! connection --> accounts --> persistence (through the AccountRepository trait)
+//!     |              +------> credentials
+//!     +--------> tls  ------> security
+//!     +--------> imap ------> archive (shared value types only)
+//! ```
+//!
+//! `tls`, `imap` and `accounts` do not know each other; only [`connection`]
+//! sees all three.
 //!
 //! # Rules this crate keeps
 //!
 //! - Message bytes are opaque. They are hashed and stored exactly as given.
+//! - A source mailbox is only ever read. The IMAP adapter refuses to send a
+//!   command that could change one, and each use case checks afterwards
+//!   that none was sent.
+//! - A connection is made with the security profile the person chose, once.
+//!   A failure names the profile that would work; nothing weaker is ever
+//!   tried automatically.
 //! - Nothing here panics on bad input. `unwrap`, `expect` and `panic!` are
 //!   denied outside tests by the workspace lints.
-//! - No function takes or returns a password or token. A secret is only ever
-//!   referred to (see [`accounts::SecretStorage`]).
-//! - The archive code is synchronous and does not use Tokio. Async callers
-//!   run it on a blocking thread.
+//! - A password or token travels only as [`credentials::Secret`], which
+//!   cannot be printed or serialised, from the credential store to the
+//!   sign-in and nowhere else. No report, error or database row can hold
+//!   one.
+//! - Protocol traffic cannot reach a log: `tracing`'s TRACE level, at which
+//!   the IMAP library would write it, is compiled out (see the workspace
+//!   `Cargo.toml`).
+//! - The archive and the application database are synchronous and do not
+//!   use Tokio. Networking is async; no runtime is started here. The
+//!   program that uses this crate brings one.
 
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
 pub mod accounts;
 pub mod archive;
 pub mod clock;
+pub mod connection;
+pub mod credentials;
 pub mod error;
 pub mod ids;
+pub mod imap;
+pub mod persistence;
 pub mod security;
+pub mod tls;
 
 mod hex;
 

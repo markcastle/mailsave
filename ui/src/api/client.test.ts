@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import { fakeTransport, shellError } from '../test/fakeTransport'
-import { createApi, UPDATE_AVAILABLE } from './client'
+import { engine } from '../test/engineFixtures'
+import { createApi, INVENTORY_PROGRESS, UPDATE_AVAILABLE } from './client'
 import { MailSaveError, describeError, toMailSaveError } from './errors'
-import type { UpdateAvailableEvent } from './types'
+import type { InventoryProgressEvent, UpdateAvailableEvent } from './types'
 
 const EVENT: UpdateAvailableEvent = {
   id: '0.2.0',
@@ -95,3 +96,96 @@ describe('errors', () => {
     expect(describeError(toMailSaveError(shellError('alreadyUpToDate', 'Up to date.')))).toBe('Up to date.')
   })
 })
+
+describe('createApi: accounts and folders', () => {
+  it('calls the account commands by their exact names with camelCase arguments', async () => {
+    const fake = fakeTransport(
+      Object.fromEntries(
+        [
+          'list_security_profiles',
+          'list_accounts',
+          'save_account',
+          'set_account_password',
+          'remove_account',
+          'test_account',
+          'list_folders',
+          'cancel_inventory',
+          'inspect_certificate',
+          'pin_certificate',
+          'diagnose_account',
+        ].map((command) => [command, () => ({})]),
+      ),
+    )
+    const api = createApi(fake.transport)
+    const form = engineForm()
+    await api.listSecurityProfiles()
+    await api.listAccounts()
+    await api.saveAccount(form, 'pw')
+    await api.setAccountPassword('id-1', 'pw2')
+    await api.removeAccount('id-1')
+    await api.testAccount('id-1')
+    await api.listFolders('id-1')
+    await api.listFolders('id-1', { inventory: true, operationId: 'count-1' })
+    await api.cancelInventory('count-1')
+    await api.inspectCertificate('id-1')
+    await api.pinCertificate('id-1', 'AA:BB')
+    await api.diagnoseAccount('id-1')
+    expect(fake.calls).toEqual([
+      { command: 'list_security_profiles', args: undefined },
+      { command: 'list_accounts', args: undefined },
+      { command: 'save_account', args: { form, password: 'pw' } },
+      { command: 'set_account_password', args: { id: 'id-1', password: 'pw2' } },
+      { command: 'remove_account', args: { id: 'id-1' } },
+      { command: 'test_account', args: { id: 'id-1' } },
+      { command: 'list_folders', args: { id: 'id-1', inventory: false, operationId: null } },
+      { command: 'list_folders', args: { id: 'id-1', inventory: true, operationId: 'count-1' } },
+      { command: 'cancel_inventory', args: { operationId: 'count-1' } },
+      { command: 'inspect_certificate', args: { id: 'id-1' } },
+      { command: 'pin_certificate', args: { id: 'id-1', fingerprint: 'AA:BB' } },
+      { command: 'diagnose_account', args: { id: 'id-1' } },
+    ])
+  })
+
+  it('passes on inventory progress events that match the contract and drops the rest', async () => {
+    const fake = fakeTransport()
+    const api = createApi(fake.transport)
+    const handler = vi.fn<(event: InventoryProgressEvent) => void>()
+    const unlisten = await api.onInventoryProgress(handler)
+    fake.emit(INVENTORY_PROGRESS, engine.progressCounting)
+    fake.emit(INVENTORY_PROGRESS, { operationId: 'x', revision: 1 })
+    fake.emit(INVENTORY_PROGRESS, null)
+    fake.emit(INVENTORY_PROGRESS, { ...engine.progressCounting, progress: { ...engine.progressCounting.progress, folder: null } })
+    expect(handler).toHaveBeenCalledTimes(1)
+    expect(handler).toHaveBeenCalledWith(engine.progressCounting)
+    unlisten()
+    expect(fake.listening(INVENTORY_PROGRESS)).toBe(0)
+  })
+
+  it('knows every error code the engine sends', () => {
+    for (const error of [
+      engine.errorAcknowledgementRequired,
+      engine.errorCredentialStoreUnavailable,
+      engine.errorCertificateChanged,
+      engine.errorInvalidAccount,
+      engine.errorAccountNotFound,
+    ]) {
+      expect(toMailSaveError(error).code).toBe(error.code)
+    }
+  })
+})
+
+function engineForm() {
+  return {
+    id: null,
+    displayName: 'A',
+    emailLabel: null,
+    host: 'h',
+    port: 993,
+    security: 'strict' as const,
+    connection: 'implicit_tls' as const,
+    keepPinnedCertificate: true,
+    riskAccepted: false,
+    username: 'u',
+    passwordStorage: 'credential_store' as const,
+  }
+}

@@ -11,6 +11,17 @@
     "allow-update-settings",
     "allow-check-update",
     "allow-install-update",
-    "allow-open-release-notes"
+    "allow-open-release-notes",
+    "allow-list-security-profiles",
+    "allow-list-accounts",
+    "allow-save-account",
+    "allow-set-account-password",
+    "allow-remove-account",
+    "allow-test-account",
+    "allow-list-folders",
+    "allow-cancel-inventory",
+    "allow-inspect-certificate",
+    "allow-pin-certificate",
+    "allow-diagnose-account"
   ]
 }

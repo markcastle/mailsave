@@ -15,6 +15,7 @@ The release pipeline is a port of the one Task Rail and Keevoro use. Task Rail's
     ```
 
 - **On Windows**, the Visual Studio C++ build tools. **On macOS**, the Xcode command line tools (`xcode-select --install`).
+- **On Windows, also [Strawberry Perl](https://strawberryperl.com/).** The engine builds OpenSSL from source for its legacy TLS backend, and that build needs a full Perl. Build from PowerShell or the Visual Studio prompt. In Git Bash, which has its own smaller Perl, point the build at the full one first: `export OPENSSL_SRC_PERL=C:/Strawberry/perl/bin/perl.exe`.
 
 Then, once:
 
@@ -54,7 +55,9 @@ cargo llvm-cov --workspace --exclude mailsave-app --summary-only
 
 The desktop shell (`mailsave-app`) is left out because it only runs inside a window. Everything with logic in it is in the crates that are counted.
 
-To run the command line from source:
+Some tests only mean something against the real thing: a real mail server, a real keyring. They are marked `#[ignore]`, so `cargo test --workspace` reports them as ignored and never as passed. [tests/servers/README.md](../tests/servers/README.md) has the commands for the mail server tests, and [ADR 0003](adr/0003-credential-storage.md) has the ones for the keyring. CI runs both in its own job.
+
+To run the command line from source ([command-line.md](command-line.md) is its guide):
 
 ```sh
 cargo run -p mailsave-cli -- --help
@@ -69,6 +72,7 @@ cargo run -p mailsave-cli -- --help
 | lint | Formatting, Clippy with warnings denied, the licence list is current, `shellcheck` passes on the shell scripts, `install.ps1` parses |
 | test | Every Rust test passes on Windows, macOS and Ubuntu 22.04 |
 | release tooling tests | `xtask`, `mailsave-update` and the CLI on their own |
+| real mail server and keyring tests | The IMAP adapter and the `mailsave` program against a throwaway Dovecot on the runner, and the credential store against a headless keyring. These are the tests that are ignored everywhere else |
 | screens | Frontend lint, type check (`ui:build` runs `tsc`), unit tests and build |
 | dependency audit | `cargo audit` and `npm audit` find no known vulnerability |
 | coverage | At least 90% of lines covered, or it fails |
@@ -276,7 +280,9 @@ No token is sent. The repository's releases are public, and the command line tak
 | --- | --- |
 | `crates/xtask` | `cargo xtask`: changelog, version, release, `latest.json`, licence list |
 | `crates/mailsave-update` | Finding, checking and installing a newer `mailsave` |
+| `crates/mailsave-core` | The engine: accounts, connections, IMAP, TLS, archives |
 | `crates/mailsave-cli` | The `mailsave` program |
+| `tests/servers` | A throwaway Dovecot for the tests that need a real mail server |
 | `scripts/build-installer.sh` | Builds the desktop installers, for CI and releases alike |
 | `install.sh`, `install.ps1` | One-line install and update |
 | `.github/workflows/ci.yml` | The gate |

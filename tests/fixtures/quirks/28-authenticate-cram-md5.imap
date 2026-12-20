@@ -1,0 +1,7 @@
+# CRAM-MD5 exchange with the challenge and credentials of the RFC 2195 example (user tim, password tanstaaftanstaaf).
+# scenario: cram-md5
+S: * OK [CAPABILITY IMAP4rev1 AUTH=CRAM-MD5 LOGINDISABLED] fake ready
+C: AUTHENTICATE CRAM-MD5
+S: + PDE4OTYuNjk3MTcwOTUyQHBvc3RvZmZpY2UucmVzdG9uLm1jaS5uZXQ+
+CL: (base64 of "tim b913a602c7eda7a495b4e6e7334d3890")
+S: {tag} OK [CAPABILITY IMAP4rev1 UIDPLUS NAMESPACE] CRAM authentication successful

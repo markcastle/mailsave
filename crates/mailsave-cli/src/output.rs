@@ -33,6 +33,11 @@ impl<'a> Output<'a> {
         }
     }
 
+    /// Finishes a command with its [`Reply`].
+    pub fn reply(&mut self, command: &str, reply: Reply) -> Exit {
+        self.finish(command, reply.exit, &reply.text, reply.fields)
+    }
+
     /// The command's outcome: `sentence` for a person, or `fields` (plus
     /// `command` and `status`) as one JSON object. Failures also go to
     /// standard error in words.
@@ -51,6 +56,49 @@ impl<'a> Output<'a> {
             let _ = writeln!(self.out, "{sentence}");
         }
         exit
+    }
+}
+
+/// What a command has to say when it is done: how it ended, the text for a
+/// person, and the fields of the JSON object.
+pub struct Reply {
+    /// How the command ended.
+    pub exit: Exit,
+    /// The text for a person. It goes to standard output when the command
+    /// worked (with or without warnings) and to standard error otherwise.
+    pub text: String,
+    /// The fields of the `--json` object, besides `command`, `status` and
+    /// `error`.
+    pub fields: Map<String, Value>,
+}
+
+impl Reply {
+    /// A reply that ended as `exit` says.
+    pub fn new(exit: Exit, text: impl Into<String>) -> Self {
+        Self {
+            exit,
+            text: text.into(),
+            fields: Map::new(),
+        }
+    }
+
+    /// The command failed.
+    pub fn failed(text: impl Into<String>) -> Self {
+        Self::new(Exit::Failed, text)
+    }
+
+    /// The command needs a person to decide or provide something.
+    pub fn needs_attention(text: impl Into<String>) -> Self {
+        Self::new(Exit::NeedsAttention, text)
+    }
+
+    /// Adds a field to the JSON object. A value that cannot be turned into
+    /// JSON is left out; the reports the engine returns always can.
+    pub fn with(mut self, name: &str, value: impl serde::Serialize) -> Self {
+        if let Ok(value) = serde_json::to_value(value) {
+            self.fields.insert(name.to_owned(), value);
+        }
+        self
     }
 }
 

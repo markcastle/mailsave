@@ -9,6 +9,7 @@ use crate::update::InstallRoute;
 /// Facts about this build.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct AppInfo {
     /// Always "MailSave".
     pub name: String,

@@ -23,6 +23,18 @@ sha2 = "0.11"
 tempfile = "3"
 thiserror = "2"
 uuid = { version = "1", features = ["v4", "serde"] }
+# Account credentials in the operating system's store (mailsave-core,
+# ADR 0003). `keyring-core` is the keyring-rs v4 API; each platform's store
+# is its own crate. Linux uses the pure-Rust zbus Secret Service client, so
+# no libdbus or OpenSSL is needed to build. All MIT OR Apache-2.0.
+keyring-core = "1"
+apple-native-keyring-store = { version = "1", features = ["keychain"] }
+windows-native-keyring-store = { version = "1", default-features = false }
+zbus-secret-service-keyring-store = { version = "1", features = ["crypto-rust"] }
+# Wipes passwords and tokens from memory when they are dropped.
+zeroize = "1"
+# The platform's per-user data folder, for the application database.
+dirs = "7"
 # Release tooling and `mailsave update` (crates/xtask, mailsave-update,
 # mailsave-cli). The updater's own crate, for the CLI to use.
 mailsave-update = { path = "crates/mailsave-update" }
@@ -48,6 +60,53 @@ tauri-plugin-opener = "2"
 tauri-plugin-updater = "2"
 # The shell's timers (the first update check and the hourly one).
 tokio = { version = "1", features = ["time"] }
+# The IMAP adapter (mailsave-core::imap). Pinned exactly: imap-codec is an
+# alpha series and every bump is a deliberate, recorded decision (ADR 0001).
+# The default `stream` feature stays off because MailSave drives the sans-I/O
+# state machine with its own loop over any stream.
+imap-next = { version = "=0.3.4", default-features = false, features = ["starttls", "ext_namespace", "ext_id"] }
+imap-codec = { version = "=2.0.0-alpha.10", default-features = false }
+imap-types = { version = "=2.0.0-alpha.8", default-features = false }
+# MD5 for the CRAM-MD5 sign-in mechanism only (RFC 2195, specification SEC-8).
+md-5 = "0.11"
+# Named only for its compile-time level cap. imap-next writes every protocol
+# fragment, passwords and message bodies included, as TRACE events. The
+# `max_level_debug` features remove TRACE events from every crate in any
+# program that links mailsave-core, so no logger can ever receive them.
+# The `log` and `log-always` features must stay off: they would forward
+# events to the `log` crate. See AGENTS.md "Safety rules" and
+# crates/mailsave-core/tests/logging_safety.rs, which fails if this changes.
+tracing = { version = "0.1", default-features = false, features = ["std", "max_level_debug", "release_max_level_debug"] }
+# Reads a password at the keyboard without showing it (mailsave-cli, CLI-1).
+rpassword = "7"
+# The engine, for the command-line program. Its features are chosen by the
+# program that uses it (the Legacy TLS backend is one).
+mailsave-core = { path = "crates/mailsave-core", default-features = false }
+
+# TLS for mail connections (mailsave-core's tls module, ADR 0002). One
+# crypto provider for the workspace, ring, chosen explicitly in code.
+rustls = { version = "0.23", default-features = false, features = ["std", "tls12", "ring"] }
+rustls-platform-verifier = "0.7"
+tokio-rustls = { version = "0.26", default-features = false, features = ["tls12", "ring"] }
+# Reads server certificates for the pinning dialog and failure reasons.
+x509-parser = { version = "0.18", features = ["verify"] }
+# The Legacy TLS backend: OpenSSL compiled from source and linked statically.
+# Pinned exactly: openssl-sys 0.9.119 and openssl 0.10.83 moved the vendored
+# build to OpenSSL 4 (openssl-src 400.x); these are the last releases that
+# build the 3.5 LTS line that ADR 0002 chose and tested.
+openssl = { version = "=0.10.82", features = ["vendored"] }
+openssl-sys = "=0.9.118"
+tokio-openssl = "0.6"
+# Pins the vendored OpenSSL to the 3.5 LTS line and turns on the weak
+# ciphers (3DES, RC4) and the legacy provider. Must be a build-dependency of
+# the crate that uses it, or cargo ignores the features (ADR 0002).
+openssl-src = { version = "=300.5.5", features = ["weak-crypto", "legacy"] }
+# TypeScript types for the window, generated from the Rust DTOs (spec
+# section 12). Only compiled with mailsave-core's `ts` feature, which the
+# desktop shell's tests turn on; never part of a shipped build. MIT.
+ts-rs = { version = "12", default-features = false, features = ["serde-compat"] }
+# Throwaway certificates generated at test time (tests only).
+rcgen = "0.14"
 
 # Panicking on bad input is a bug in a tool people trust with their mail.
 # Tests may unwrap; see the cfg_attr at the top of each crate.

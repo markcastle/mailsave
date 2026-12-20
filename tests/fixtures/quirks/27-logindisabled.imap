@@ -1,0 +1,3 @@
+# A plaintext port before STARTTLS: LOGINDISABLED and no SASL mechanism (spec SEC-8). The client must not send LOGIN.
+# scenario: login
+S: * OK [CAPABILITY IMAP4rev1 STARTTLS LOGINDISABLED] fake ready

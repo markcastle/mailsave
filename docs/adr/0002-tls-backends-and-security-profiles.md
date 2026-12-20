@@ -312,6 +312,13 @@ jobs:
 
 The full file adds the strict-only size build, the macOS universal and Rosetta step, and the artifact upload. When it passes, move the probe matrix into `mailsave-core`'s integration tests (servers started by the test harness) so the classification table stays tested on every platform.
 
+## Added 19 December 2026: two things that changed under the decision
+
+- **`openssl-sys` 0.9.119 and `openssl` 0.10.83 silently move the vendored build to OpenSSL 4.** From those releases on, the `vendored` feature pulls `openssl-src` 400.x, which is OpenSSL 4, not the 3.5 LTS line this ADR chose and tested. Nothing in the build says so; the tests of the legacy backend are what noticed. The workspace `Cargo.toml` therefore pins `openssl = "=0.10.82"`, `openssl-sys = "=0.9.118"` and `openssl-src = "=300.5.5"` exactly. Moving to OpenSSL 4 is a new decision that needs the whole legacy server matrix run again, because OpenSSL 4 removes more of what old servers need.
+- **rustls has deprecated its `ring` crypto provider.** The workspace still selects `ring` explicitly, as decided here, and the deprecation shows only as a warning that the test support silences. Which provider replaces it (`aws-lc-rs` is the upstream default) affects build tools on Windows and the licence list, so the choice is deferred and listed in `docs/STATUS.md`.
+
+The macOS behaviour that the first CI run exposed is now handled: macOS refuses a server certificate issued on or after 1 July 2019 that is valid for more than 825 days, even under a root the caller trusts, and reports only a generic failure. The certificate inspection names it (`CertificateProblem::ValidityTooLong`), so the connection test explains it and suggests pinning.
+
 ## Not tested, and why
 
 - Windows and macOS: only Linux is available in this environment. See the previous section.

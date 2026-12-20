@@ -7,6 +7,9 @@ name: CI
 #                the install scripts
 #   test         every Rust test on Windows, macOS and Linux
 #   tooling      the release tooling's own tests (xtask, the updater, the CLI)
+#   mail-server  the tests that need a real mail server (a throwaway Dovecot
+#                on this runner) or a real credential store (a headless
+#                keyring); everywhere else they are reported as ignored
 #   screens      frontend lint, type check, unit tests and build
 #   audit        known vulnerabilities in Rust and npm dependencies
 #   coverage     fails under 90% of lines (the desktop shell excluded)
@@ -62,6 +65,10 @@ jobs:
       - run: npm run ui:build
       - run: cargo fmt --all -- --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      # The window's TypeScript types are generated from the Rust DTOs and
+      # its test fixtures from real engine output; both fail here if stale.
+      - run: cargo test --locked -p mailsave-app --lib generated_types
+      - run: cargo test --locked -p mailsave-app --test accounts_commands
       # The open source licences the app shows are made from the lock files,
       # and must be made again when a dependency changes.
       - run: cargo xtask licences --check
@@ -115,6 +122,44 @@ jobs:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo test --locked -p xtask -p mailsave-update -p mailsave-cli
+
+  # Some tests only mean something against the real thing. They are marked
+  # `#[ignore]` so that a plain `cargo test` never reports them as passed
+  # without having run; this job gives them what they need and runs them.
+  # Everything is on this runner's loopback interface, with the two
+  # synthetic users the start script creates. No outside mail server is
+  # ever contacted.
+  mail-server:
+    name: real mail server and keyring tests
+    runs-on: ubuntu-22.04
+    env:
+      MAILSAVE_TEST_DOVECOT: 127.0.0.1:11143
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master, 2026-12
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Install Dovecot and a headless keyring
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends dovecot-imapd gnome-keyring dbus-x11
+      # Root, because Dovecot's master process drops to its own unprivileged
+      # user by itself. The server listens on 127.0.0.1:11143 only.
+      - name: Start the throwaway Dovecot
+        run: sudo tests/servers/dovecot/start.sh
+      - name: The IMAP adapter against Dovecot
+        run: cargo test --locked -p mailsave-core --test imap_dovecot -- --ignored
+      - name: The mailsave program against Dovecot (A01, A26)
+        run: cargo test --locked -p mailsave-cli --test cli_dovecot -- --ignored
+      # ADR 0003's recipe: a session bus for this one command, and a login
+      # keyring unlocked with a throwaway password.
+      - name: The credential store contract against a real keyring
+        run: >-
+          dbus-run-session -- sh -c
+          'echo -n test | gnome-keyring-daemon --unlock --components=secrets >/dev/null;
+          cargo test --locked -p mailsave-core --test credentials_store -- --ignored'
+      - name: Dovecot's log, if anything failed
+        if: failure()
+        run: sudo cat /tmp/mailsave-test-dovecot/dovecot.log || true
 
   screens:
     name: screens (lint, types, unit tests, build)
@@ -197,6 +242,12 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # Git Bash brings its own Perl, which lacks modules OpenSSL's build
+      # needs. Strawberry Perl, already on the runner, has them. The engine's
+      # legacy TLS backend builds OpenSSL from source (ADR 0002).
+      - name: Use a full Perl for the OpenSSL build (Windows)
+        if: runner.os == 'Windows'
+        run: echo "OPENSSL_SRC_PERL=C:/Strawberry/perl/bin/perl.exe" >> "$GITHUB_ENV"
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master, 2026-12
         with:
           toolchain: ${{ env.RUST_TOOLCHAIN }}

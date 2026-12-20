@@ -15,7 +15,31 @@ workspace = true
 name = "mailsave"
 path = "src/main.rs"
 
+[features]
+default = ["legacy-tls"]
+# The Legacy TLS backend of the engine (vendored OpenSSL). Without it,
+# accounts on the Legacy TLS profile fail with a clear message.
+legacy-tls = ["mailsave-core/legacy-tls"]
+
 [dependencies]
 clap.workspace = true
+mailsave-core.workspace = true
 mailsave-update.workspace = true
+rpassword.workspace = true
+serde.workspace = true
 serde_json.workspace = true
+# The one async runtime of the command line: started here, never in the
+# engine. "signal" is for stopping an inventory with Ctrl-C.
+tokio = { workspace = true, features = ["rt", "net", "time", "signal", "macros"] }
+
+[dev-dependencies]
+tempfile.workspace = true
+# The end-to-end tests run the real program against servers started inside
+# the test process, using the engine's TLS test support
+# (crates/mailsave-core/tests/tls_support).
+rcgen.workspace = true
+rustls.workspace = true
+tokio-rustls.workspace = true
+openssl.workspace = true
+tokio-openssl.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "io-util", "macros", "net", "time"] }

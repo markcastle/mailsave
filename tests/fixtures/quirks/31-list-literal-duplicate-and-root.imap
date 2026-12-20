@@ -1,0 +1,14 @@
+# LIST with a name sent as a literal, the same folder listed twice, "inbox" in lower case and the empty root name.
+# scenario: list
+S: * OK [CAPABILITY IMAP4rev1] fake ready
+C: LOGIN
+S: {tag} OK logged in
+C: LIST
+S: * LIST (\HasNoChildren) "." inbox
+S: * LIST (\HasNoChildren) "." {len:next}
+SR: INBOX.He said "hi"
+S: 
+S: * LIST (\HasNoChildren) "." "INBOX.Sent"
+S: * LIST (\HasNoChildren \Marked) "." "INBOX.Sent"
+S: * LIST (\Noselect) "." ""
+S: {tag} OK list done

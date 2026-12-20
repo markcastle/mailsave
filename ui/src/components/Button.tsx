@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, ReactNode } from 'react'
+import type { ComponentProps, ReactNode } from 'react'
 
 type Variant = 'primary' | 'secondary' | 'link'
 
@@ -10,7 +10,7 @@ const look: Record<Variant, string> = {
   link: 'rounded-sm text-sm font-medium text-link underline underline-offset-2 hover:no-underline',
 }
 
-interface ButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'disabled'> {
+interface ButtonProps extends Omit<ComponentProps<'button'>, 'disabled'> {
   variant?: Variant
   /**
    * The action exists but cannot be used now. Unlike `disabled`, the

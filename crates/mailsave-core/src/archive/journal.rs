@@ -44,7 +44,7 @@
 //! fatal: a recovery tool should recover what it can.
 
 use std::fs::{File, OpenOptions};
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -349,8 +349,12 @@ impl JournalWriter {
     /// Creates the journal file for a new run. Fails if it exists: a journal
     /// is never reopened or replaced.
     pub(crate) fn create(path: &Path) -> Result<Self, ArchiveError> {
+        // Opened for writing, not in append mode: on Windows an append-only
+        // handle may not shorten the file, and `truncate_to` has to. The file
+        // is new and this writer is its only one, so writes still land at
+        // the end; `truncate_to` moves the position back with the length.
         let file = OpenOptions::new()
-            .append(true)
+            .write(true)
             .create_new(true)
             .open(path)
             .map_err(io_error("create the journal", path))?;
@@ -385,6 +389,7 @@ impl JournalWriter {
         let written = self.file.write_all(&line).and_then(|()| self.file.sync_data());
         if let Err(error) = written {
             let _ = self.file.set_len(before);
+            let _ = self.file.seek(SeekFrom::Start(before));
             return Err(io_error("write the journal", &self.path)(error));
         }
         self.length = before + line.len() as u64;
@@ -396,6 +401,7 @@ impl JournalWriter {
     pub(crate) fn truncate_to(&mut self, length: u64) -> Result<(), ArchiveError> {
         self.file
             .set_len(length)
+            .and_then(|()| self.file.seek(SeekFrom::Start(length)).map(|_| ()))
             .and_then(|()| self.file.sync_data())
             .map_err(io_error("correct the journal", &self.path))?;
         self.length = length;

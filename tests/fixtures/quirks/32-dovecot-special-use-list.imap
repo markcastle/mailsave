@@ -1,0 +1,21 @@
+# Observed from Dovecot 2.3.21 on 2026-12-19: AUTHENTICATE PLAIN, NAMESPACE, then LIST with SPECIAL-USE attributes on plain LIST, a never-created parent and a modified UTF-7 name sent as an atom.
+# scenario: list
+S: * OK [CAPABILITY IMAP4rev1 SASL-IR LOGIN-REFERRALS ID ENABLE IDLE LITERAL+ AUTH=PLAIN AUTH=LOGIN AUTH=CRAM-MD5] Dovecot (Ubuntu) ready.
+C: AUTHENTICATE PLAIN
+S: + 
+CL: (base64 of NUL user NUL password)
+S: {tag} OK [CAPABILITY IMAP4rev1 SASL-IR LOGIN-REFERRALS ID ENABLE IDLE SORT SORT=DISPLAY THREAD=REFERENCES THREAD=REFS THREAD=ORDEREDSUBJECT MULTIAPPEND URL-PARTIAL CATENATE UNSELECT CHILDREN NAMESPACE UIDPLUS LIST-EXTENDED I18NLEVEL=1 CONDSTORE QRESYNC ESEARCH ESORT SEARCHRES WITHIN CONTEXT=SEARCH LIST-STATUS BINARY MOVE SNIPPET=FUZZY PREVIEW=FUZZY PREVIEW STATUS=SIZE SAVEDATE LITERAL+ NOTIFY SPECIAL-USE] Logged in
+C: NAMESPACE
+S: * NAMESPACE (("" "/")) NIL NIL
+S: {tag} OK Namespace completed (0.001 + 0.000 secs).
+C: LIST "" *
+S: * LIST (\Noselect \HasChildren) "/" Projects
+S: * LIST (\HasNoChildren) "/" Projects/Entw&APw-rfe
+S: * LIST (\HasNoChildren) "/" Projects/2026
+S: * LIST (\HasNoChildren \Sent) "/" Sent
+S: * LIST (\HasNoChildren) "/" "A01 Bob Only"
+S: * LIST (\HasNoChildren \Drafts) "/" Drafts
+S: * LIST (\HasNoChildren \Trash) "/" Trash
+S: * LIST (\HasNoChildren \Junk) "/" Junk
+S: * LIST (\HasNoChildren) "/" INBOX
+S: {tag} OK List completed (0.001 + 0.000 secs).

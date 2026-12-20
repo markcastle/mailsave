@@ -1,0 +1,12 @@
+# UIDVALIDITY 0 and UIDNEXT 0 on EXAMINE. RFC 3501 requires both to be non-zero; old servers send zero (spec LG-7, IM-3).
+# scenario: examine
+S: * OK [CAPABILITY IMAP4rev1] fake ready
+C: LOGIN
+S: {tag} OK logged in
+C: EXAMINE
+S: * 3 EXISTS
+S: * 0 RECENT
+S: * OK [UIDVALIDITY 0] UIDs are not stable here
+S: * OK [UIDNEXT 0] next UID unknown
+S: * XVENDOR something nobody defined
+S: {tag} OK [READ-ONLY] examined

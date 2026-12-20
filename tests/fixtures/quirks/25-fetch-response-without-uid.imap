@@ -1,0 +1,15 @@
+# The FETCH response to a UID FETCH has no UID item, and names the body RFC822 instead of BODY[]. Seen from very old servers.
+# scenario: fetch
+# expect-body: From: a@example.test\r\n\r\nbody\r\n
+S: * OK [CAPABILITY IMAP4rev1] fake ready
+C: LOGIN
+S: {tag} OK logged in
+C: EXAMINE
+S: * 1 EXISTS
+S: * OK [UIDVALIDITY 42] UIDs valid
+S: {tag} OK [READ-ONLY] examined
+C: FETCH
+S: * 1 FETCH (FLAGS (\Answered) RFC822 {len:next}
+SR: From: a@example.test\r\n\r\nbody\r\n
+S: )
+S: {tag} OK fetch done

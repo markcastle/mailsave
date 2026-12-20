@@ -183,6 +183,15 @@ These are not provided by the chosen crates, or are provided in a form MailSave 
 10. **Special-use mapping.** imap-types returns `\Drafts`, `\Sent` and so on as `Extension` atoms; mapping them to roles (IM-12) is the adapter's job.
 11. **Redaction.** `discarded_bytes` arrive wrapped in `Secret`; diagnostic transcripts (LG-9) must keep literals and credentials out.
 
+## Added 19 December 2026: what building the adapter showed
+
+Two facts about `imap-next` 0.3.4 that the spike did not cover, found while writing `mailsave_core::imap` and covered by its tests:
+
+- **Raw commands between `imap-next` commands work** (point 8 above). The adapter writes `XLIST "" "*"` as fixed text on the stream between two library commands and reads the answer through the library's receive side. `LIST (SPECIAL-USE)` is not needed: special-use attributes arrive on the plain `LIST` response from the servers tested.
+- **A tagged `NO`, or a completion line that does not parse, that arrives before a literal has been fully sent leaves the library's send queue stuck.** The library keeps waiting for the continuation request that will now never come, and the next command is never sent. The driver does not try to repair this: it marks the session as unusable and the caller opens a new one. This matters for `LOGIN` with a literal password today and for `APPEND` later, where a refusal before the message was sent must end the connection, with the outcome known (nothing was appended).
+
+A third fact concerns logging, not the protocol: the library emits every protocol fragment as a `tracing` event at TRACE level, sign-in commands and message bodies included. MailSave removes TRACE events at compile time (`tracing`'s `max_level_debug` features, set in the workspace `Cargo.toml`) and has a test that fails if that changes. See AGENTS.md, "Safety rules".
+
 ## Not tested, and why
 
 - TLS 1.0 and 1.1 against a legacy server: that is spike 2. Here OpenSSL was only shown to work as a stream for both libraries against a modern Dovecot.

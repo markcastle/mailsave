@@ -9,10 +9,12 @@
 //! Every message is written for the person using the app: it says what
 //! happened and, where there is something they can do, what that is.
 
-use crate::accounts::AccountError;
+use crate::accounts::{AccountError, AccountServiceError};
 use crate::archive::ArchiveError;
 use crate::clock::TimeError;
+use crate::credentials::CredentialError;
 use crate::ids::IdError;
+use crate::persistence::PersistenceError;
 use crate::security::ProfileError;
 
 /// Any failure from this crate, grouped by the module it came from.
@@ -33,6 +35,34 @@ pub enum Error {
     /// An archive operation failed. See [`ArchiveError`].
     #[error(transparent)]
     Archive(#[from] ArchiveError),
+    /// A connection could not be secured as its profile asks. See [`crate::tls::TlsError`].
+    #[error(transparent)]
+    Tls(#[from] crate::tls::TlsError),
+    /// The application database failed. See [`PersistenceError`].
+    #[error(transparent)]
+    Persistence(#[from] PersistenceError),
+    /// A credential store failed. See [`CredentialError`].
+    #[error(transparent)]
+    Credential(#[from] CredentialError),
+    /// An account use case failed. See [`AccountServiceError`].
+    #[error(transparent)]
+    AccountService(#[from] AccountServiceError),
+    /// Talking to a mail server failed. See [`crate::imap::ImapError`].
+    #[error(transparent)]
+    Imap(#[from] crate::imap::ImapError),
+    /// A connection stopped at one of its phases. See
+    /// [`crate::connection::ConnectionFailure`].
+    #[error(transparent)]
+    Connection(#[from] crate::connection::ConnectionFailure),
+}
+
+impl From<crate::connection::ConnectionError> for Error {
+    fn from(error: crate::connection::ConnectionError) -> Self {
+        match error {
+            crate::connection::ConnectionError::Account(error) => Self::AccountService(error),
+            crate::connection::ConnectionError::Failed(failure) => Self::Connection(failure),
+        }
+    }
 }
 
 /// Shorthand for results that use the crate-wide [`Error`].
@@ -57,5 +87,15 @@ mod tests {
         assert!(matches!(account, Error::Account(_)));
         let archive: Error = ArchiveError::NoActiveRun.into();
         assert!(matches!(archive, Error::Archive(_)));
+        let persistence: Error = PersistenceError::NoDataDirectory.into();
+        assert!(matches!(persistence, Error::Persistence(_)));
+        let credential: Error = CredentialError::Unavailable { detail: "x".to_owned() }.into();
+        assert!(matches!(credential, Error::Credential(_)));
+        let service: Error = AccountServiceError::JobsRunning {
+            name: "a".to_owned(),
+            count: 1,
+        }
+        .into();
+        assert!(matches!(service, Error::AccountService(_)));
     }
 }

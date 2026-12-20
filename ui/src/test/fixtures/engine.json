@@ -1,0 +1,1925 @@
+{
+  "accountList": [
+    {
+      "acknowledgedAt": "2026-12-19T10:00:00Z",
+      "authMode": "password",
+      "clientId": null,
+      "createdAt": "2026-12-19T10:00:00Z",
+      "displayName": "Old box",
+      "emailLabel": "ada@old.example",
+      "host": "127.0.0.1",
+      "id": "00000000-0000-4000-8000-000000000001",
+      "lastTest": {
+        "failedPhase": null,
+        "succeeded": true,
+        "testedAt": "2026-12-19T10:00:00Z"
+      },
+      "pinnedFingerprint": null,
+      "port": 11143,
+      "secretStorage": "credential_store",
+      "securityProfile": "plaintext",
+      "tenantId": null,
+      "transport": "plaintext",
+      "updatedAt": "2026-12-19T10:00:00Z",
+      "username": "ada",
+      "weakSecurity": true
+    }
+  ],
+  "accountListMixed": [
+    {
+      "acknowledgedAt": null,
+      "authMode": "password",
+      "clientId": null,
+      "createdAt": "2026-12-19T10:00:00Z",
+      "displayName": "Gone",
+      "emailLabel": null,
+      "host": "127.0.0.1",
+      "id": "00000000-0000-4000-8000-000000000002",
+      "lastTest": {
+        "failedPhase": "tcp",
+        "succeeded": false,
+        "testedAt": "2026-12-19T10:00:00Z"
+      },
+      "pinnedFingerprint": null,
+      "port": 11148,
+      "secretStorage": "credential_store",
+      "securityProfile": "strict",
+      "tenantId": null,
+      "transport": "implicit_tls",
+      "updatedAt": "2026-12-19T10:00:00Z",
+      "username": "ada",
+      "weakSecurity": false
+    },
+    {
+      "acknowledgedAt": null,
+      "authMode": "password",
+      "clientId": null,
+      "createdAt": "2026-12-19T10:00:00Z",
+      "displayName": "Home server",
+      "emailLabel": null,
+      "host": "127.0.0.1",
+      "id": "00000000-0000-4000-8000-000000000003",
+      "lastTest": {
+        "failedPhase": "tls",
+        "succeeded": false,
+        "testedAt": "2026-12-19T10:00:00Z"
+      },
+      "pinnedFingerprint": "A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1",
+      "port": 11146,
+      "secretStorage": "credential_store",
+      "securityProfile": "pinned",
+      "tenantId": null,
+      "transport": "implicit_tls",
+      "updatedAt": "2026-12-19T10:00:00Z",
+      "username": "ada",
+      "weakSecurity": false
+    },
+    {
+      "acknowledgedAt": null,
+      "authMode": "password",
+      "clientId": null,
+      "createdAt": "2026-12-19T10:00:00Z",
+      "displayName": "Museum",
+      "emailLabel": null,
+      "host": "127.0.0.1",
+      "id": "00000000-0000-4000-8000-000000000004",
+      "lastTest": {
+        "failedPhase": "tls",
+        "succeeded": false,
+        "testedAt": "2026-12-19T10:00:00Z"
+      },
+      "pinnedFingerprint": null,
+      "port": 11147,
+      "secretStorage": "credential_store",
+      "securityProfile": "strict",
+      "tenantId": null,
+      "transport": "implicit_tls",
+      "updatedAt": "2026-12-19T10:00:00Z",
+      "username": "ada",
+      "weakSecurity": false
+    },
+    {
+      "acknowledgedAt": null,
+      "authMode": "password",
+      "clientId": null,
+      "createdAt": "2026-12-19T10:00:00Z",
+      "displayName": "No STARTTLS",
+      "emailLabel": null,
+      "host": "127.0.0.1",
+      "id": "00000000-0000-4000-8000-000000000005",
+      "lastTest": {
+        "failedPhase": "tls",
+        "succeeded": false,
+        "testedAt": "2026-12-19T10:00:00Z"
+      },
+      "pinnedFingerprint": null,
+      "port": 11149,
+      "secretStorage": "credential_store",
+      "securityProfile": "strict",
+      "tenantId": null,
+      "transport": "starttls",
+      "updatedAt": "2026-12-19T10:00:00Z",
+      "username": "ada",
+      "weakSecurity": false
+    },
+    {
+      "acknowledgedAt": "2026-12-19T10:00:00Z",
+      "authMode": "password",
+      "clientId": null,
+      "createdAt": "2026-12-19T10:00:00Z",
+      "displayName": "Old box",
+      "emailLabel": "ada@old.example",
+      "host": "127.0.0.1",
+      "id": "00000000-0000-4000-8000-000000000001",
+      "lastTest": {
+        "failedPhase": null,
+        "succeeded": true,
+        "testedAt": "2026-12-19T10:00:00Z"
+      },
+      "pinnedFingerprint": null,
+      "port": 11143,
+      "secretStorage": "credential_store",
+      "securityProfile": "plaintext",
+      "tenantId": null,
+      "transport": "plaintext",
+      "updatedAt": "2026-12-19T10:00:00Z",
+      "username": "ada",
+      "weakSecurity": true
+    }
+  ],
+  "diagnosis": {
+    "outcome": "diagnosed",
+    "report": {
+      "account": {
+        "exposure": null,
+        "id": "00000000-0000-4000-8000-000000000004",
+        "name": "Museum",
+        "securityProfile": "strict",
+        "securityProfileName": "Strict",
+        "server": "127.0.0.1:11147",
+        "weakSecurity": false
+      },
+      "certificate": {
+        "issuer": "CN=localhost",
+        "keyAlgorithm": "RSA",
+        "keyBits": 2048,
+        "names": [
+          "localhost",
+          "127.0.0.1"
+        ],
+        "notAfter": "2027-03-19T10:00:00Z",
+        "notBefore": "2026-12-18T10:00:00Z",
+        "selfSigned": true,
+        "sha256Fingerprint": "A2:A2:A2:A2:A2:A2:A2:A2:A2:A2:A2:A2:A2:A2:A2:A2:A2:A2:A2:A2:A2:A2:A2:A2:A2:A2:A2:A2:A2:A2:A2:A2",
+        "signatureAlgorithm": "sha256WithRSAEncryption",
+        "subject": "CN=localhost"
+      },
+      "certificateProblems": [
+        "self_signed"
+      ],
+      "cipherSuite": "TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA",
+      "needsLegacyTls": true,
+      "tlsVersion": "TLS 1.0"
+    }
+  },
+  "errorAccountNotFound": {
+    "code": "accountNotFound",
+    "correlationId": "00000000-0000-4000-8000-000000000006",
+    "message": "No saved account has the ID 00000000-0000-4000-8000-000000000012; it may have been removed in another window.",
+    "retryable": false,
+    "suggestedAction": "The account list has been refreshed; pick the account again."
+  },
+  "errorAcknowledgementRequired": {
+    "code": "acknowledgementRequired",
+    "correlationId": "00000000-0000-4000-8000-000000000007",
+    "message": "This connection is not encrypted. Your password and all of your mail cross the network in a form that anyone on the path can read. Use it only for a server with no working encryption, and change the account's password afterwards. Nothing was saved. Confirm that you understand to choose it.",
+    "retryable": false,
+    "suggestedAction": null
+  },
+  "errorCertificateChanged": {
+    "code": "certificateChanged",
+    "correlationId": "00000000-0000-4000-8000-000000000008",
+    "message": "Nothing was pinned: the server now presents a different certificate (SHA-256 A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1).",
+    "retryable": false,
+    "suggestedAction": "Look at the certificate again before you decide."
+  },
+  "errorCredentialStoreUnavailable": {
+    "code": "credentialStoreUnavailable",
+    "correlationId": "00000000-0000-4000-8000-000000000009",
+    "message": "The system credential store is not available (the collection is locked). Unlock it or start it and try again, or keep the password for this session only and enter it again next time.",
+    "retryable": true,
+    "suggestedAction": "Unlock or start your system's credential store and try again, or choose to keep the password only until MailSave closes."
+  },
+  "errorInvalidAccount": {
+    "code": "invalidAccount",
+    "correlationId": "00000000-0000-4000-8000-000000000010",
+    "message": "The display name is not valid: it must not be empty.",
+    "retryable": false,
+    "suggestedAction": null
+  },
+  "foldersCancelled": {
+    "outcome": "listed",
+    "report": {
+      "account": {
+        "exposure": "This connection is not encrypted. Your password and all of your mail cross the network in a form that anyone on the path can read. Use it only for a server with no working encryption, and change the account's password afterwards.",
+        "id": "00000000-0000-4000-8000-000000000011",
+        "name": "Projects box",
+        "securityProfile": "plaintext",
+        "securityProfileName": "Plaintext",
+        "server": "127.0.0.1:11152",
+        "weakSecurity": true
+      },
+      "cancelled": true,
+      "commands": {
+        "readOnly": true,
+        "sent": [
+          {
+            "command": "LOGIN",
+            "count": 1
+          },
+          {
+            "command": "LIST",
+            "count": 1
+          },
+          {
+            "command": "EXAMINE",
+            "count": 1
+          },
+          {
+            "command": "UID FETCH",
+            "count": 2
+          },
+          {
+            "command": "LOGOUT",
+            "count": 1
+          }
+        ],
+        "violations": []
+      },
+      "complete": false,
+      "folders": [
+        {
+          "attributes": [
+            "\\HasNoChildren"
+          ],
+          "delimiter": "/",
+          "depth": 0,
+          "displayName": "INBOX",
+          "inventory": {
+            "announcedBytes": 1234,
+            "error": null,
+            "messages": 2,
+            "messagesWithoutSize": 0,
+            "quirks": [],
+            "readOnlyConfirmed": true,
+            "state": "scanned",
+            "uidNext": 8,
+            "uidValidity": 42,
+            "undescribed": 0
+          },
+          "nameEncoding": "modified_utf7",
+          "namespace": "personal",
+          "role": null,
+          "roleSource": null,
+          "selectable": true,
+          "wireNameHex": "494e424f58"
+        },
+        {
+          "attributes": [
+            "\\HasChildren",
+            "\\Noselect"
+          ],
+          "delimiter": "/",
+          "depth": 0,
+          "displayName": "Projects",
+          "inventory": {
+            "announcedBytes": 0,
+            "error": null,
+            "messages": 0,
+            "messagesWithoutSize": 0,
+            "quirks": [],
+            "readOnlyConfirmed": null,
+            "state": "not_selectable",
+            "uidNext": null,
+            "uidValidity": null,
+            "undescribed": 0
+          },
+          "nameEncoding": "modified_utf7",
+          "namespace": "personal",
+          "role": null,
+          "roleSource": null,
+          "selectable": false,
+          "wireNameHex": "50726f6a65637473"
+        },
+        {
+          "attributes": [
+            "\\HasNoChildren"
+          ],
+          "delimiter": "/",
+          "depth": 1,
+          "displayName": "Projects/Alpha",
+          "inventory": {
+            "announcedBytes": 0,
+            "error": null,
+            "messages": 0,
+            "messagesWithoutSize": 0,
+            "quirks": [],
+            "readOnlyConfirmed": null,
+            "state": "cancelled",
+            "uidNext": null,
+            "uidValidity": null,
+            "undescribed": 0
+          },
+          "nameEncoding": "modified_utf7",
+          "namespace": "personal",
+          "role": null,
+          "roleSource": null,
+          "selectable": true,
+          "wireNameHex": "50726f6a656374732f416c706861"
+        },
+        {
+          "attributes": [
+            "\\HasNoChildren",
+            "\\Sent"
+          ],
+          "delimiter": "/",
+          "depth": 0,
+          "displayName": "été",
+          "inventory": {
+            "announcedBytes": 0,
+            "error": null,
+            "messages": 0,
+            "messagesWithoutSize": 0,
+            "quirks": [],
+            "readOnlyConfirmed": null,
+            "state": "cancelled",
+            "uidNext": null,
+            "uidValidity": null,
+            "undescribed": 0
+          },
+          "nameEncoding": "modified_utf7",
+          "namespace": "personal",
+          "role": "sent",
+          "roleSource": "special_use",
+          "selectable": true,
+          "wireNameHex": "26414f6b2d7426414f6b2d"
+        },
+        {
+          "attributes": [
+            "\\HasNoChildren"
+          ],
+          "delimiter": "/",
+          "depth": 0,
+          "displayName": "Deleted Items",
+          "inventory": {
+            "announcedBytes": 0,
+            "error": null,
+            "messages": 0,
+            "messagesWithoutSize": 0,
+            "quirks": [],
+            "readOnlyConfirmed": null,
+            "state": "cancelled",
+            "uidNext": null,
+            "uidValidity": null,
+            "undescribed": 0
+          },
+          "nameEncoding": "modified_utf7",
+          "namespace": "personal",
+          "role": "trash",
+          "roleSource": "name_heuristic",
+          "selectable": true,
+          "wireNameHex": "44656c65746564204974656d73"
+        }
+      ],
+      "quirks": [],
+      "security": {
+        "certificate": null,
+        "cipherSuite": null,
+        "encrypted": false,
+        "profile": "plaintext",
+        "tlsLibrary": null,
+        "tlsVersion": null,
+        "transport": "plaintext"
+      },
+      "totals": {
+        "announcedBytes": 1234,
+        "foldersFailed": 0,
+        "foldersNotScanned": 3,
+        "foldersScanned": 1,
+        "messages": 2
+      }
+    }
+  },
+  "foldersCounted": {
+    "outcome": "listed",
+    "report": {
+      "account": {
+        "exposure": "This connection is not encrypted. Your password and all of your mail cross the network in a form that anyone on the path can read. Use it only for a server with no working encryption, and change the account's password afterwards.",
+        "id": "00000000-0000-4000-8000-000000000001",
+        "name": "Old box",
+        "securityProfile": "plaintext",
+        "securityProfileName": "Plaintext",
+        "server": "127.0.0.1:11143",
+        "weakSecurity": true
+      },
+      "cancelled": false,
+      "commands": {
+        "readOnly": true,
+        "sent": [
+          {
+            "command": "LOGIN",
+            "count": 1
+          },
+          {
+            "command": "CAPABILITY",
+            "count": 1
+          },
+          {
+            "command": "LIST",
+            "count": 1
+          },
+          {
+            "command": "EXAMINE",
+            "count": 1
+          },
+          {
+            "command": "LOGOUT",
+            "count": 1
+          }
+        ],
+        "violations": []
+      },
+      "complete": true,
+      "folders": [
+        {
+          "attributes": [
+            "\\HasNoChildren"
+          ],
+          "delimiter": "/",
+          "depth": 0,
+          "displayName": "INBOX",
+          "inventory": {
+            "announcedBytes": 0,
+            "error": null,
+            "messages": 0,
+            "messagesWithoutSize": 0,
+            "quirks": [],
+            "readOnlyConfirmed": true,
+            "state": "scanned",
+            "uidNext": null,
+            "uidValidity": 1,
+            "undescribed": 0
+          },
+          "nameEncoding": "modified_utf7",
+          "namespace": "personal",
+          "role": null,
+          "roleSource": null,
+          "selectable": true,
+          "wireNameHex": "494e424f58"
+        }
+      ],
+      "quirks": [],
+      "security": {
+        "certificate": null,
+        "cipherSuite": null,
+        "encrypted": false,
+        "profile": "plaintext",
+        "tlsLibrary": null,
+        "tlsVersion": null,
+        "transport": "plaintext"
+      },
+      "totals": {
+        "announcedBytes": 0,
+        "foldersFailed": 0,
+        "foldersNotScanned": 0,
+        "foldersScanned": 1,
+        "messages": 0
+      }
+    }
+  },
+  "foldersFailed": {
+    "failure": {
+      "certificate": null,
+      "certificateProblems": [],
+      "code": "connection_refused",
+      "message": "Stopped while connecting: 127.0.0.1:11148 refused the connection: nothing is accepting connections on that port.",
+      "phase": "tcp",
+      "pinnedFingerprint": null,
+      "remedy": "Check the port (993 is usual for IMAP with TLS, 143 with STARTTLS or without encryption) and that the server offers IMAP.",
+      "suggestion": null
+    },
+    "outcome": "failed"
+  },
+  "foldersListed": {
+    "outcome": "listed",
+    "report": {
+      "account": {
+        "exposure": "This connection is not encrypted. Your password and all of your mail cross the network in a form that anyone on the path can read. Use it only for a server with no working encryption, and change the account's password afterwards.",
+        "id": "00000000-0000-4000-8000-000000000001",
+        "name": "Old box",
+        "securityProfile": "plaintext",
+        "securityProfileName": "Plaintext",
+        "server": "127.0.0.1:11143",
+        "weakSecurity": true
+      },
+      "cancelled": false,
+      "commands": {
+        "readOnly": true,
+        "sent": [
+          {
+            "command": "LOGIN",
+            "count": 1
+          },
+          {
+            "command": "CAPABILITY",
+            "count": 1
+          },
+          {
+            "command": "LIST",
+            "count": 1
+          },
+          {
+            "command": "LOGOUT",
+            "count": 1
+          }
+        ],
+        "violations": []
+      },
+      "complete": true,
+      "folders": [
+        {
+          "attributes": [
+            "\\HasNoChildren"
+          ],
+          "delimiter": "/",
+          "depth": 0,
+          "displayName": "INBOX",
+          "inventory": null,
+          "nameEncoding": "modified_utf7",
+          "namespace": "personal",
+          "role": null,
+          "roleSource": null,
+          "selectable": true,
+          "wireNameHex": "494e424f58"
+        }
+      ],
+      "quirks": [],
+      "security": {
+        "certificate": null,
+        "cipherSuite": null,
+        "encrypted": false,
+        "profile": "plaintext",
+        "tlsLibrary": null,
+        "tlsVersion": null,
+        "transport": "plaintext"
+      },
+      "totals": null
+    }
+  },
+  "foldersTree": {
+    "outcome": "listed",
+    "report": {
+      "account": {
+        "exposure": "This connection is not encrypted. Your password and all of your mail cross the network in a form that anyone on the path can read. Use it only for a server with no working encryption, and change the account's password afterwards.",
+        "id": "00000000-0000-4000-8000-000000000011",
+        "name": "Projects box",
+        "securityProfile": "plaintext",
+        "securityProfileName": "Plaintext",
+        "server": "127.0.0.1:11150",
+        "weakSecurity": true
+      },
+      "cancelled": false,
+      "commands": {
+        "readOnly": true,
+        "sent": [
+          {
+            "command": "LOGIN",
+            "count": 1
+          },
+          {
+            "command": "LIST",
+            "count": 1
+          },
+          {
+            "command": "LOGOUT",
+            "count": 1
+          }
+        ],
+        "violations": []
+      },
+      "complete": true,
+      "folders": [
+        {
+          "attributes": [
+            "\\HasNoChildren"
+          ],
+          "delimiter": "/",
+          "depth": 0,
+          "displayName": "INBOX",
+          "inventory": null,
+          "nameEncoding": "modified_utf7",
+          "namespace": "personal",
+          "role": null,
+          "roleSource": null,
+          "selectable": true,
+          "wireNameHex": "494e424f58"
+        },
+        {
+          "attributes": [
+            "\\HasChildren",
+            "\\Noselect"
+          ],
+          "delimiter": "/",
+          "depth": 0,
+          "displayName": "Projects",
+          "inventory": null,
+          "nameEncoding": "modified_utf7",
+          "namespace": "personal",
+          "role": null,
+          "roleSource": null,
+          "selectable": false,
+          "wireNameHex": "50726f6a65637473"
+        },
+        {
+          "attributes": [
+            "\\HasNoChildren"
+          ],
+          "delimiter": "/",
+          "depth": 1,
+          "displayName": "Projects/Alpha",
+          "inventory": null,
+          "nameEncoding": "modified_utf7",
+          "namespace": "personal",
+          "role": null,
+          "roleSource": null,
+          "selectable": true,
+          "wireNameHex": "50726f6a656374732f416c706861"
+        },
+        {
+          "attributes": [
+            "\\HasNoChildren",
+            "\\Sent"
+          ],
+          "delimiter": "/",
+          "depth": 0,
+          "displayName": "été",
+          "inventory": null,
+          "nameEncoding": "modified_utf7",
+          "namespace": "personal",
+          "role": "sent",
+          "roleSource": "special_use",
+          "selectable": true,
+          "wireNameHex": "26414f6b2d7426414f6b2d"
+        },
+        {
+          "attributes": [
+            "\\HasNoChildren"
+          ],
+          "delimiter": "/",
+          "depth": 0,
+          "displayName": "Deleted Items",
+          "inventory": null,
+          "nameEncoding": "modified_utf7",
+          "namespace": "personal",
+          "role": "trash",
+          "roleSource": "name_heuristic",
+          "selectable": true,
+          "wireNameHex": "44656c65746564204974656d73"
+        }
+      ],
+      "quirks": [],
+      "security": {
+        "certificate": null,
+        "cipherSuite": null,
+        "encrypted": false,
+        "profile": "plaintext",
+        "tlsLibrary": null,
+        "tlsVersion": null,
+        "transport": "plaintext"
+      },
+      "totals": null
+    }
+  },
+  "foldersTreeCounted": {
+    "outcome": "listed",
+    "report": {
+      "account": {
+        "exposure": "This connection is not encrypted. Your password and all of your mail cross the network in a form that anyone on the path can read. Use it only for a server with no working encryption, and change the account's password afterwards.",
+        "id": "00000000-0000-4000-8000-000000000011",
+        "name": "Projects box",
+        "securityProfile": "plaintext",
+        "securityProfileName": "Plaintext",
+        "server": "127.0.0.1:11151",
+        "weakSecurity": true
+      },
+      "cancelled": false,
+      "commands": {
+        "readOnly": true,
+        "sent": [
+          {
+            "command": "LOGIN",
+            "count": 1
+          },
+          {
+            "command": "LIST",
+            "count": 1
+          },
+          {
+            "command": "EXAMINE",
+            "count": 4
+          },
+          {
+            "command": "UID FETCH",
+            "count": 4
+          },
+          {
+            "command": "LOGOUT",
+            "count": 1
+          }
+        ],
+        "violations": []
+      },
+      "complete": false,
+      "folders": [
+        {
+          "attributes": [
+            "\\HasNoChildren"
+          ],
+          "delimiter": "/",
+          "depth": 0,
+          "displayName": "INBOX",
+          "inventory": {
+            "announcedBytes": 1234,
+            "error": null,
+            "messages": 2,
+            "messagesWithoutSize": 0,
+            "quirks": [],
+            "readOnlyConfirmed": true,
+            "state": "scanned",
+            "uidNext": 8,
+            "uidValidity": 42,
+            "undescribed": 0
+          },
+          "nameEncoding": "modified_utf7",
+          "namespace": "personal",
+          "role": null,
+          "roleSource": null,
+          "selectable": true,
+          "wireNameHex": "494e424f58"
+        },
+        {
+          "attributes": [
+            "\\HasChildren",
+            "\\Noselect"
+          ],
+          "delimiter": "/",
+          "depth": 0,
+          "displayName": "Projects",
+          "inventory": {
+            "announcedBytes": 0,
+            "error": null,
+            "messages": 0,
+            "messagesWithoutSize": 0,
+            "quirks": [],
+            "readOnlyConfirmed": null,
+            "state": "not_selectable",
+            "uidNext": null,
+            "uidValidity": null,
+            "undescribed": 0
+          },
+          "nameEncoding": "modified_utf7",
+          "namespace": "personal",
+          "role": null,
+          "roleSource": null,
+          "selectable": false,
+          "wireNameHex": "50726f6a65637473"
+        },
+        {
+          "attributes": [
+            "\\HasNoChildren"
+          ],
+          "delimiter": "/",
+          "depth": 1,
+          "displayName": "Projects/Alpha",
+          "inventory": {
+            "announcedBytes": 0,
+            "error": "The folder \"Projects/Alpha\" could not be opened: the mailbox is locked by another process",
+            "messages": 0,
+            "messagesWithoutSize": 0,
+            "quirks": [],
+            "readOnlyConfirmed": null,
+            "state": "failed",
+            "uidNext": null,
+            "uidValidity": null,
+            "undescribed": 0
+          },
+          "nameEncoding": "modified_utf7",
+          "namespace": "personal",
+          "role": null,
+          "roleSource": null,
+          "selectable": true,
+          "wireNameHex": "50726f6a656374732f416c706861"
+        },
+        {
+          "attributes": [
+            "\\HasNoChildren",
+            "\\Sent"
+          ],
+          "delimiter": "/",
+          "depth": 0,
+          "displayName": "été",
+          "inventory": {
+            "announcedBytes": 0,
+            "error": null,
+            "messages": 0,
+            "messagesWithoutSize": 0,
+            "quirks": [],
+            "readOnlyConfirmed": true,
+            "state": "scanned",
+            "uidNext": null,
+            "uidValidity": 9,
+            "undescribed": 0
+          },
+          "nameEncoding": "modified_utf7",
+          "namespace": "personal",
+          "role": "sent",
+          "roleSource": "special_use",
+          "selectable": true,
+          "wireNameHex": "26414f6b2d7426414f6b2d"
+        },
+        {
+          "attributes": [
+            "\\HasNoChildren"
+          ],
+          "delimiter": "/",
+          "depth": 0,
+          "displayName": "Deleted Items",
+          "inventory": {
+            "announcedBytes": 512,
+            "error": null,
+            "messages": 1,
+            "messagesWithoutSize": 0,
+            "quirks": [],
+            "readOnlyConfirmed": true,
+            "state": "scanned",
+            "uidNext": null,
+            "uidValidity": 5,
+            "undescribed": 0
+          },
+          "nameEncoding": "modified_utf7",
+          "namespace": "personal",
+          "role": "trash",
+          "roleSource": "name_heuristic",
+          "selectable": true,
+          "wireNameHex": "44656c65746564204974656d73"
+        }
+      ],
+      "quirks": [],
+      "security": {
+        "certificate": null,
+        "cipherSuite": null,
+        "encrypted": false,
+        "profile": "plaintext",
+        "tlsLibrary": null,
+        "tlsVersion": null,
+        "transport": "plaintext"
+      },
+      "totals": {
+        "announcedBytes": 1746,
+        "foldersFailed": 1,
+        "foldersNotScanned": 0,
+        "foldersScanned": 3,
+        "messages": 3
+      }
+    }
+  },
+  "inspectionChanged": {
+    "accepted": false,
+    "account": {
+      "exposure": null,
+      "id": "00000000-0000-4000-8000-000000000003",
+      "name": "Home server",
+      "securityProfile": "pinned",
+      "securityProfileName": "Pinned certificate",
+      "server": "127.0.0.1:11146",
+      "weakSecurity": false
+    },
+    "certificate": {
+      "issuer": "CN=MailSave Test Root, O=MailSave tests",
+      "keyAlgorithm": "EC",
+      "keyBits": 384,
+      "names": [
+        "localhost",
+        "127.0.0.1"
+      ],
+      "notAfter": "2027-03-19T10:00:00Z",
+      "notBefore": "2026-12-18T10:00:00Z",
+      "selfSigned": false,
+      "sha256Fingerprint": "A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3",
+      "signatureAlgorithm": "ecdsa-with-SHA384",
+      "subject": "CN=localhost"
+    },
+    "failure": {
+      "certificate": {
+        "issuer": "CN=MailSave Test Root, O=MailSave tests",
+        "keyAlgorithm": "EC",
+        "keyBits": 384,
+        "names": [
+          "localhost",
+          "127.0.0.1"
+        ],
+        "notAfter": "2027-03-19T10:00:00Z",
+        "notBefore": "2026-12-18T10:00:00Z",
+        "selfSigned": false,
+        "sha256Fingerprint": "A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3",
+        "signatureAlgorithm": "ecdsa-with-SHA384",
+        "subject": "CN=localhost"
+      },
+      "certificateProblems": [],
+      "code": "certificate_changed",
+      "message": "Stopped while securing the connection: the server's certificate is not the one you accepted for this account. It may have been renewed, or someone may be intercepting the connection: confirm with the provider before accepting the new certificate.",
+      "phase": "tls",
+      "pinnedFingerprint": "A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1",
+      "remedy": "The certificate is not the one pinned for this account. Ask the provider whether it was renewed. Pin the new certificate only if you are sure; until then MailSave will not connect.",
+      "suggestion": {
+        "code": "review_changed_certificate",
+        "text": "The certificate is not the one pinned for this account. Ask the provider whether it was renewed. Pin the new certificate only if you are sure; until then MailSave will not connect."
+      }
+    },
+    "pinnableFingerprint": "A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3"
+  },
+  "inspectionSelfSigned": {
+    "accepted": false,
+    "account": {
+      "exposure": null,
+      "id": "00000000-0000-4000-8000-000000000003",
+      "name": "Home server",
+      "securityProfile": "strict",
+      "securityProfileName": "Strict",
+      "server": "127.0.0.1:11145",
+      "weakSecurity": false
+    },
+    "certificate": {
+      "issuer": "CN=localhost",
+      "keyAlgorithm": "EC",
+      "keyBits": 384,
+      "names": [
+        "localhost",
+        "127.0.0.1"
+      ],
+      "notAfter": "2027-03-19T10:00:00Z",
+      "notBefore": "2026-12-18T10:00:00Z",
+      "selfSigned": true,
+      "sha256Fingerprint": "A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1",
+      "signatureAlgorithm": "ecdsa-with-SHA384",
+      "subject": "CN=localhost"
+    },
+    "failure": {
+      "certificate": {
+        "issuer": "CN=localhost",
+        "keyAlgorithm": "EC",
+        "keyBits": 384,
+        "names": [
+          "localhost",
+          "127.0.0.1"
+        ],
+        "notAfter": "2027-03-19T10:00:00Z",
+        "notBefore": "2026-12-18T10:00:00Z",
+        "selfSigned": true,
+        "sha256Fingerprint": "A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1",
+        "signatureAlgorithm": "ecdsa-with-SHA384",
+        "subject": "CN=localhost"
+      },
+      "certificateProblems": [
+        "self_signed"
+      ],
+      "code": "certificate_rejected",
+      "message": "Stopped while securing the connection: the server's certificate was not accepted: it is self-signed. Check its details; if you trust it, you can pin this exact certificate.",
+      "phase": "tls",
+      "pinnedFingerprint": null,
+      "remedy": "If you recognise this certificate and trust it, you can pin it: MailSave will then accept exactly this certificate for this account and stop if the server ever presents another one.",
+      "suggestion": {
+        "code": "pin_certificate",
+        "text": "If you recognise this certificate and trust it, you can pin it: MailSave will then accept exactly this certificate for this account and stop if the server ever presents another one."
+      }
+    },
+    "pinnableFingerprint": "A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1"
+  },
+  "pinned": {
+    "acknowledgedAt": null,
+    "authMode": "password",
+    "clientId": null,
+    "createdAt": "2026-12-19T10:00:00Z",
+    "displayName": "Home server",
+    "emailLabel": null,
+    "host": "127.0.0.1",
+    "id": "00000000-0000-4000-8000-000000000003",
+    "lastTest": null,
+    "pinnedFingerprint": "A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1",
+    "port": 11145,
+    "secretStorage": "credential_store",
+    "securityProfile": "pinned",
+    "tenantId": null,
+    "transport": "implicit_tls",
+    "updatedAt": "2026-12-19T10:00:00Z",
+    "username": "ada",
+    "weakSecurity": false
+  },
+  "profileOptions": [
+    {
+      "choice": "strict",
+      "exposure": null,
+      "name": "Strict",
+      "weak": false
+    },
+    {
+      "choice": "legacy_tls",
+      "exposure": "This connection uses old encryption (TLS 1.0 or 1.1) that is known to be breakable. Someone on the network between you and the server may be able to read your password and your mail. Use it only for a server that offers nothing better, and change the account's password afterwards.",
+      "name": "Legacy TLS",
+      "weak": true
+    },
+    {
+      "choice": "plaintext",
+      "exposure": "This connection is not encrypted. Your password and all of your mail cross the network in a form that anyone on the path can read. Use it only for a server with no working encryption, and change the account's password afterwards.",
+      "name": "Plaintext",
+      "weak": true
+    }
+  ],
+  "progressCounted": {
+    "operationId": "count-1",
+    "progress": {
+      "folder": {
+        "attributes": [
+          "\\HasNoChildren"
+        ],
+        "delimiter": "/",
+        "depth": 0,
+        "displayName": "INBOX",
+        "inventory": {
+          "announcedBytes": 0,
+          "error": null,
+          "messages": 0,
+          "messagesWithoutSize": 0,
+          "quirks": [],
+          "readOnlyConfirmed": true,
+          "state": "scanned",
+          "uidNext": null,
+          "uidValidity": 1,
+          "undescribed": 0
+        },
+        "nameEncoding": "modified_utf7",
+        "namespace": "personal",
+        "role": null,
+        "roleSource": null,
+        "selectable": true,
+        "wireNameHex": "494e424f58"
+      },
+      "position": 1,
+      "stage": "counted",
+      "total": 1
+    },
+    "revision": 2
+  },
+  "progressCounting": {
+    "operationId": "count-1",
+    "progress": {
+      "folder": {
+        "attributes": [
+          "\\HasNoChildren"
+        ],
+        "delimiter": "/",
+        "depth": 0,
+        "displayName": "INBOX",
+        "inventory": null,
+        "nameEncoding": "modified_utf7",
+        "namespace": "personal",
+        "role": null,
+        "roleSource": null,
+        "selectable": true,
+        "wireNameHex": "494e424f58"
+      },
+      "position": 1,
+      "stage": "counting",
+      "total": 1
+    },
+    "revision": 1
+  },
+  "removed": {
+    "id": "00000000-0000-4000-8000-000000000012",
+    "warnings": []
+  },
+  "savedPlaintext": {
+    "account": {
+      "acknowledgedAt": "2026-12-19T10:00:00Z",
+      "authMode": "password",
+      "clientId": null,
+      "createdAt": "2026-12-19T10:00:00Z",
+      "displayName": "Old box",
+      "emailLabel": "ada@old.example",
+      "host": "127.0.0.1",
+      "id": "00000000-0000-4000-8000-000000000001",
+      "lastTest": null,
+      "pinnedFingerprint": null,
+      "port": 11143,
+      "secretStorage": "credential_store",
+      "securityProfile": "plaintext",
+      "tenantId": null,
+      "transport": "plaintext",
+      "updatedAt": "2026-12-19T10:00:00Z",
+      "username": "ada",
+      "weakSecurity": true
+    },
+    "warnings": []
+  },
+  "testAuthenticationFailed": {
+    "account": {
+      "exposure": "This connection is not encrypted. Your password and all of your mail cross the network in a form that anyone on the path can read. Use it only for a server with no working encryption, and change the account's password afterwards.",
+      "id": "00000000-0000-4000-8000-000000000001",
+      "name": "Old box",
+      "securityProfile": "plaintext",
+      "securityProfileName": "Plaintext",
+      "server": "127.0.0.1:11143",
+      "weakSecurity": true
+    },
+    "address": null,
+    "capabilities": [],
+    "commands": null,
+    "failure": {
+      "certificate": null,
+      "certificateProblems": [],
+      "code": "authentication_failed",
+      "message": "Stopped while signing in: The mail server rejected the sign-in (LOGIN): invalid credentials. Check the user name and password, or whether the account needs an app password.",
+      "phase": "authentication",
+      "pinnedFingerprint": null,
+      "remedy": "Check the user name and password. Some providers need an app password made for mail programs.",
+      "suggestion": null
+    },
+    "folderCount": null,
+    "phases": [
+      {
+        "description": "finding the server",
+        "detail": "an address was given, so there was nothing to look up",
+        "outcome": "passed",
+        "phase": "dns"
+      },
+      {
+        "description": "connecting",
+        "detail": null,
+        "outcome": "passed",
+        "phase": "tcp"
+      },
+      {
+        "description": "securing the connection",
+        "detail": "no encryption, as the Plaintext profile says",
+        "outcome": "passed",
+        "phase": "tls"
+      },
+      {
+        "description": "reading the server's greeting",
+        "detail": null,
+        "outcome": "passed",
+        "phase": "greeting"
+      },
+      {
+        "description": "reading the server's capabilities",
+        "detail": null,
+        "outcome": "passed",
+        "phase": "capabilities"
+      },
+      {
+        "description": "signing in",
+        "detail": "The mail server rejected the sign-in (LOGIN): invalid credentials. Check the user name and password, or whether the account needs an app password.",
+        "outcome": "failed",
+        "phase": "authentication"
+      },
+      {
+        "description": "listing folders",
+        "detail": null,
+        "outcome": "not_reached",
+        "phase": "folder_listing"
+      }
+    ],
+    "quirks": [],
+    "security": {
+      "certificate": null,
+      "cipherSuite": null,
+      "encrypted": false,
+      "profile": "plaintext",
+      "tlsLibrary": null,
+      "tlsVersion": null,
+      "transport": "plaintext"
+    },
+    "signIn": null,
+    "signInMethods": [],
+    "succeeded": false,
+    "testedAt": "2026-12-19T10:00:00Z"
+  },
+  "testCertificateChanged": {
+    "account": {
+      "exposure": null,
+      "id": "00000000-0000-4000-8000-000000000003",
+      "name": "Home server",
+      "securityProfile": "pinned",
+      "securityProfileName": "Pinned certificate",
+      "server": "127.0.0.1:11146",
+      "weakSecurity": false
+    },
+    "address": null,
+    "capabilities": [],
+    "commands": null,
+    "failure": {
+      "certificate": {
+        "issuer": "CN=MailSave Test Root, O=MailSave tests",
+        "keyAlgorithm": "EC",
+        "keyBits": 384,
+        "names": [
+          "localhost",
+          "127.0.0.1"
+        ],
+        "notAfter": "2027-03-19T10:00:00Z",
+        "notBefore": "2026-12-18T10:00:00Z",
+        "selfSigned": false,
+        "sha256Fingerprint": "A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3:A3",
+        "signatureAlgorithm": "ecdsa-with-SHA384",
+        "subject": "CN=localhost"
+      },
+      "certificateProblems": [],
+      "code": "certificate_changed",
+      "message": "Stopped while securing the connection: the server's certificate is not the one you accepted for this account. It may have been renewed, or someone may be intercepting the connection: confirm with the provider before accepting the new certificate.",
+      "phase": "tls",
+      "pinnedFingerprint": "A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1",
+      "remedy": "The certificate is not the one pinned for this account. Ask the provider whether it was renewed. Pin the new certificate only if you are sure; until then MailSave will not connect.",
+      "suggestion": {
+        "code": "review_changed_certificate",
+        "text": "The certificate is not the one pinned for this account. Ask the provider whether it was renewed. Pin the new certificate only if you are sure; until then MailSave will not connect."
+      }
+    },
+    "folderCount": null,
+    "phases": [
+      {
+        "description": "finding the server",
+        "detail": "an address was given, so there was nothing to look up",
+        "outcome": "passed",
+        "phase": "dns"
+      },
+      {
+        "description": "connecting",
+        "detail": null,
+        "outcome": "passed",
+        "phase": "tcp"
+      },
+      {
+        "description": "securing the connection",
+        "detail": "the server's certificate is not the one you accepted for this account. It may have been renewed, or someone may be intercepting the connection: confirm with the provider before accepting the new certificate",
+        "outcome": "failed",
+        "phase": "tls"
+      },
+      {
+        "description": "reading the server's greeting",
+        "detail": null,
+        "outcome": "not_reached",
+        "phase": "greeting"
+      },
+      {
+        "description": "reading the server's capabilities",
+        "detail": null,
+        "outcome": "not_reached",
+        "phase": "capabilities"
+      },
+      {
+        "description": "signing in",
+        "detail": null,
+        "outcome": "not_reached",
+        "phase": "authentication"
+      },
+      {
+        "description": "listing folders",
+        "detail": null,
+        "outcome": "not_reached",
+        "phase": "folder_listing"
+      }
+    ],
+    "quirks": [],
+    "security": null,
+    "signIn": null,
+    "signInMethods": [],
+    "succeeded": false,
+    "testedAt": "2026-12-19T10:00:00Z"
+  },
+  "testCertificateRejected": {
+    "account": {
+      "exposure": null,
+      "id": "00000000-0000-4000-8000-000000000003",
+      "name": "Home server",
+      "securityProfile": "strict",
+      "securityProfileName": "Strict",
+      "server": "127.0.0.1:11145",
+      "weakSecurity": false
+    },
+    "address": null,
+    "capabilities": [],
+    "commands": null,
+    "failure": {
+      "certificate": {
+        "issuer": "CN=localhost",
+        "keyAlgorithm": "EC",
+        "keyBits": 384,
+        "names": [
+          "localhost",
+          "127.0.0.1"
+        ],
+        "notAfter": "2027-03-19T10:00:00Z",
+        "notBefore": "2026-12-18T10:00:00Z",
+        "selfSigned": true,
+        "sha256Fingerprint": "A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1",
+        "signatureAlgorithm": "ecdsa-with-SHA384",
+        "subject": "CN=localhost"
+      },
+      "certificateProblems": [
+        "self_signed"
+      ],
+      "code": "certificate_rejected",
+      "message": "Stopped while securing the connection: the server's certificate was not accepted: it is self-signed. Check its details; if you trust it, you can pin this exact certificate.",
+      "phase": "tls",
+      "pinnedFingerprint": null,
+      "remedy": "If you recognise this certificate and trust it, you can pin it: MailSave will then accept exactly this certificate for this account and stop if the server ever presents another one.",
+      "suggestion": {
+        "code": "pin_certificate",
+        "text": "If you recognise this certificate and trust it, you can pin it: MailSave will then accept exactly this certificate for this account and stop if the server ever presents another one."
+      }
+    },
+    "folderCount": null,
+    "phases": [
+      {
+        "description": "finding the server",
+        "detail": "an address was given, so there was nothing to look up",
+        "outcome": "passed",
+        "phase": "dns"
+      },
+      {
+        "description": "connecting",
+        "detail": null,
+        "outcome": "passed",
+        "phase": "tcp"
+      },
+      {
+        "description": "securing the connection",
+        "detail": "the server's certificate was not accepted: it is self-signed. Check its details; if you trust it, you can pin this exact certificate",
+        "outcome": "failed",
+        "phase": "tls"
+      },
+      {
+        "description": "reading the server's greeting",
+        "detail": null,
+        "outcome": "not_reached",
+        "phase": "greeting"
+      },
+      {
+        "description": "reading the server's capabilities",
+        "detail": null,
+        "outcome": "not_reached",
+        "phase": "capabilities"
+      },
+      {
+        "description": "signing in",
+        "detail": null,
+        "outcome": "not_reached",
+        "phase": "authentication"
+      },
+      {
+        "description": "listing folders",
+        "detail": null,
+        "outcome": "not_reached",
+        "phase": "folder_listing"
+      }
+    ],
+    "quirks": [],
+    "security": null,
+    "signIn": null,
+    "signInMethods": [],
+    "succeeded": false,
+    "testedAt": "2026-12-19T10:00:00Z"
+  },
+  "testConnectionRefused": {
+    "account": {
+      "exposure": null,
+      "id": "00000000-0000-4000-8000-000000000002",
+      "name": "Gone",
+      "securityProfile": "strict",
+      "securityProfileName": "Strict",
+      "server": "127.0.0.1:11148",
+      "weakSecurity": false
+    },
+    "address": null,
+    "capabilities": [],
+    "commands": null,
+    "failure": {
+      "certificate": null,
+      "certificateProblems": [],
+      "code": "connection_refused",
+      "message": "Stopped while connecting: 127.0.0.1:11148 refused the connection: nothing is accepting connections on that port.",
+      "phase": "tcp",
+      "pinnedFingerprint": null,
+      "remedy": "Check the port (993 is usual for IMAP with TLS, 143 with STARTTLS or without encryption) and that the server offers IMAP.",
+      "suggestion": null
+    },
+    "folderCount": null,
+    "phases": [
+      {
+        "description": "finding the server",
+        "detail": "an address was given, so there was nothing to look up",
+        "outcome": "passed",
+        "phase": "dns"
+      },
+      {
+        "description": "connecting",
+        "detail": "127.0.0.1:11148 refused the connection: nothing is accepting connections on that port",
+        "outcome": "failed",
+        "phase": "tcp"
+      },
+      {
+        "description": "securing the connection",
+        "detail": null,
+        "outcome": "not_reached",
+        "phase": "tls"
+      },
+      {
+        "description": "reading the server's greeting",
+        "detail": null,
+        "outcome": "not_reached",
+        "phase": "greeting"
+      },
+      {
+        "description": "reading the server's capabilities",
+        "detail": null,
+        "outcome": "not_reached",
+        "phase": "capabilities"
+      },
+      {
+        "description": "signing in",
+        "detail": null,
+        "outcome": "not_reached",
+        "phase": "authentication"
+      },
+      {
+        "description": "listing folders",
+        "detail": null,
+        "outcome": "not_reached",
+        "phase": "folder_listing"
+      }
+    ],
+    "quirks": [],
+    "security": null,
+    "signIn": null,
+    "signInMethods": [],
+    "succeeded": false,
+    "testedAt": "2026-12-19T10:00:00Z"
+  },
+  "testPassed": {
+    "account": {
+      "exposure": "This connection is not encrypted. Your password and all of your mail cross the network in a form that anyone on the path can read. Use it only for a server with no working encryption, and change the account's password afterwards.",
+      "id": "00000000-0000-4000-8000-000000000001",
+      "name": "Old box",
+      "securityProfile": "plaintext",
+      "securityProfileName": "Plaintext",
+      "server": "127.0.0.1:11143",
+      "weakSecurity": true
+    },
+    "address": "127.0.0.1:11143",
+    "capabilities": [
+      "IMAP4REV1"
+    ],
+    "commands": {
+      "readOnly": true,
+      "sent": [
+        {
+          "command": "LOGIN",
+          "count": 1
+        },
+        {
+          "command": "CAPABILITY",
+          "count": 1
+        },
+        {
+          "command": "LIST",
+          "count": 1
+        },
+        {
+          "command": "LOGOUT",
+          "count": 1
+        }
+      ],
+      "violations": []
+    },
+    "failure": null,
+    "folderCount": 1,
+    "phases": [
+      {
+        "description": "finding the server",
+        "detail": "an address was given, so there was nothing to look up",
+        "outcome": "passed",
+        "phase": "dns"
+      },
+      {
+        "description": "connecting",
+        "detail": "connected to 127.0.0.1:11143",
+        "outcome": "passed",
+        "phase": "tcp"
+      },
+      {
+        "description": "securing the connection",
+        "detail": "no encryption, as the Plaintext profile says",
+        "outcome": "passed",
+        "phase": "tls"
+      },
+      {
+        "description": "reading the server's greeting",
+        "detail": "test server ready",
+        "outcome": "passed",
+        "phase": "greeting"
+      },
+      {
+        "description": "reading the server's capabilities",
+        "detail": "1 advertised",
+        "outcome": "passed",
+        "phase": "capabilities"
+      },
+      {
+        "description": "signing in",
+        "detail": "signed in with LOGIN",
+        "outcome": "passed",
+        "phase": "authentication"
+      },
+      {
+        "description": "listing folders",
+        "detail": "1 folders",
+        "outcome": "passed",
+        "phase": "folder_listing"
+      }
+    ],
+    "quirks": [],
+    "security": {
+      "certificate": null,
+      "cipherSuite": null,
+      "encrypted": false,
+      "profile": "plaintext",
+      "tlsLibrary": null,
+      "tlsVersion": null,
+      "transport": "plaintext"
+    },
+    "signIn": "LOGIN",
+    "signInMethods": [],
+    "succeeded": true,
+    "testedAt": "2026-12-19T10:00:00Z"
+  },
+  "testPasswordMissing": {
+    "account": {
+      "exposure": "This connection is not encrypted. Your password and all of your mail cross the network in a form that anyone on the path can read. Use it only for a server with no working encryption, and change the account's password afterwards.",
+      "id": "00000000-0000-4000-8000-000000000012",
+      "name": "Session box",
+      "securityProfile": "plaintext",
+      "securityProfileName": "Plaintext",
+      "server": "127.0.0.1:11144",
+      "weakSecurity": true
+    },
+    "address": null,
+    "capabilities": [],
+    "commands": null,
+    "failure": {
+      "certificate": null,
+      "certificateProblems": [],
+      "code": "secret_unavailable",
+      "message": "Stopped while signing in: the password for \"Session box\" is kept for this session only and has not been entered since MailSave started; enter it to continue.",
+      "phase": "authentication",
+      "pinnedFingerprint": null,
+      "remedy": "Enter the password for this account, then try again.",
+      "suggestion": null
+    },
+    "folderCount": null,
+    "phases": [
+      {
+        "description": "finding the server",
+        "detail": "an address was given, so there was nothing to look up",
+        "outcome": "passed",
+        "phase": "dns"
+      },
+      {
+        "description": "connecting",
+        "detail": null,
+        "outcome": "passed",
+        "phase": "tcp"
+      },
+      {
+        "description": "securing the connection",
+        "detail": "no encryption, as the Plaintext profile says",
+        "outcome": "passed",
+        "phase": "tls"
+      },
+      {
+        "description": "reading the server's greeting",
+        "detail": null,
+        "outcome": "passed",
+        "phase": "greeting"
+      },
+      {
+        "description": "reading the server's capabilities",
+        "detail": null,
+        "outcome": "passed",
+        "phase": "capabilities"
+      },
+      {
+        "description": "signing in",
+        "detail": "the password for \"Session box\" is kept for this session only and has not been entered since MailSave started; enter it to continue",
+        "outcome": "failed",
+        "phase": "authentication"
+      },
+      {
+        "description": "listing folders",
+        "detail": null,
+        "outcome": "not_reached",
+        "phase": "folder_listing"
+      }
+    ],
+    "quirks": [],
+    "security": {
+      "certificate": null,
+      "cipherSuite": null,
+      "encrypted": false,
+      "profile": "plaintext",
+      "tlsLibrary": null,
+      "tlsVersion": null,
+      "transport": "plaintext"
+    },
+    "signIn": null,
+    "signInMethods": [],
+    "succeeded": false,
+    "testedAt": "2026-12-19T10:00:00Z"
+  },
+  "testPinnedPassed": {
+    "account": {
+      "exposure": null,
+      "id": "00000000-0000-4000-8000-000000000003",
+      "name": "Home server",
+      "securityProfile": "pinned",
+      "securityProfileName": "Pinned certificate",
+      "server": "127.0.0.1:11145",
+      "weakSecurity": false
+    },
+    "address": "127.0.0.1:11145",
+    "capabilities": [
+      "IMAP4REV1"
+    ],
+    "commands": {
+      "readOnly": true,
+      "sent": [
+        {
+          "command": "LOGIN",
+          "count": 1
+        },
+        {
+          "command": "CAPABILITY",
+          "count": 1
+        },
+        {
+          "command": "LIST",
+          "count": 1
+        },
+        {
+          "command": "LOGOUT",
+          "count": 1
+        }
+      ],
+      "violations": []
+    },
+    "failure": null,
+    "folderCount": 1,
+    "phases": [
+      {
+        "description": "finding the server",
+        "detail": "an address was given, so there was nothing to look up",
+        "outcome": "passed",
+        "phase": "dns"
+      },
+      {
+        "description": "connecting",
+        "detail": "connected to 127.0.0.1:11145",
+        "outcome": "passed",
+        "phase": "tcp"
+      },
+      {
+        "description": "securing the connection",
+        "detail": "TLS 1.3 with TLS_AES_256_GCM_SHA384",
+        "outcome": "passed",
+        "phase": "tls"
+      },
+      {
+        "description": "reading the server's greeting",
+        "detail": "test server ready",
+        "outcome": "passed",
+        "phase": "greeting"
+      },
+      {
+        "description": "reading the server's capabilities",
+        "detail": "1 advertised",
+        "outcome": "passed",
+        "phase": "capabilities"
+      },
+      {
+        "description": "signing in",
+        "detail": "signed in with LOGIN",
+        "outcome": "passed",
+        "phase": "authentication"
+      },
+      {
+        "description": "listing folders",
+        "detail": "1 folders",
+        "outcome": "passed",
+        "phase": "folder_listing"
+      }
+    ],
+    "quirks": [],
+    "security": {
+      "certificate": {
+        "issuer": "CN=localhost",
+        "keyAlgorithm": "EC",
+        "keyBits": 384,
+        "names": [
+          "localhost",
+          "127.0.0.1"
+        ],
+        "notAfter": "2027-03-19T10:00:00Z",
+        "notBefore": "2026-12-18T10:00:00Z",
+        "selfSigned": true,
+        "sha256Fingerprint": "A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1:A1",
+        "signatureAlgorithm": "ecdsa-with-SHA384",
+        "subject": "CN=localhost"
+      },
+      "cipherSuite": "TLS_AES_256_GCM_SHA384",
+      "encrypted": true,
+      "profile": "pinned",
+      "tlsLibrary": "rustls",
+      "tlsVersion": "TLS 1.3",
+      "transport": "implicit_tls"
+    },
+    "signIn": "LOGIN",
+    "signInMethods": [],
+    "succeeded": true,
+    "testedAt": "2026-12-19T10:00:00Z"
+  },
+  "testTlsNotOffered": {
+    "account": {
+      "exposure": null,
+      "id": "00000000-0000-4000-8000-000000000005",
+      "name": "No STARTTLS",
+      "securityProfile": "strict",
+      "securityProfileName": "Strict",
+      "server": "127.0.0.1:11149",
+      "weakSecurity": false
+    },
+    "address": null,
+    "capabilities": [],
+    "commands": null,
+    "failure": {
+      "certificate": null,
+      "certificateProblems": [],
+      "code": "starttls_not_offered",
+      "message": "Stopped while securing the connection: the server does not offer STARTTLS, which this account requires; use implicit TLS (usually port 993) if the server has it.",
+      "phase": "tls",
+      "pinnedFingerprint": null,
+      "remedy": "Only the Plaintext security profile can connect to this server. It sends your password and all mail unencrypted, so it is your decision: MailSave never switches to it by itself.",
+      "suggestion": {
+        "code": "plaintext",
+        "text": "Only the Plaintext security profile can connect to this server. It sends your password and all mail unencrypted, so it is your decision: MailSave never switches to it by itself."
+      }
+    },
+    "folderCount": null,
+    "phases": [
+      {
+        "description": "finding the server",
+        "detail": "an address was given, so there was nothing to look up",
+        "outcome": "passed",
+        "phase": "dns"
+      },
+      {
+        "description": "connecting",
+        "detail": null,
+        "outcome": "passed",
+        "phase": "tcp"
+      },
+      {
+        "description": "securing the connection",
+        "detail": "the server does not offer STARTTLS, which this account requires; use implicit TLS (usually port 993) if the server has it",
+        "outcome": "failed",
+        "phase": "tls"
+      },
+      {
+        "description": "reading the server's greeting",
+        "detail": null,
+        "outcome": "not_reached",
+        "phase": "greeting"
+      },
+      {
+        "description": "reading the server's capabilities",
+        "detail": null,
+        "outcome": "not_reached",
+        "phase": "capabilities"
+      },
+      {
+        "description": "signing in",
+        "detail": null,
+        "outcome": "not_reached",
+        "phase": "authentication"
+      },
+      {
+        "description": "listing folders",
+        "detail": null,
+        "outcome": "not_reached",
+        "phase": "folder_listing"
+      }
+    ],
+    "quirks": [],
+    "security": null,
+    "signIn": null,
+    "signInMethods": [],
+    "succeeded": false,
+    "testedAt": "2026-12-19T10:00:00Z"
+  },
+  "testTlsTooOld": {
+    "account": {
+      "exposure": null,
+      "id": "00000000-0000-4000-8000-000000000004",
+      "name": "Museum",
+      "securityProfile": "strict",
+      "securityProfileName": "Strict",
+      "server": "127.0.0.1:11147",
+      "weakSecurity": false
+    },
+    "address": null,
+    "capabilities": [],
+    "commands": null,
+    "failure": {
+      "certificate": null,
+      "certificateProblems": [],
+      "code": "tls_version_too_old",
+      "message": "Stopped while securing the connection: the server only offers a TLS version older than this account's security profile allows (probably TLS 1.0 or 1.1); the Legacy TLS profile can connect to it.",
+      "phase": "tls",
+      "pinnedFingerprint": null,
+      "remedy": "The Legacy TLS security profile can connect to this server. It allows old encryption that is known to be breakable, so it is your decision: MailSave never switches to it by itself.",
+      "suggestion": {
+        "code": "legacy_tls",
+        "text": "The Legacy TLS security profile can connect to this server. It allows old encryption that is known to be breakable, so it is your decision: MailSave never switches to it by itself."
+      }
+    },
+    "folderCount": null,
+    "phases": [
+      {
+        "description": "finding the server",
+        "detail": "an address was given, so there was nothing to look up",
+        "outcome": "passed",
+        "phase": "dns"
+      },
+      {
+        "description": "connecting",
+        "detail": null,
+        "outcome": "passed",
+        "phase": "tcp"
+      },
+      {
+        "description": "securing the connection",
+        "detail": "the server only offers a TLS version older than this account's security profile allows (probably TLS 1.0 or 1.1); the Legacy TLS profile can connect to it",
+        "outcome": "failed",
+        "phase": "tls"
+      },
+      {
+        "description": "reading the server's greeting",
+        "detail": null,
+        "outcome": "not_reached",
+        "phase": "greeting"
+      },
+      {
+        "description": "reading the server's capabilities",
+        "detail": null,
+        "outcome": "not_reached",
+        "phase": "capabilities"
+      },
+      {
+        "description": "signing in",
+        "detail": null,
+        "outcome": "not_reached",
+        "phase": "authentication"
+      },
+      {
+        "description": "listing folders",
+        "detail": null,
+        "outcome": "not_reached",
+        "phase": "folder_listing"
+      }
+    ],
+    "quirks": [],
+    "security": null,
+    "signIn": null,
+    "signInMethods": [],
+    "succeeded": false,
+    "testedAt": "2026-12-19T10:00:00Z"
+  }
+}
