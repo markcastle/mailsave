@@ -1312,3 +1312,105 @@ async fn a_message_without_a_usable_server_date_records_where_its_date_came_from
     assert_eq!(archived[0].internal_date.at.to_rfc3339(), "2022-02-01T10:00:00Z");
     assert_eq!(archived[1].internal_date.origin, DateOrigin::FetchTime);
 }
+
+#[tokio::test]
+async fn a_message_that_does_not_read_back_after_the_run_fails_the_job_and_is_named() {
+    let mut h = Harness::new(small_mailbox());
+    let plan = h.plan().await;
+    let archive = h.archive_path.clone();
+    h.source.set_hook(move |call, _| {
+        if *call == Call::Logout {
+            // Between the last store and the check: a stored message is
+            // damaged on disk (a failing disk, a careless tool).
+            let objects = archive.join("objects");
+            let first_dir = std::fs::read_dir(&objects).unwrap().next().unwrap().unwrap().path();
+            let file = std::fs::read_dir(first_dir).unwrap().next().unwrap().unwrap().path();
+            std::fs::write(file, b"not what was stored").unwrap();
+        }
+        Reply::Proceed
+    });
+    let (end, report) = h.run(&plan).await;
+    assert_eq!(
+        end,
+        RunEnd::Failed,
+        "a backup that cannot read back what it stored is not a success"
+    );
+    let error = report.error.as_ref().unwrap();
+    assert_eq!(error.code, "verification_failed");
+    assert_eq!(error.class, "storage");
+    let verification = report.verification.as_ref().unwrap();
+    assert_eq!(verification.messages_checked, 6);
+    assert!(verification.messages_intact < 6);
+    let problem = &verification.problems[0];
+    assert_eq!(problem.object_hash.len(), 64);
+    assert!(!problem.folder.is_empty() && !problem.problem.is_empty());
+    assert_eq!(report.totals.stored, 6, "the counts still say what was stored");
+}
+
+#[tokio::test]
+async fn a_plan_whose_folder_record_is_damaged_skips_that_folder_and_says_so() {
+    let mut h = Harness::new(small_mailbox());
+    let mut plan = h.plan().await;
+    plan.folders[0].uids = "9,1".into();
+    plan.folders[1].wire_name_hex = "zz".into();
+    let (end, report) = h.run(&plan).await;
+    assert_eq!(end, RunEnd::CompletedWithWarnings);
+    for damaged in &report.folders[..2] {
+        assert_eq!(damaged.state, "skipped");
+        assert!(damaged.error.as_ref().unwrap().contains("Start the backup again"));
+    }
+    assert_eq!(report.folders[2].state, "completed");
+    assert!(!report.archive_complete);
+}
+
+#[tokio::test]
+async fn a_stop_is_honoured_before_known_messages_and_while_a_folder_is_being_opened() {
+    // Before the flags of known messages are fetched.
+    let mut h = Harness::new(small_mailbox());
+    h.backup().await;
+    let plan = h.plan().await;
+    let mut recorder = Recorder {
+        stop_at_boundary: Some((2, h.stop.clone(), false)),
+        ..Recorder::default()
+    };
+    h.source.clear_calls();
+    let (end, report) = h.run_observed(&plan, &mut recorder).await;
+    assert_eq!(end, RunEnd::Paused);
+    assert_eq!(folder(&report, "INBOX").state, "stopped");
+    assert!(!h.source.calls().iter().any(|call| matches!(call, Call::Metadata(_))));
+
+    // A stop-now while the server is silent on EXAMINE.
+    let mut h = Harness::new(small_mailbox());
+    let plan = h.plan().await;
+    let stop = h.stop.clone();
+    h.source.set_hook(move |call, _| match call {
+        Call::Examine(_) => {
+            stop.stop_now();
+            Reply::Hang
+        }
+        _ => Reply::Proceed,
+    });
+    let (end, report) = h.run(&plan).await;
+    assert_eq!(end, RunEnd::Paused);
+    assert!(report.folders.iter().all(|folder| folder.state == "not_reached"));
+    h.assert_archive_verifies();
+}
+
+#[tokio::test]
+async fn a_plan_warns_when_the_disk_is_too_small_for_the_estimate() {
+    let mut mailbox = small_mailbox();
+    // A message announced as larger than any disk.
+    mailbox.folder("INBOX").messages.get_mut(&1).unwrap().announced = Some(u64::MAX / 4);
+    let mut h = Harness::new(mailbox);
+    let plan = h.plan().await;
+    assert_eq!(plan.estimate.disk_space, "low");
+    assert!(plan.estimate.free_disk_bytes.is_some());
+    let warning = plan
+        .warnings
+        .iter()
+        .find(|warning| warning.code == "low_disk_space")
+        .unwrap();
+    assert!(warning.message.contains("Free some space"), "{}", warning.message);
+    assert_eq!(plan.estimate.messages_over_limit, 1);
+    assert_eq!(plan.folders[0].largest_announced_bytes, u64::MAX / 4);
+}

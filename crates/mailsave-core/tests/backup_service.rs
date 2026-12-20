@@ -231,6 +231,12 @@ async fn a_backup_job_goes_from_draft_to_completed_and_leaves_a_report() {
     assert_eq!(summary.accounts[0].last_run.as_ref().unwrap().status, "completed");
     // The lock is free again.
     drop(AppLock::try_acquire(&world.data_dir()).unwrap());
+    // The service shows where it works and nothing else.
+    let shown = format!(
+        "{:?}",
+        service.with_options(mailsave_core::backup::BackupOptions::default())
+    );
+    assert!(shown.starts_with("BackupService { data_dir: "), "{shown}");
 }
 
 #[tokio::test]
