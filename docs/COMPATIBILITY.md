@@ -109,6 +109,32 @@ Not observed here: TLS of any kind, `XLIST` (Dovecot does not offer it), `LOGIND
 
 Not observed here: TLS of any kind against Dovecot (the TLS paths of the program were run only against the test suite's own in-process servers, which are not a real server product), name lookup of a real host name (the server is addressed by IP), more than two messages in a folder, Windows or macOS.
 
+### Backup, 2026-12-19
+
+- **Date:** 2026-12-19
+- **Version and configuration:** the same instance (Dovecot 2.3.21 from `tests/servers/dovecot/`, port 11143, no TLS listener), now with three more synthetic users for the backup tests and with `rawlog_dir` set, so that the server writes every session's commands to a file.
+- **Client:** the backup engine (`mailsave_core::backup`) and the `mailsave backup` command, debug builds, on the Plaintext profile.
+- **Mail:** the synthetic A02 corpus of `crates/mailsave-core/tests/common/corpus.rs`: 1,023 messages in 12 folders. It was put on the server, and read back as the truth to compare with, by raw IMAP over `std::net` that shares no code with MailSave.
+- **Rerun:** `sudo tests/servers/dovecot/start.sh`, then `MAILSAVE_TEST_DOVECOT=127.0.0.1:11143 cargo test -p mailsave-core --test backup_dovecot -- --ignored` and `MAILSAVE_TEST_DOVECOT=127.0.0.1:11143 cargo test -p mailsave-cli --test cli_backup_dovecot -- --ignored`. Three tests passed.
+
+| Area | What was run | What happened |
+|---|---|---|
+| Whole mailbox | A first backup of the corpus | 1,023 messages stored, 0 failed, about 3 seconds including verification. Every archived `.eml` file equals, byte for byte and by SHA-256, what a raw `UID FETCH (BODY.PEEK[])` returns; flags (without `\Recent`), internal dates and the number of occurrences per folder match |
+| What Dovecot changes on delivery | The corpus as appended against the corpus as fetched back | 1,021 messages identical. Two changed, as recorded before: bare LF line ends came back as CRLF, and a NUL byte came back as `0x80`. The 8-bit header bytes, the message with no final newline, the 5,000-character line, the 2-byte message (`CRLF` only) and the 1, 2 and 5 MiB messages were unchanged |
+| Folder names | Folders created as modified UTF-7: `Gr&APwA3w-e`, `&ZeVnLIqe-`, `Archiv/&AMQ-rzte &- Co` | Listed back the same; MailSave shows them as `Grüße`, `日本語` and `Archiv/Ärzte & Co` and stores the exact wire bytes |
+| Nested and empty folders | `Projects`, `Projects/2026`, `Projects/2026/Q4`, `Empty` | A parent with mail of its own is selectable and was backed up. An empty folder needs only `EXAMINE` |
+| Special-use folders | `Sent`, `Trash`, `Junk` (auto-created) | Archived with the roles from the server's attributes |
+| Flags and keywords | `\Seen`, `\Flagged`, `\Answered`, `\Draft`, `\Deleted`, `$Label1`, `$Forwarded`, `NonJunk` set at `APPEND` | All returned and archived. `\Deleted` messages are listed and fetched like any other until someone expunges them |
+| `\Recent` | Flags seen by MailSave's read-only sessions | Dovecot reports `\Recent` on messages no read-write session has seen. A second backup recorded no flag change because of it |
+| Read state | Flags of every message before and after the backups, read raw | Unchanged. `BODY.PEEK[]` did not set `\Seen` on any message |
+| Rerun | A second backup with nothing changed | 0 stored. The server's log shows no body fetch at all: only `EXAMINE`, the UID list and metadata |
+| Changes between runs | Two messages appended, one message's flags replaced with `UID STORE`, one deleted with `UID EXPUNGE`, then a third backup | Exactly two bodies fetched, one flag update recorded, the deleted message kept in the archive and marked as gone from the server |
+| Commands | Dovecot's own session logs (`rawlog_dir`) for exactly the sessions MailSave opened | Only `NAMESPACE`, `LIST`, `EXAMINE`, `UID FETCH` and `LOGOUT` after sign-in. Every body fetch asked for `BODY.PEEK[]`; `BODY[]` without `PEEK` never appears |
+| Faults on the wire | A proxy in front of Dovecot that cut one connection in the middle of a message literal, stalled the next after 100,000 bytes, and ended the third early after 70,000 bytes | 30 of 30 messages stored with the right bytes over four connections; three reads repeated; every message's `\Seen` as before |
+| Session logs | `rawlog_dir = <dir>/%u` | One `.in` and one `.out` file per session, written after sign-in, so the sign-in command itself is not in them. The directory must exist and belong to the mail user |
+
+Not observed here: TLS of any kind against Dovecot, a UIDVALIDITY change made by Dovecot itself (the tests change it on the in-memory account only), throttling (Dovecot sent none), quota, a mailbox larger than about 10 MB, Windows or macOS.
+
 ## In-process test servers (not a server product)
 
 The TLS behaviour of the engine and of the `mailsave` program is tested against servers the test suite starts itself on 127.0.0.1 (`crates/mailsave-core/tests/tls_support`): rustls for TLS 1.2 and 1.3, the vendored OpenSSL 3.5 for TLS 1.0, 1.1 and old cipher suites, with certificates made at test time. They prove MailSave's side of each case (old protocol, self-signed, expired, wrong name, changed certificate, STARTTLS not offered, no TLS). They say nothing about how a real old server product behaves, and are listed here only so that nobody reads those tests as compatibility with one.

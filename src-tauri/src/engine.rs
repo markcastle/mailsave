@@ -39,9 +39,12 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use mailsave_core::accounts::{AccountService, NoJobs};
+use mailsave_core::accounts::AccountService;
+use mailsave_core::backup::{BackupLimits, BackupService};
 use mailsave_core::clock::{Clock, SystemClock};
-use mailsave_core::connection::{CancelFlag, ConnectOptions, ConnectionService, Connector, SystemNetwork};
+use mailsave_core::connection::{
+    CancelFlag, ConnectOptions, ConnectionService, Connector, SecretSource, SystemNetwork,
+};
 use mailsave_core::credentials::{CredentialStore, SessionCredentialStore};
 use mailsave_core::persistence::AppDatabase;
 use mailsave_core::tls::TlsBackends;
@@ -148,6 +151,41 @@ impl Engine {
         })
     }
 
+    /// Starts `job` on its own thread with the application database open,
+    /// and returns at once: for work that outlives the command that started
+    /// it, such as a backup. The job is handed the open database, or the
+    /// reason it could not be opened, and reports back through channels of
+    /// its own.
+    ///
+    /// # Errors
+    ///
+    /// [`ErrorCode::Unexpected`] if the thread could not start. Nothing ran.
+    pub fn detach<F>(&self, job: F) -> Result<(), AppError>
+    where
+        F: FnOnce(Result<&Worker<'_>, AppError>) + Send + 'static,
+    {
+        let engine = self.clone();
+        std::thread::Builder::new()
+            .name("mailsave-job".into())
+            .spawn(move || match AppDatabase::open(&engine.data_dir, (engine.clock)()) {
+                Ok(database) => job(Ok(&Worker {
+                    engine: &engine,
+                    database,
+                })),
+                Err(error) => job(Err(AppError::new(
+                    ErrorCode::DatabaseFailed,
+                    format!("MailSave could not open its database: {error}."),
+                ))),
+            })
+            .map(drop)
+            .map_err(|error| {
+                AppError::new(
+                    ErrorCode::Unexpected,
+                    format!("MailSave could not start a worker thread: {error}."),
+                )
+            })
+    }
+
     fn inventories(&self) -> MutexGuard<'_, HashMap<String, CancelFlag>> {
         // Inserts and removes only: a panic elsewhere cannot leave the map
         // half-changed.
@@ -162,15 +200,7 @@ impl Engine {
     /// [`ErrorCode::InvalidRequest`] for an ID that is empty, too long, not
     /// letters, digits and hyphens, or already in use.
     pub fn register_inventory(&self, operation_id: &str) -> Result<InventoryGuard, AppError> {
-        let valid = !operation_id.is_empty()
-            && operation_id.len() <= MAX_OPERATION_ID
-            && operation_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
-        if !valid {
-            return Err(AppError::new(
-                ErrorCode::InvalidRequest,
-                "The operation ID must be 1 to 64 letters, digits or hyphens.",
-            ));
-        }
+        check_operation_id(operation_id)?;
         let mut running = self.inventories();
         if running.contains_key(operation_id) {
             return Err(AppError::new(
@@ -198,6 +228,27 @@ impl Engine {
             }
             None => false,
         }
+    }
+}
+
+/// Checks an ID the window chose for an operation whose progress events it
+/// wants to tell apart.
+///
+/// # Errors
+///
+/// [`ErrorCode::InvalidRequest`] for an ID that is empty, too long, or not
+/// letters, digits and hyphens.
+pub fn check_operation_id(operation_id: &str) -> Result<(), AppError> {
+    let valid = !operation_id.is_empty()
+        && operation_id.len() <= MAX_OPERATION_ID
+        && operation_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
+    if valid {
+        Ok(())
+    } else {
+        Err(AppError::new(
+            ErrorCode::InvalidRequest,
+            "The operation ID must be 1 to 64 letters, digits or hyphens.",
+        ))
     }
 }
 
@@ -242,15 +293,67 @@ impl Worker<'_> {
         (self.engine.clock)()
     }
 
-    /// Runs `work` with the account service.
+    /// Runs `work` with the account service. The service asks the job
+    /// records whether an account is in use, so an account with a running
+    /// job cannot be removed (AC-6).
     pub fn with_accounts<T>(&self, work: impl FnOnce(AccountService<'_>) -> T) -> T {
         let repository = self.database.accounts();
+        let jobs = self.database.jobs();
         work(AccountService::new(
             &repository,
             self.engine.stored.as_ref(),
             self.engine.session.as_ref(),
-            &NoJobs,
+            &jobs,
         ))
+    }
+
+    /// Runs `work` with the backup use case, for the calls that do not
+    /// connect to a mail server: jobs, reports, stop requests, archives.
+    pub fn with_jobs<T>(&self, work: impl FnOnce(&BackupService<'_>) -> T) -> T {
+        let clock = self.clock();
+        work(&BackupService::new(
+            &self.database,
+            &self.engine.data_dir,
+            clock.as_ref(),
+        ))
+    }
+
+    /// Runs `work`, a backup plan, run or resume, to the end on a
+    /// current-thread runtime started on this job's thread, as the command
+    /// line does. `work` gets the backup use case, the connection pipeline
+    /// with the per-message limit of `limits` already set on its sessions
+    /// (RL-4), and the account service as the place passwords come from.
+    ///
+    /// # Errors
+    ///
+    /// [`ErrorCode::Unexpected`] if the operating system's certificate
+    /// authorities or the runtime cannot be set up.
+    pub fn with_backup<T>(
+        &self,
+        limits: BackupLimits,
+        work: impl AsyncFnOnce(&BackupService<'_>, &Connector<'_, SystemNetwork>, &dyn SecretSource) -> T,
+    ) -> Result<T, AppError> {
+        let failed = |error: &dyn std::fmt::Display| {
+            AppError::new(
+                ErrorCode::Unexpected,
+                format!("MailSave could not prepare the connection: {error}."),
+            )
+        };
+        let tls = TlsBackends::new().map_err(|error| failed(&error))?;
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .map_err(|error| failed(&error))?;
+        let mut options = ConnectOptions::default();
+        // The session refuses, without storing it, any message over the
+        // limit the backup keeps.
+        options.session.max_message_bytes = limits.effective_max_message_bytes();
+        let clock = self.clock();
+        Ok(self.with_accounts(|accounts| {
+            let connector = Connector::new(&SystemNetwork, &tls, options);
+            let service = BackupService::new(&self.database, &self.engine.data_dir, clock.as_ref());
+            runtime.block_on(work(&service, &connector, &accounts))
+        }))
     }
 
     /// Runs `work`, one of the connection use cases, to the end on a
@@ -332,6 +435,36 @@ mod tests {
     }
 
     #[test]
+    fn a_detached_job_runs_on_its_own_thread_and_hears_of_a_bad_database() {
+        let dir = tempfile::tempdir().unwrap();
+        let engine = engine(dir.path());
+        let (send, receive) = std::sync::mpsc::channel();
+        let caller = std::thread::current().id();
+        engine
+            .detach(move |worker| {
+                let worker = worker.unwrap();
+                let jobs = worker.with_jobs(|service| service.jobs().unwrap().len());
+                send.send((std::thread::current().id(), jobs)).unwrap();
+            })
+            .unwrap();
+        let (thread, jobs) = receive.recv().unwrap();
+        assert_ne!(thread, caller);
+        assert_eq!(jobs, 0);
+
+        let broken = tempfile::tempdir().unwrap();
+        std::fs::write(
+            broken.path().join("app.sqlite"),
+            b"not a database at all, not even close",
+        )
+        .unwrap();
+        let (send, receive) = std::sync::mpsc::channel();
+        self::engine(broken.path())
+            .detach(move |worker| send.send(worker.err().map(|error| error.code)).unwrap())
+            .unwrap();
+        assert_eq!(receive.recv().unwrap(), Some(ErrorCode::DatabaseFailed));
+    }
+
+    #[test]
     fn a_database_that_cannot_be_opened_is_an_error_not_an_empty_database() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("app.sqlite"), b"not a database at all, not even close").unwrap();
@@ -362,6 +495,8 @@ mod tests {
                 engine.register_inventory(bad).unwrap_err().code,
                 ErrorCode::InvalidRequest
             );
+            assert!(check_operation_id(bad).is_err());
         }
+        assert!(check_operation_id("verify-1").is_ok());
     }
 }

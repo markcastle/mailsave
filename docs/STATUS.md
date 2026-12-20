@@ -1,8 +1,8 @@
 # Status
 
-What is really built and tested, as of 19 December 2026. The [specification](SPECIFICATION.md) says what MailSave will do; this page says what it does today. If the two disagree, this page is the honest one.
+What is really built and tested, as of 20 December 2026. The [specification](SPECIFICATION.md) says what MailSave will do; this page says what it does today. If the two disagree, this page is the honest one.
 
-**In one line:** in the desktop app and from the command line, MailSave can save an account, test its connection step by step, and list and count its folders, read-only, including on servers with old TLS, untrusted certificates or no encryption. It cannot back up, restore or migrate anything yet.
+**In one line:** MailSave can save an account, test its connection and count its folders, and back an account up into an archive, incrementally, from the desktop app and from the command line. All of that only reads from the mail server. It cannot restore or migrate anything yet.
 
 ## Milestones
 
@@ -10,7 +10,7 @@ What is really built and tested, as of 19 December 2026. The [specification](SPE
 |---|---|---|
 | M0 Foundation and spikes | Mostly done | Open items below |
 | M1 Accounts and inventory | Engine, command line and desktop done on Linux | See "M1 in detail" below. The "CLI and UI" gate has evidence on Linux only; Windows and macOS are open |
-| M2 Backup | Started early | The archive format is built and tested. Nothing fetches mail into it yet |
+| M2 Backup | Engine, command line and desktop done on Linux | See "M2 in detail" below. The gate (A02, A07, A23, A30) has evidence on Linux only |
 | M3 Restore and migration via archive | Not started | |
 | M4 Resilience and reruns | Not started | |
 | M5 Direct mode, full UI, OAuth | Not started | |
@@ -27,7 +27,11 @@ What is really built and tested, as of 19 December 2026. The [specification](SPE
 | `mailsave-core::connection`: the phase pipeline and the use cases (connection test, folder list, inventory, certificate inspection, Legacy TLS diagnostic) | Built | 37 tests with a fake network, the scripted server and the in-process TLS servers |
 | `mailsave-core::archive`: the `mailarc` v1 format, durable writes, journal, rebuild, verify, export, writer lock | Built | 179 tests, including crash-boundary and hostile-archive tests |
 | `mailsave-update`: release lookup, checksum and signature check, self-replace | Built | 23 tests. Never run against a real release |
+| `mailsave-core::backup`: plan (dry run), the copying engine, retries and reconnects, pause and cancel, verification, reports, the job use case | Built | 31 engine tests and 13 use-case tests against an in-memory account with a real archive; 18 tests that put the quirks corpus through the engine; the A02 corpus (1,023 messages) and a fault-injecting proxy against a local Dovecot 2.3.21 |
+| `mailsave-core::jobs` and the job tables (application database version 3) | Built | State machine, queue, requests from another program, interrupted-on-startup: unit tests and tests on a real database file |
 | `mailsave` CLI: `accounts add, list, test, edit, remove, pin, diagnose`, `folders [--inventory]`, `update`, `--json`, exit codes | Built | The real program run against in-process servers and a local Dovecot; see [command-line.md](command-line.md) |
+| Desktop backup: the Backup flow, Jobs and Archives screens, and the backup, job and archive commands | Built | 3 command tests against an IMAP server inside the test (with a canary password, a slow server for pause, resume, waiting and cancel, and an archive damaged on purpose) and 13 new unit tests in the shell (56 in all); 172 UI tests (63 new) on fixtures written from those command tests; the real window driven under Xvfb against a local Dovecot 2.3.21, including a kill and a resume (below) |
+| `mailsave` CLI: `backup [--dry-run]`, `verify [--rebuild-index]`, `jobs list, show, pause, resume, cancel`, `report [--format json or csv]`, `archives list, show` | Built | The real program against a small IMAP server inside the tests (every platform CI runs), against the local Dovecot, and killed with SIGKILL mid-backup |
 | `xtask`: changelog, version, release, licences, `latest.json` | Built | 42 tests. A release cut was rehearsed in a throwaway copy |
 | Desktop shell: Tauri window, navigation, settings, themes, update policy | Built | Ran as a real window under Xvfb |
 | Desktop accounts: Accounts screen, the account and folder commands, one data folder with the command line | Built | 44 Rust unit tests and 3 command tests against in-process servers (with a canary password); 109 UI tests on fixtures written from real engine output; the real window driven under Xvfb against a local Dovecot (below) |
@@ -35,7 +39,7 @@ What is really built and tested, as of 19 December 2026. The [specification](SPE
 | IMAP client library choice | Decided | [ADR 0001](adr/0001-imap-client-library.md), from experiments against Dovecot 2.3.21 |
 | TLS backends and security profiles | Decided | [ADR 0002](adr/0002-tls-backends-and-security-profiles.md), from about 50 connection cases on Linux |
 
-Whole workspace on Linux, 19 December 2026: `cargo fmt`, `cargo clippy -D warnings` and all tests pass (700 passed, 12 ignored because they need a real server or keyring). Line coverage of the gated crates is 97.9%; UI line coverage is 98.4%.
+Whole workspace on Linux, 20 December 2026: `cargo fmt`, `cargo clippy -D warnings` and all tests pass. The numbers are in "Check results" at the end.
 
 ## M1 in detail
 
@@ -58,14 +62,117 @@ Open in M1:
 - [x] **Desktop app.** The Accounts screen adds, edits, tests and removes accounts, pins certificates, runs the Legacy TLS diagnostic and lists and counts folders, all through the engine. What ran in the real window, on Linux, against a local Dovecot 2.3.21 with synthetic mail: adding a Plaintext account through the form (with the acknowledgement step, and with the credential store unavailable because the test machine has no Secret Service, so the session-only way out), the connection test passing, a restart that lost the session-only password and asked for it, and Count messages over seven folders. Screenshots: `docs/images/m1-*.png`. Certificate pinning, the Legacy TLS suggestion and the diagnostic were exercised by the command tests and the UI tests, not in the real window.
 - [x] **One data folder.** The desktop resolves its folder with `resolve_data_dir` (same `MAILSAVE_DATA_DIR`) and keeps its settings in the engine's `SettingsStore`. An older `settings.json` is imported once and kept as `settings.json.imported`. Seen working: the command line listed the account the window had added in the same folder.
 - [x] **The use cases are tied to one thread.** Decided: each desktop command runs its engine work on a dedicated thread that opens its own database handle and, for connections, a current-thread runtime; the result comes back over a one-shot channel. See `src-tauri/src/engine.rs`.
-- [ ] **The application lock.** The account and folder commands do not take it, because CLI-3 and DB-4 are about running jobs and there are none yet. The first job command must.
+- [x] **The application lock.** The account and folder commands do not take it, because CLI-3 and DB-4 are about running jobs. Backup jobs take it (M2).
 - [ ] **Microsoft 365.** An account can be saved; its connection test stops at sign-in and says that Microsoft sign-in arrives later (M5).
 - [ ] **A13 is partly covered.** Invalid certificate and locked keyring have evidence. Quota, oversize, permission, expired OAuth and disk full belong to later milestones.
 - [ ] **Windows and macOS.** Nothing of M1 has run there except what the first CI run covered (the TLS and account tests). The command-line tests and everything of the desktop half are new and unproven there: the real window, the operating system's credential store from the desktop, WebView2 and WKWebView rendering, and the engine thread per command.
 - [ ] **The desktop with a real credential store.** The window was driven on a machine without a Secret Service, so only the "store unavailable, keep it for this session" path ran there. Saving into a real keyring from the desktop has not been seen.
 - [ ] **The folder list is flat.** Folders are shown in the server's order, indented by depth, not grouped under their parents. A server that lists a child before its parent shows it out of place.
 - [ ] **Ctrl-C during an inventory** is tested at the function that listens for it, not by interrupting the real program.
-- [ ] **Memory of an inventory** is bounded by the largest folder, not by the batch: the adapter's `scan_folder` returns one folder's metadata at once. Fine for M1; A20 (100,000 messages) needs a streaming count.
+- [x] **Memory of an inventory.** The inventory now adds up each batch of metadata and keeps none of it, so it is bounded by one batch plus the folder's list of UIDs (fixed in M2). The backup planner does the same and was measured at 100,000 messages; `mailsave folders --inventory` itself was not measured.
+
+## M2 in detail
+
+What a person can do today, from the command line ([command-line.md](command-line.md) has real transcripts):
+
+- Back an account up into an archive with `mailsave backup`, see first what it would do with `--dry-run`, and run it again to fetch only what is new.
+- Pause with Ctrl-C or `mailsave jobs pause`, continue with `mailsave jobs resume`, cancel with `mailsave jobs cancel`.
+- Check an archive with `mailsave verify`, read a job's report with `mailsave report` (text, JSON or CSV), and see what an archive holds with `mailsave archives show`.
+
+And in the desktop app:
+
+- **Back up** on an account: choose a new or existing archive and every folder or some, read the plan (nothing written), start it, follow it live, pause, cancel, stop now, resume, read the report and export it as JSON or CSV.
+- **Jobs**: every job with its state; paused, interrupted and needs-attention jobs open to Resume.
+- **Archives**: what each archive holds and whether it is complete; Open an archive made elsewhere; Verify with progress, damaged and missing messages listed apart.
+- **Dashboard**: the latest jobs, and a banner for jobs that were interrupted, failed or need you.
+
+How the desktop drives a backup ([ADR 0006](adr/0006-desktop-backup-commands.md); the long form is the module documentation of `src-tauri/src/backup.rs` and `runner.rs`): `plan_backup` makes the plan on a thread of its own and keeps it in Rust; the window gets a summary and the plan's ID. `start_backup` takes that plan back (once, and only within 30 minutes) and runs it with the engine's new `BackupService::backup_planned`, which runs a given plan instead of planning again, on a detached thread with a current-thread runtime. The job's states, "waiting" and progress go to the window as events; snapshots (`list_jobs`, `get_job`, `get_report`) are the truth. Pause and cancel go through the same `request_stop` as `mailsave jobs pause`, and also raise the job's own stop signal when this window runs it.
+
+How a backup run flows (the long form is the module documentation of `mailsave_core::backup`):
+
+1. **Plan.** Sign in, list the folders, and for each folder that can be opened: `EXAMINE`, list the UIDs, ask the archive (if it exists) which of them it holds, and sum the announced sizes of the rest. Nothing is written. This is the whole of a dry run.
+2. **Queue.** The job waits for the application lock: one job runs at a time.
+3. **Run.** For each planned folder: `EXAMINE` again (same UIDVALIDITY as planned?), list the UIDs again, ask the archive again. Known messages get their flags compared and updated. New messages that were in the plan are fetched with `BODY.PEEK[]`, one at a time; each is stored durably (bytes, then index row and journal line in one transaction) before the next is fetched.
+4. **Close the folder.** Only a folder that was listed in full marks archived messages as gone from the server. Nothing is ever removed.
+5. **Verify.** Read back every message this run stored and compare its SHA-256. Then the report.
+
+Rules that are tested, not only written down:
+
+- The source is only read. The report lists the commands sent; the tests also read the server's own session logs (Dovecot) and the test server's command list.
+- A message is in the archive completely or not at all, whatever interrupts the run: a dropped connection, Ctrl-C, or `SIGKILL`.
+- One message that cannot be fetched fails alone, with its reason; the job goes on (LG-2). That includes a message whose fetch drops the connection every time.
+- A server that marks a fetched message as read despite `PEEK` stops the account after that one message (LG-8).
+- Nothing resumes by itself (J-4). A job whose program died is shown as interrupted.
+
+Measured on the development machine (Linux x64 virtual machine, debug build, loopback network, one run each, not a benchmark):
+
+| What | Result |
+|---|---|
+| A02 corpus from Dovecot 2.3.21: 1,023 messages, 10.1 MB, 12 folders | Planned, copied and verified in about 3 seconds |
+| 100,000 small messages (400 bytes each) from the tests' own server | 301 seconds (about 330 messages per second); peak resident memory of the program 54.6 MiB. The rerun, with nothing to fetch, took 18 seconds at 52.1 MiB |
+| Planning (dry run) of a 100,000-message folder | 5 seconds; peak resident memory 23.9 MiB, against 22.7 MiB for a 1,000-message folder |
+| Six messages of 16 MiB each | 13.6 MiB per second; peak resident memory 56.6 MiB, which is the 24.6 MiB baseline plus 2.0 times one message |
+
+"Peak resident memory" is the kernel's high-water mark for the whole `mailsave` process (`VmHWM`), sampled until exit by `crates/mailsave-cli/tests/cli_backup_memory.rs`.
+
+Checks run on 20 December 2026, Linux x64: see "Check results" at the end of this page.
+
+Open in M2:
+
+- [x] **The desktop backup screens.** What ran in the real window, on Linux, under Xvfb, against a local Dovecot 2.3.21 with 4,083 synthetic messages in 10 folders (a Plaintext account, password kept for the session only because the test machine has no Secret Service): the plan, with the Plaintext warning first; a backup started from that plan, paused part way and resumed to completion, verified at V4 for what each run stored; the report; a second backup into another archive killed with `SIGKILL` part way, shown after a restart as interrupted on the Dashboard and in Jobs, resumed (it first stopped as "needs attention" because the session-only password was gone, then completed once the password was entered in the connection test, with the 832 messages of the killed run counted as already there); and Verify, clean, then with one message file changed and another removed. The synthetic password was then searched for in the data folder, both archives, the app's standard output and its `MailSave.log`: it is in none of them. Screenshots: `docs/images/m2-*.png` (taken just before two cosmetic fixes: a notice about a pause that had already happened stayed on screen, and the Choose folder button sat lower than its field).
+- [ ] **The system folder picker opened in the real window but could not choose a folder under Xvfb**: with no desktop session the GTK dialog stayed on "Recent" and its Open button stayed disabled. The path was typed into the field instead, which the window also offers. The export dialog (`export_report`) was not opened in the real window; the export itself is tested below the window (JSON, CSV, never over an existing file).
+- [ ] **Closing the window during a backup does not ask first (J-3).** The process ends, the job is shown as interrupted at the next start and can be resumed; the archive stays consistent (seen in the real window with `SIGKILL`). The question "keep running or pause and quit" is not built.
+- [ ] **No `job_warning` event.** Warnings are in the plan and the report. Nothing a backup does produces a warning that cannot wait for the report.
+- [ ] **Verify cannot be stopped** once started, and has no queue: it reads the archive while a backup may be writing to it, which the archive allows (readers do not block the writer).
+- [ ] **The desktop and the command line running backups at the same moment** has not been tried. Both take the same application lock, and two command-line programs were tested queueing behind each other; the desktop's own queueing (a second job waits and says so, and can be cancelled while it waits) is tested at the command layer.
+- [ ] **A job's report after a kill shows "found 0"** for the folder that was being read, because the archive's scan of that folder never ended. The stored count is right. This is the engine's report-from-the-archive (ADR 0005), shown as it is.
+- [ ] **Windows and macOS.** Nothing of M2 has run there. What needs proving is listed below.
+- [ ] **A damaged or missing message file is not healed by a later backup.** The index says the message is archived, so it is not fetched again. `mailsave verify` reports it and says so. A repair command does not exist.
+- [ ] **A message over the size limit is downloaded and thrown away on every run**, because the announced size cannot be trusted enough to skip the fetch (LG-4). The memory is bounded; the traffic is wasted.
+- [ ] **Throughput is one message at a time, with three durable writes per message.** Fine for correctness, slow for a first backup of a very large mailbox on a slow disk. Batching index commits is a later optimisation.
+- [ ] **The queue is first come, first served among programs that are still waiting.** Jobs cannot be reordered. A queued job whose program was killed is marked interrupted by the next program that takes the lock.
+- [ ] **`mailsave archives list` knows only archives that a job on this computer wrote to.** There is no `archive_locations` table yet; `archives show <folder>` works on any archive.
+- [ ] **Resume keeps the stored plan.** A job resumed more than 24 hours after it was planned, or after the account was edited, stops with "needs attention" and says to start a new backup, which loses nothing.
+- [ ] **No diagnostic bundle** (J-5) and no `job_events` timeline. The report is the only export.
+- [ ] **OAuth accounts** cannot be backed up: sign-in arrives in M5.
+- [ ] **Not run against any server but Dovecot 2.3.21** and the tests' own servers. No real old server, no Gmail, no Microsoft 365.
+- [ ] **The 100,000-message backup** is an `#[ignore]`d test run by hand once, not in CI.
+
+What needs proving on Windows and macOS for M2:
+
+- The whole of `cargo test --workspace`: the new tests use a TCP server inside the test process and temporary directories, and are expected to run, but have not.
+- `fs4::available_space` for the free disk space of the plan (it wraps `GetDiskFreeSpaceEx` and `statvfs`).
+- The archive thread and the application lock while a second `mailsave` waits in the queue (`LockFileEx` on Windows).
+- Ctrl-C: the pause on the first press and the hard stop on the second are tested by sending `SIGINT` on unix only. Windows console control events go through the same `tokio::signal::ctrl_c`, untested.
+- The kill tests (A10) use `SIGKILL` and are unix only. `TerminateProcess` on Windows has not been tried.
+- The memory test reads `/proc` and is Linux only.
+- `std::path::absolute` for the archive path stored with a job, with Windows drive letters and UNC paths.
+- Live progress on one line uses a carriage return and an ANSI "erase line" on standard error; untested in the Windows console.
+- The desktop backup: the job thread per backup, the system folder and save dialogs (`rfd`: the Windows and macOS dialogs are different code), WebView2 and WKWebView rendering of the new screens, and a window killed mid-backup.
+
+Where the specification is wrong or underspecified, and what was built (the conservative reading each time):
+
+| Point | Built |
+|---|---|
+| Section 4.2 says a backup verifies "object hashes" after a run, VF-1 says archives are "always verified at V4". Neither says whether that means the whole archive after every run | A run reads back and hashes what **it** stored (scope `this_run`, named in the report). `mailsave verify` checks the whole archive. Re-reading a 50 GB archive after a three-message rerun would be the wrong default |
+| PL-4 says execution re-checks capabilities and that "changes that break the plan's assumptions need a replan", without saying which capability matters to a backup | The capability lists are compared and a difference is reported as a warning. A backup uses only the base protocol, so nothing is refused |
+| PL-4 does not say what a plan's maximum age is | 24 hours, configurable in the engine |
+| RR-2 and section 4.2 step 4: a later arrival "belongs to the next run". JB-3 lists "skips" among warnings | A later arrival is counted (`skipped`, `arrivedAfterPlan`) and is not a warning. A planned message that vanished is one |
+| LG-8 says "the first message of each source folder" is checked. A message that is already read cannot show the problem | The check is repeated until the first **unread** message of the folder has been fetched and seen to stay unread |
+| LG-2 against RL-6: a message whose fetch drops the connection every time. RL-6 alone would retry and then fail the job | After three retries on a connection that came up each time, that message fails alone and the job goes on. If the server is really gone, the next read fails at connecting and ends the job |
+| IM-3 and LG-7: a server that sends no UIDVALIDITY at all | A value made up for that run alone is used, so the archive treats every message as new and matches it by content. The folder is fetched in full every run and the report says so |
+| RL-4 says a message over the limit "fails visibly with its size". LG-4 says the announced size cannot be trusted | The message is fetched (and discarded as it arrives if it is over the limit), then reported as failed with the size the server announced, if it announced one |
+| Section 11 lists `awaiting_credentials`; nothing says when a backup enters it | Not built. A backup that cannot get a password ends in `needs_attention` |
+| CLI-2 has no exit code for "paused" or "cancelled" | 3 (needs you), as for an inventory stopped with Ctrl-C |
+| J-1 says queued jobs "can be reordered". DB-4 has one lock for desktop and command line, which are separate programs | Jobs queue in start order across programs; reordering is not built |
+| Section 11's job tables include `archive_locations`, `job_items`, `attempts`, `transfer_mappings`, `job_events` | Only `jobs` and `job_folders` exist ([ADR 0005](adr/0005-backup-jobs-and-test-hooks.md)). The rest belong to restore and migration |
+| AF-10 says a missing or damaged object "makes verification fail for that message". It does not say whether a later backup may fetch it again | It may not: nothing is repaired silently. Verify reports it; the person decides |
+| Section 12 names the commands `plan_transfer`, `get_plan` and `start_job`, and has the window start a job from a plan without saying where the plan lives | `plan_backup` and `start_backup`. The plan stays in Rust under its ID; the window sends only the ID, so it cannot hand in a plan of its own. A plan is used once and refused after 30 minutes (the engine's own limit stays 24 hours); `get_job` returns the plan of a job. Recorded in section 12 as M2 additions |
+| Section 12: `export_report` writes "to a chosen folder; never overwrites" | The system save dialog, opened from Rust, chooses a file; a file that exists is refused (`fileExists`) and left as it was. The window never names a path to write |
+| Section 12: "only these commands and the native file picker" | Stricter: the window has no dialog permission at all. `choose_folder` opens the picker from Rust and returns the path; every path the window sends back is checked again (absolute, a real folder, a plain archive name, an existing archive has a manifest) |
+| RL-8 asks for about four progress events a second per job | The engine already coalesces (`Coalescer`); the shell forwards each snapshot as `job_progress`. Verification progress is coalesced in the shell the same way |
+| J-3 asks the window to ask on close whether to keep running | Not built (see above) |
+| Section 6.2 lists `mailsave report <job> --format json|csv` but not what `--json` (the global flag) does with it | Without `--format`: text. With `--format`: the report itself. With `--json` as well: the usual object, carrying `report` or `csv` |
 
 ## Open items for M0
 
@@ -83,37 +190,73 @@ Open in M1:
 ## Decisions waiting for the owner
 
 - **Name checks.** UKIPO, EUIPO and domain checks for "MailSave" have not been done (N-3).
-- **Is `\Recent` stored and compared?** Dovecot adds `\Recent` to every message in a read-only session; it is session state, not a property of the message, and IM-10 already says it is never sent to a destination. *Recommendation:* store it in the archive exactly as observed (the archive records what the server said), and ignore it whenever flags are compared, so that a rerun never sees a flag change that is only `\Recent` coming or going.
-- **What do RL-5's 30 seconds mean?** "30 s auth and metadata" can be read as a limit on the whole command or on silence. The adapter currently treats it as the whole command for commands with one short answer, and as silence between two pieces for the two listings that grow with the mailbox (`LIST` and the UID list). *Recommendation:* make that the specification's wording. A total limit would cut off a very large listing that is arriving steadily; an idle limit on a single-answer command would let a stalled server hold a session for ever.
-- **A server that does not confirm `[READ-ONLY]` on `EXAMINE`.** `EXAMINE` cannot change a mailbox whatever the server answers, so the folder is safe to read. The inventory report already carries `readOnlyConfirmed` per folder. *Recommendation:* carry on, and also record it as a quirk so that it appears in job reports. Refusing the folder would lose mail on old servers for no safety gain.
 - **Which rustls crypto provider replaces `ring`?** rustls has deprecated the `ring` provider that [ADR 0002](adr/0002-tls-backends-and-security-profiles.md) chose. The upstream default, `aws-lc-rs`, needs extra build tools on Windows and changes the licence list. *Recommendation:* stay on `ring` until the Windows build of the legacy backend is proven in CI, then decide both at once.
 - **OpenSSL 4.** `openssl-sys` 0.9.119 and later move the vendored build to OpenSSL 4 without saying so. The workspace pins the last releases that build OpenSSL 3.5 (ADR 0002). *Recommendation:* keep the pin; treat OpenSSL 4 as a new decision that needs the whole old-server matrix run again.
 - **Exit code for a connection that needs a decision.** The command line returns 3 ("needs you") when a connection stops for something only the person can settle (a certificate to review, a security profile to choose, a password to enter) and 2 for every other failure. CLI-2 does not say which of the two a failed connection test is. *Recommendation:* keep it; it lets a script tell "try again later" from "ask a person".
+- **Should a backup verify the whole archive after every run?** Today a run verifies what it stored, and `mailsave verify` checks everything. *Recommendation:* keep it, and add a setting later for people who want the full check each time. A full check reads every byte of the archive.
+- **Should a backup re-fetch an archived message whose file is damaged or missing?** Today it does not: the archive is never repaired silently, and `mailsave verify` says so. *Recommendation:* add an explicit `mailsave verify --repair-from <account>` later, which fetches only the damaged messages and says what it replaced. Not automatic.
+- **Is a mail arrival during a backup a warning?** Today it is counted and reported but the job is still "completed". *Recommendation:* keep it. A warning on every backup of a busy mailbox would teach people to ignore warnings.
+- **A server that sends no UIDVALIDITY.** Today the folder is fetched in full on every run and matched by content. The alternative is to refuse the folder. *Recommendation:* keep it: slow is better than no backup, and the report says why it is slow.
+- **How long may a plan be used?** 24 hours in the engine; the desktop refuses a reviewed plan after 30 minutes and asks for a new one. *Recommendation:* keep both.
 
 Decided on 19 December 2026:
 
+- **`\Recent`.** Stored in the archive exactly as the server sent it, and ignored whenever flags are compared, so a rerun never records a flag change that is only `\Recent` coming or going. Built and tested in M2.
+- **RL-5's 30 seconds.** A limit on the whole command for commands with one short answer, and on silence between two pieces for the two listings that grow with the mailbox (`LIST` and the UID list). This is how the adapter behaves; the specification's wording should follow.
+- **A server that does not confirm `[READ-ONLY]` on `EXAMINE`.** The folder is read anyway, because `EXAMINE` cannot change it, and the plan and the report both say that the server did not confirm it. Built and tested in M2.
 - **Diagnostic handshake.** Allowed only as an explicit "Diagnose" action. The connection test never tries weaker settings by itself.
 - **macOS install script.** Keeps clearing the quarantine flag after its checksum check, as Task Rail's does.
 
 ## Acceptance tests
 
-None of A01 to A34 has been run on all three platforms, and none that involves backup, restore or migration has been run at all. What has evidence today, all on Linux x64:
+None of A01 to A34 has been run on all three platforms, and none that involves restore or migration has been run at all. What has evidence today, all on Linux x64:
 
 | Test | Evidence | Layer | Not covered |
 |---|---|---|---|
 | A01 Two accounts on one server | Passed against Dovecot 2.3.21 | IMAP adapter, and the real `mailsave` program | Desktop with two accounts on one server: not run |
+| A02 Back up 1,000+ synthetic messages | Passed against Dovecot 2.3.21: 1,023 messages in 12 folders (nested, empty, Unicode names), repeated Message-IDs, identical bytes in one folder and across folders, attachments, flags and keywords, bare LF, NUL, 8-bit headers, no final newline, a 5,000-character line, messages of 1 to 5 MiB. Every occurrence, exact bytes (SHA-256 and byte for byte, read from the `.eml` files), flags, internal dates, folder names and multiplicity match what a raw IMAP fetch returns. Dovecot itself rewrites two of them on delivery (bare LF, NUL); for those the expected bytes are what the server returns | Engine and real program against Dovecot. Also the engine against an in-memory account, and the real program against the tests' own server | Any other server product. Windows and macOS |
+| A07 Drop the network mid-FETCH | Passed: a proxy in front of Dovecot cut one connection in the middle of a message, stalled the next and ended the third early. All 30 messages were stored with the right bytes, and every message's `\Seen` on the server was as before | Engine against Dovecot through a fault-injecting proxy; the real program against the tests' own server cutting a connection mid-message; engine against an in-memory account | A real flaky network. Windows and macOS |
+| A10 Kill the process (backup part) | Passed: the real program killed with `SIGKILL` after an object write, after an index commit, in the middle of a folder, and twice in a row. Each time the archive opened and verified, the job showed as interrupted with a report built from the archive, and the next run or a resume completed it with every message stored exactly once. The desktop app killed with `SIGKILL` mid-backup: interrupted after the restart, resumed, every message once | Real program, unix; the real window once, by hand | "After intent, after server OK": there is no `APPEND` yet. Windows |
 | A13 Clear errors (subset) | Invalid certificate: passed. Locked or missing keyring: passed, the account falls back to asking each time and says why | Engine with fake and in-process servers; real program for certificates; headless GNOME Keyring for the store | Quota, oversize, permission, expired OAuth, disk full |
+| A15 Queue and one runner (part) | A second `mailsave backup` started while one runs waits and then runs; two jobs started together in one program run one after the other in start order; a job cannot be resumed while another program runs jobs. In the desktop commands a second backup waits, says so (`waitingBehind`), refuses Pause while it waits and can be cancelled | Real program (two processes), engine, desktop commands | Desktop and command line together. Connection limits |
+| A19 Wizard, progress, pause and resume, report export (part) | The backup flow, live progress, pause, resume and the report ran in the real window; export ran at the command layer | Real window on Linux, once, by hand; desktop commands; UI tests | Export from the real window, archive reopen, Windows and macOS |
 | A16 Hostile archives (part) | Passed | Archive tests | The rest of A16 |
-| A17 Canary secrets (part) | A canary password is in no output, error, report or data-folder file, and in no tracing event; in no response, error or event of any desktop command | Engine, real program, desktop commands (below the window) | Logs and reports of jobs, which do not exist yet; the desktop's own log file was not searched for the canary |
-| A22 Command audit (part) | Sessions sent only `CAPABILITY`, `LOGIN`, `AUTHENTICATE`, `NAMESPACE`, `LIST`, `EXAMINE`, `UID FETCH`, `LOGOUT`; checked from the client's audit and from the test server's side | Engine, real program, Dovecot | Destination rules, which have no code yet |
-| A23 Corrupt and missing objects (part) | Passed | Archive tests | Restore |
-| A25 TLS 1.0 only | Strict fails naming Legacy TLS after exactly one connection; after opting in the connection works and the report records the profile | Engine and real program against an in-process OpenSSL server | "Backup succeeds": there is no backup yet. A real old server product |
-| A26 No encryption | Refused until Plaintext is chosen and acknowledged; then works, with the badge and the profile in the report | Real program against an in-process server and against Dovecot; desktop commands against an in-process server; the real window against Dovecot | "Backup succeeds" |
+| A17 Canary secrets (part) | A canary password is in no output, error, report or data-folder file, and in no tracing event; in no response, error or event of any desktop command, the backup commands and their events included. After a backup it is also in no file of the application database folder (job records, plans, reports) and in no file of the archive. After the real-window run, the synthetic password was in no file of the data folder, the archives, the app's standard output or its `MailSave.log` | Engine, real program, desktop commands (below the window), the real window once | Other platforms' log folders |
+| A20 Memory bounds (part) | Passed: planning a 100,000-message folder costs 1.2 MiB more than a 1,000-message one; six 16 MiB messages cost twice one message on top of the baseline; a full 100,000-message backup peaked at 54.6 MiB (run by hand) | Real program, peak resident memory from the kernel, Linux | "UI stays responsive": no desktop backup yet. Windows and macOS |
+| A21 Source changes during a job (backup part) | Passed: mail added, flagged and deleted on Dovecot between runs: only the two new messages were fetched, one flag update recorded, the deleted message kept and marked as gone. Arrivals, deletions and a renumbered folder between plan and run, and a folder renumbered during a run: each handled as section 9.6 says and reported | Engine against Dovecot (between runs); engine against an in-memory account (during a run) | Renames. Changes during a run on a real server |
+| A22 Command audit (part) | Sessions sent only `CAPABILITY`, `LOGIN`, `AUTHENTICATE`, `NAMESPACE`, `LIST`, `EXAMINE`, `UID FETCH`, `NOOP`, `LOGOUT`. For backups this is checked three ways: the client's own audit in every report, the command list of the tests' server, and Dovecot's own session logs, read by the tests for exactly the sessions MailSave opened. Only `BODY.PEEK[]` is ever asked for | Engine, real program, Dovecot | Destination rules, which have no code yet |
+| A23 Corrupt and missing objects (part) | Passed: one stored message altered and another removed; `mailsave verify` names each, as CORRUPT and MISSING with its path, counts the archived messages affected, changes nothing and exits with code 2. The desktop's Verify lists them under Damaged and Missing and says MailSave repairs nothing, in the command tests and in the real window | Archive tests; real program; desktop commands; the real window | Restore |
+| A25 TLS 1.0 only | Strict fails naming Legacy TLS after exactly one connection; after opting in the connection works, a backup completes, and its report records the profile, TLS 1.0 and the advice to change the password | Engine and real program against an in-process OpenSSL server | The in-process server has one empty folder: no mail was moved over TLS 1.0. A real old server product |
+| A26 No encryption | Refused until Plaintext is chosen and acknowledged; then works, with the badge and the profile in the report. Backups of 1,023 messages succeeded on the Plaintext profile, with the profile and the password advice in the report. From the desktop: the plan shows the Plaintext warning first, and the report the profile and the advice | Real program against an in-process server and against Dovecot; desktop commands against an in-process server; the real window against Dovecot | |
 | A27 Self-signed and expired certificates | Fails, details shown, pinned, works; a different certificate stops the connection and asks again | Engine (self-signed and expired); real program (self-signed); desktop commands and UI tests (self-signed, changed) | The "swap" points the account at a second server instead of changing one server's certificate. Not driven in the real window |
-| A29 CLI alone (part) | Exit codes, JSON shape, no secret in arguments or output, for the account and folder commands | Real program | Backup, verify, restore, migrate |
-| A30 Quirks corpus (part) | 33 recorded cases handled as section 8.2 says | IMAP adapter | "One bad message never fails the job": there are no jobs yet |
+| A29 CLI alone (part) | Exit codes, JSON shape, no secret in arguments or output, for the account and folder commands, and for `backup`, `verify`, `jobs`, `report` and `archives` (0 completed, 1 with warnings, 2 failed, 3 paused or needs attention) | Real program | Restore, migrate |
+| A30 Quirks corpus | 33 recorded cases handled as section 8.2 says. 28 of them are also met by a real backup or plan writing into a real archive, and none fails the job: a bad message fails alone and the next folder is still backed up. The other five are answers to `APPEND` and XOAUTH2 sign-in, which a backup never meets | IMAP adapter; backup engine with the scripted server | Real servers that misbehave in these ways |
 
 M1's gate is "A01, A25 to A27, A13 subset, source audit". Each has evidence at the engine and command-line layers as listed, and the desktop now offers the same on Linux. The gate is not met in full until the tests have run on Windows and macOS.
+
+M2's gate is "A02, A07, A23, A30". Each has evidence at the engine and command-line layers on Linux, against Dovecot where a real server matters. A25 and A26 say "backup succeeds" on a TLS 1.0 server and on a server without encryption. Both now have evidence: every Dovecot backup above ran on the Plaintext profile, and the real program completed a backup over TLS 1.0 after opting in to Legacy TLS, with the profile, the negotiated version and the password advice in its report (against the tests' own TLS 1.0 server, whose one folder is empty, so that run proves the journey and not volume). The gate is not met in full until the tests have run on Windows and macOS.
+
+## Check results
+
+Run on 20 December 2026, Linux x64, at the end of M2's desktop work (debug builds with `CARGO_PROFILE_DEV_DEBUG=0`, because the machine was short of disk):
+
+| Check | Result |
+|---|---|
+| `cargo fmt --all -- --check` | Passed |
+| `cargo clippy --workspace --all-targets -- -D warnings` | Passed |
+| `cargo test --workspace` | 857 passed, 0 failed, 16 ignored (they need a real server, a real keyring, or five minutes) |
+| `cargo xtask licences --check` | Passed, after adding `tauri-plugin-dialog`, `tauri-plugin-fs` and `rfd` |
+| `npm run lint`, `npm run ui:build` | Passed |
+| `npm run ui:unit` with coverage | 172 passed; 98.92% of lines, 95.54% of branches (109 tests and about 98% before) |
+| `npx tauri build --debug --no-bundle` | Passed |
+| The real window under Xvfb against Dovecot 2.3.21 | Ran by hand, as described in "M2 in detail" |
+| The Dovecot tests with `--ignored`, the kill tests, the 100,000-message test, `cargo llvm-cov` | Not run this time: the engine and the command line did not change apart from `backup_planned` and the TypeScript derives, and the disk was too full for a coverage build. Their last results are in the list below |
+
+Results of 20 December 2026 at the end of M2's engine and command-line work, kept for reference: the Dovecot tests (`imap_dovecot`, `cli_dovecot`, `backup_dovecot`, `cli_backup_dovecot`) 8, 2, 2 and 1 passed; the kill tests 4 passed; the 100,000-message test 1 passed; `cargo llvm-cov --workspace --exclude mailsave-app --fail-under-lines 90` passed at 96.95% of lines; `RUSTDOCFLAGS="-D warnings" cargo doc -p mailsave-core -p mailsave-cli --no-deps` passed.
+
+Files under 90% line coverage then: `mailsave-cli/src/backup.rs` (82%: the Ctrl-C paths run in a child process that is then interrupted, so their coverage is not recorded), `mailsave-cli/src/show.rs` (88%), `mailsave-core/src/backup/engine.rs` (89%: the remaining lines are archive failures in the middle of a run that the tests cannot yet provoke), and three from before M2 (`mailsave-cli/src/accounts.rs`, `mailsave-cli/src/terminal.rs`, `mailsave-update/src/install.rs`).
+
+The new CI steps (the Dovecot backup tests and the kill tests in the `mail-server` job) have not run on GitHub yet.
 
 ## Platforms
 

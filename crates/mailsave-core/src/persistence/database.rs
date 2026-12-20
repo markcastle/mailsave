@@ -43,6 +43,7 @@ use rusqlite::{Connection, ErrorCode, OpenFlags};
 
 use super::accounts::SqliteAccountRepository;
 use super::error::{PersistenceError, io_error, sqlite_error};
+use super::jobs::JobStore;
 use super::location::{DATABASE_FILE, create_private_file, ensure_private_dir};
 use super::schema::{self, Found};
 use super::settings::SettingsStore;
@@ -143,6 +144,12 @@ impl AppDatabase {
     #[must_use]
     pub fn settings(&self) -> SettingsStore<'_> {
         SettingsStore::new(self)
+    }
+
+    /// The jobs.
+    #[must_use]
+    pub fn jobs(&self) -> JobStore<'_> {
+        JobStore::new(self)
     }
 
     pub(crate) fn conn(&self) -> &Connection {

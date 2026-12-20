@@ -54,7 +54,7 @@ autoUpdate?: boolean, };
  * The serialised strings are part of the command contract: add codes
  * freely, but never rename or reuse one.
  */
-export type ErrorCode = "settingsUnreadable" | "settingsNotSaved" | "updatesTurnedOff" | "updateCheckFailed" | "alreadyUpToDate" | "updateInstallFailed" | "updateNeedsPackageManager" | "notAnInstalledRelease" | "jobDidNotPause" | "invalidRequest" | "browserNotOpened" | "databaseFailed" | "accountNotFound" | "invalidAccount" | "acknowledgementRequired" | "credentialStoreUnavailable" | "credentialStoreFailed" | "accountInUse" | "certificateChanged" | "unexpected";
+export type ErrorCode = "settingsUnreadable" | "settingsNotSaved" | "updatesTurnedOff" | "updateCheckFailed" | "alreadyUpToDate" | "updateInstallFailed" | "updateNeedsPackageManager" | "notAnInstalledRelease" | "jobDidNotPause" | "invalidRequest" | "browserNotOpened" | "databaseFailed" | "accountNotFound" | "invalidAccount" | "acknowledgementRequired" | "credentialStoreUnavailable" | "credentialStoreFailed" | "accountInUse" | "certificateChanged" | "jobNotFound" | "jobStateConflict" | "planExpired" | "archiveFailed" | "reportUnavailable" | "exportFailed" | "fileExists" | "unexpected";
 
 /**
  * An error as the window receives it, in camelCase JSON.
@@ -998,3 +998,1311 @@ revision: number,
  * One folder's stage.
  */
 progress: InventoryProgress, };
+
+/**
+ * Where a backup goes: a new archive, or one that exists.
+ */
+export type ArchiveChoice = { "kind": "new", 
+/**
+ * The folder that will hold the archive.
+ */
+parent: string, 
+/**
+ * The archive's name.
+ */
+name: string, } | { "kind": "existing", 
+/**
+ * The archive folder.
+ */
+path: string, };
+
+/**
+ * The backup form, as the window sends it to `plan_backup`.
+ */
+export type BackupForm = { 
+/**
+ * The account to back up.
+ */
+accountId: string, 
+/**
+ * Where to.
+ */
+archive: ArchiveChoice, 
+/**
+ * The folders by name, or absent for every folder that can be opened
+ * (the default, PL-5).
+ */
+folders: Array<string> | null, };
+
+/**
+ * What the archive folder picker is for.
+ */
+export type FolderPurpose = "new_archive_parent" | "existing_archive";
+
+/**
+ * An account as the plan saw it. No secrets (PL-1).
+ */
+export type AccountSnapshot = { 
+/**
+ * The account's ID.
+ */
+id: string, 
+/**
+ * Its display name.
+ */
+name: string, 
+/**
+ * The server's host name.
+ */
+host: string, 
+/**
+ * The server's port.
+ */
+port: number, 
+/**
+ * The user name used to sign in.
+ */
+username: string, 
+/**
+ * The security profile: `strict`, `pinned`, `legacy_tls`,
+ * `legacy_tls_pinned` or `plaintext` (SEC-5).
+ */
+securityProfile: string, };
+
+/**
+ * The security a connection used, as stored in a plan or report (SEC-5).
+ */
+export type SecurityUsed = { 
+/**
+ * The profile the connection was made with.
+ */
+profile: string, 
+/**
+ * `implicit_tls`, `starttls` or `plaintext`.
+ */
+transport: string, 
+/**
+ * False only on a Plaintext connection.
+ */
+encrypted: boolean, 
+/**
+ * For example "TLS 1.3"; absent without encryption.
+ */
+tlsVersion: string | null, 
+/**
+ * The cipher suite's name; absent without encryption.
+ */
+cipherSuite: string | null, };
+
+/**
+ * A folder the plan leaves out, and why.
+ */
+export type SkippedFolder = { 
+/**
+ * The folder's name for people.
+ */
+displayName: string, 
+/**
+ * `not_selectable` (it only groups other folders), `not_selected`,
+ * or `failed` (its inventory could not be read).
+ */
+reason: string, 
+/**
+ * The error, for `failed`.
+ */
+detail: string | null, };
+
+/**
+ * What the run is expected to involve. Every number here is an estimate
+ * (PL-3, UI-1).
+ */
+export type PlanEstimate = { 
+/**
+ * Always true. Present so that nothing downstream can show these
+ * numbers without the word "estimate" being available.
+ */
+isEstimate: boolean, 
+/**
+ * Messages on the server in the selected folders.
+ */
+messagesOnServer: number, 
+/**
+ * Messages the archive already holds.
+ */
+messagesAlreadyArchived: number, 
+/**
+ * Messages the run will fetch.
+ */
+messagesToFetch: number, 
+/**
+ * Their announced bytes.
+ */
+bytesToFetch: number, 
+/**
+ * How many of them have no announced size, so `bytesToFetch` is low
+ * by an unknown amount.
+ */
+messagesWithoutSize: number, 
+/**
+ * How many are announced as larger than the per-message limit.
+ */
+messagesOverLimit: number, 
+/**
+ * Free space on the volume that holds the archive, if it could be
+ * read.
+ */
+freeDiskBytes: number | null, 
+/**
+ * `ok`, `low` (less free space than the estimate needs, with a
+ * margin) or `unknown`.
+ */
+diskSpace: string, };
+
+/**
+ * Something the person should read before running the plan.
+ */
+export type PlanWarning = { 
+/**
+ * A stable identifier, such as `low_disk_space` or `weak_security`.
+ */
+code: string, 
+/**
+ * The warning in words.
+ */
+message: string, };
+
+/**
+ * One folder of a plan, as a front end shows it before the person
+ * confirms. Every count is from the captured inventory (PL-3).
+ */
+export type PlanFolderSummary = { 
+/**
+ * The folder's name for people.
+ */
+displayName: string, 
+/**
+ * The folder's special use (`trash`, `sent`...) when the server said
+ * so, never guessed from the name.
+ */
+specialUse: string | null, 
+/**
+ * Messages the server listed.
+ */
+messagesOnServer: number, 
+/**
+ * Of those, how many the archive already holds.
+ */
+alreadyArchived: number, 
+/**
+ * Messages this run would fetch.
+ */
+messagesToFetch: number, 
+/**
+ * The sizes the server announced for them. An estimate.
+ */
+bytesToFetch: number, 
+/**
+ * Messages announced as larger than the per-message limit.
+ */
+messagesOverLimit: number, 
+/**
+ * Messages the server gave no size for.
+ */
+messagesWithoutSize: number, 
+/**
+ * False when the server did not confirm `[READ-ONLY]` on `EXAMINE`.
+ */
+readOnlyConfirmed: boolean, };
+
+/**
+ * A plan as a front end shows it for review (PL-1, PL-3): what would be
+ * backed up, the estimate, the warnings and the security the planning
+ * connection used. It leaves out what only the engine needs (the UID sets
+ * and capabilities), so it stays small for a mailbox of any size.
+ */
+export type PlanSummary = { 
+/**
+ * The plan's ID.
+ */
+planId: string, 
+/**
+ * When the plan was made, UTC.
+ */
+createdAt: string, 
+/**
+ * The account, without secrets.
+ */
+account: AccountSnapshot, 
+/**
+ * The security the planning connection actually used.
+ */
+security: SecurityUsed, 
+/**
+ * True for Legacy TLS and Plaintext (SEC-5, SEC-6).
+ */
+weakSecurity: boolean, 
+/**
+ * The archive directory the run would write to.
+ */
+archivePath: string, 
+/**
+ * Whether that archive existed when the plan was made.
+ */
+archiveExists: boolean, 
+/**
+ * The largest message the run accepts, in bytes.
+ */
+maxMessageBytes: number, 
+/**
+ * The folders the run covers, in the server's order.
+ */
+folders: Array<PlanFolderSummary>, 
+/**
+ * The folders it leaves out, and why.
+ */
+skippedFolders: Array<SkippedFolder>, 
+/**
+ * The estimate.
+ */
+estimate: PlanEstimate, 
+/**
+ * What the person should read first.
+ */
+warnings: Array<PlanWarning>, };
+
+/**
+ * Why a plan could not be made, when the account or the server is the
+ * reason: a result to show, like a failed connection test.
+ */
+export type PlanFailure = { 
+/**
+ * The failure class (RL-7): `auth`, `certificate`, `network`...
+ */
+class: string, 
+/**
+ * A stable identifier.
+ */
+code: string, 
+/**
+ * What happened.
+ */
+message: string, 
+/**
+ * What the person can do.
+ */
+remedy: string, 
+/**
+ * True when only the person can settle it (a password, a certificate,
+ * a security profile).
+ */
+needsYou: boolean, };
+
+/**
+ * What `plan_backup` found.
+ */
+export type PlanOutcome = { "outcome": "planned", 
+/**
+ * What the backup would do.
+ */
+plan: PlanSummary, 
+/**
+ * The commands the planning session sent: reading commands only.
+ */
+commands: CommandReport, } | { "outcome": "failed", 
+/**
+ * Where and why.
+ */
+failure: PlanFailure, };
+
+/**
+ * The state of a job (specification section 11).
+ */
+export type JobState = "draft" | "planning" | "ready" | "queued" | "running" | "verifying" | "completed" | "completed_with_warnings" | "failed" | "pausing" | "paused" | "cancelling" | "cancelled" | "interrupted" | "needs_attention";
+
+/**
+ * A job as a front end receives it: plain values, camelCase JSON.
+ */
+export type JobSummary = { 
+/**
+ * The job's ID.
+ */
+id: string, 
+/**
+ * `backup`.
+ */
+kind: string, 
+/**
+ * The state, as one of the stable words of [`JobState::as_str`].
+ */
+state: JobState, 
+/**
+ * The account's ID.
+ */
+accountId: string, 
+/**
+ * The account's display name when the job was created.
+ */
+accountName: string, 
+/**
+ * The archive directory.
+ */
+archivePath: string, 
+/**
+ * The job's place in the queue while it is queued.
+ */
+queuePosition: number | null, 
+/**
+ * `pause` or `cancel`, if one was asked for and not yet acted on.
+ */
+requested: string | null, 
+/**
+ * When the job was created, UTC.
+ */
+createdAt: string, 
+/**
+ * When it first started running.
+ */
+startedAt: string | null, 
+/**
+ * When it reached a final state.
+ */
+finishedAt: string | null, 
+/**
+ * A stable code for why it failed or needs attention.
+ */
+errorCode: string | null, 
+/**
+ * The same in words, with what the person can do.
+ */
+errorMessage: string | null, 
+/**
+ * True if the job can be continued with "resume".
+ */
+resumable: boolean, };
+
+/**
+ * One finished folder of a job as a front end receives it.
+ */
+export type JobFolderSummary = { 
+/**
+ * The folder's name for people.
+ */
+displayName: string, 
+/**
+ * `completed`, `failed`, `stopped`, `skipped` or `not_reached`.
+ */
+state: string, 
+/**
+ * Messages the server listed.
+ */
+discovered: number, 
+/**
+ * New messages stored.
+ */
+stored: number, 
+/**
+ * Messages the archive already had.
+ */
+alreadyPresent: number, 
+/**
+ * Archived messages whose flags were updated.
+ */
+flagsUpdated: number, 
+/**
+ * Planned messages that were gone when asked for.
+ */
+vanished: number, 
+/**
+ * Messages that could not be fetched or stored.
+ */
+failed: number, 
+/**
+ * Messages left for the next run.
+ */
+skipped: number, 
+/**
+ * Bytes of the new messages stored.
+ */
+bytesStored: number, 
+/**
+ * Why it failed or was skipped.
+ */
+error: string | null, };
+
+/**
+ * A job with its folders and plan, for the job detail.
+ */
+export type JobDetailView = { 
+/**
+ * The job.
+ */
+job: JobSummary, 
+/**
+ * The folders finished so far, in plan order.
+ */
+folders: Array<JobFolderSummary>, 
+/**
+ * The plan the job runs, if this version can read it.
+ */
+plan: PlanSummary | null, 
+/**
+ * True if this window is running the job, so "Stop now" can reach it.
+ */
+runningHere: boolean, };
+
+/**
+ * What became of a pause or cancel.
+ */
+export type StopOutcome = { 
+/**
+ * The job as it now stands.
+ */
+job: JobSummary, 
+/**
+ * True if the job changed at once (nobody was running it). False if
+ * the request was recorded and the job acts on it at its next safe
+ * boundary, after the message it is copying.
+ */
+immediate: boolean, };
+
+/**
+ * The message counts of a backup, each shown separately (UI-2).
+ */
+export type MessageCounts = { 
+/**
+ * Messages the server listed in the folders handled so far.
+ */
+discovered: number, 
+/**
+ * New messages stored in the archive by this run.
+ */
+stored: number, 
+/**
+ * Messages the archive already had.
+ */
+alreadyPresent: number, 
+/**
+ * Messages matched by content to an archived copy after the server
+ * renumbered the folder (a UIDVALIDITY change).
+ */
+rebound: number, 
+/**
+ * Archived messages whose flags were brought up to date.
+ */
+flagsUpdated: number, 
+/**
+ * Messages that were in the plan and gone when they were asked for.
+ */
+vanished: number, 
+/**
+ * Messages that could not be fetched or stored. Each has a reason in
+ * the report.
+ */
+failed: number, 
+/**
+ * Messages left for the next run: they arrived after the plan was
+ * made, or the run was stopped before reaching them.
+ */
+skipped: number, };
+
+/**
+ * One snapshot of a backup's progress.
+ */
+export type BackupProgress = { 
+/**
+ * The job this is about.
+ */
+jobId: string, 
+/**
+ * Increases with every snapshot of a job, so a late one can be told
+ * from a newer one.
+ */
+revision: number, 
+/**
+ * `connecting`, `copying`, `verifying` or `finished`.
+ */
+phase: string, 
+/**
+ * Folders in the plan.
+ */
+foldersTotal: number, 
+/**
+ * Folders finished, whatever their outcome.
+ */
+foldersDone: number, 
+/**
+ * The display name of the folder being worked on.
+ */
+currentFolder: string | null, 
+/**
+ * The message counts so far.
+ */
+messages: MessageCounts, 
+/**
+ * Messages still to look at, from the plan. An estimate.
+ */
+messagesPending: number, 
+/**
+ * Bytes stored by this run. Real.
+ */
+bytesStored: number, 
+/**
+ * Bytes the plan expects this run to download, from the sizes the
+ * server announced. An estimate.
+ */
+bytesExpected: number, 
+/**
+ * Always true: `messagesPending` and `bytesExpected` come from the
+ * plan and from sizes the server announced (UI-1, PL-3).
+ */
+totalsAreEstimates: boolean, 
+/**
+ * Bytes per second over the last few seconds, once that is meaningful.
+ */
+bytesPerSecond: number | null, 
+/**
+ * Seconds left at the current rate, once that is meaningful. Based on
+ * the estimates above, so an estimate itself.
+ */
+secondsRemaining: number | null, 
+/**
+ * Seconds since the run started.
+ */
+secondsElapsed: number, };
+
+/**
+ * The payload of [`JOB_STATE_EVENT`].
+ */
+export type JobStateEvent = { 
+/**
+ * Increases with every event this process sends.
+ */
+revision: number, 
+/**
+ * The job as committed (DB-1).
+ */
+job: JobSummary, 
+/**
+ * While the job is queued: how many jobs are ahead of it, 0 meaning
+ * only the one that is running now. Absent otherwise.
+ */
+waitingBehind: number | null, };
+
+/**
+ * The payload of [`JOB_PROGRESS_EVENT`].
+ */
+export type JobProgressEvent = { 
+/**
+ * Increases with every event this process sends.
+ */
+revision: number, 
+/**
+ * The snapshot. It has its own per-job revision too.
+ */
+progress: BackupProgress, };
+
+/**
+ * The payload of [`JOB_FINISHED_EVENT`]: this window has stopped working
+ * on the job, whatever its state (completed, paused, failed...).
+ */
+export type JobFinishedEvent = { 
+/**
+ * Increases with every event this process sends.
+ */
+revision: number, 
+/**
+ * The job as it ended.
+ */
+job: JobSummary, 
+/**
+ * True if the job has a report to fetch with `get_report`.
+ */
+hasReport: boolean, 
+/**
+ * What went wrong with MailSave's own records, if anything did. The
+ * job's own failures are in the job and the report.
+ */
+problem: string | null, };
+
+/**
+ * The message counts of one folder or of the whole job. All real.
+ */
+export type FolderCounts = { 
+/**
+ * Messages the server listed.
+ */
+discovered: number, 
+/**
+ * New messages stored by this run.
+ */
+stored: number, 
+/**
+ * Messages the archive already had.
+ */
+alreadyPresent: number, 
+/**
+ * Messages matched by content to an archived copy after the server
+ * renumbered the folder.
+ */
+rebound: number, 
+/**
+ * Archived messages whose flags were brought up to date.
+ */
+flagsUpdated: number, 
+/**
+ * Planned messages that were gone when asked for (`source_vanished`).
+ */
+vanished: number, 
+/**
+ * Messages that could not be fetched or stored.
+ */
+failed: number, 
+/**
+ * Messages left for the next run.
+ */
+skipped: number, 
+/**
+ * Bytes of the new messages stored.
+ */
+bytesStored: number, };
+
+/**
+ * One folder of the report.
+ */
+export type BackupFolderReport = { 
+/**
+ * The folder's name for people.
+ */
+displayName: string, 
+/**
+ * The folder's exact name on the server, as lowercase hex.
+ */
+wireNameHex: string, 
+/**
+ * `completed` (read in full), `failed`, `stopped` (the run was paused,
+ * cancelled or ended while in it), `skipped` (not read, see `error`)
+ * or `not_reached`.
+ */
+state: string, 
+/**
+ * The source's UIDVALIDITY when the folder was read.
+ */
+epoch: number | null, 
+/**
+ * True if the server had renumbered the folder since the last backup,
+ * so every message was fetched again and matched by content.
+ */
+epochChanged: boolean, 
+/**
+ * The folder's counts.
+ */
+counts: FolderCounts, 
+/**
+ * Messages that arrived after the plan was made. They are part of
+ * `skipped` and belong to the next run.
+ */
+arrivedAfterPlan: number, 
+/**
+ * Archived messages of this folder that the server no longer has.
+ * Their bytes are kept (RR-3). Only known after a completed scan.
+ */
+archivedButGoneFromServer: number | null, 
+/**
+ * Whether the server left the read state alone when a message was
+ * fetched (LG-8): `passed`, `failed`, or `not_checked` when no unread
+ * message was fetched.
+ */
+readStateCheck: string, 
+/**
+ * Why the folder failed or was skipped.
+ */
+error: string | null, };
+
+/**
+ * One message that was not stored, and why.
+ */
+export type MessageNote = { 
+/**
+ * The folder's name for people.
+ */
+folder: string, 
+/**
+ * The message's UID on the server.
+ */
+uid: number, 
+/**
+ * A stable identifier: `too_large`, `source_vanished`,
+ * `server_refused`, `unreadable`, `body_missing`, `identity_conflict`
+ * and so on.
+ */
+code: string, 
+/**
+ * The reason in words.
+ */
+reason: string, 
+/**
+ * The size the server announced, when it is known.
+ */
+announcedBytes: number | null, };
+
+/**
+ * How often a server oddity of one kind was worked around.
+ */
+export type QuirkSeen = { 
+/**
+ * The kind, for example `size_mismatch`.
+ */
+kind: string, 
+/**
+ * How often.
+ */
+count: number, };
+
+/**
+ * One command name and how often it was sent.
+ */
+export type CommandSent = { 
+/**
+ * The command, for example `UID FETCH`. Never its arguments.
+ */
+command: string, 
+/**
+ * How often.
+ */
+count: number, };
+
+/**
+ * The commands the job sent to the source (A22).
+ */
+export type CommandsUsed = { 
+/**
+ * Every command name with its count, over all connections of the job.
+ */
+sent: Array<CommandSent>, 
+/**
+ * True if every command was one that cannot change a mailbox.
+ */
+readOnly: boolean, 
+/**
+ * The commands that broke the rule. Always empty unless MailSave has
+ * a bug, in which case the job is reported as failed.
+ */
+violations: Array<string>, };
+
+/**
+ * What the link to the server had to do to keep the job going.
+ */
+export type ConnectionStats = { 
+/**
+ * Connections opened, the first one included.
+ */
+connections: number, 
+/**
+ * Reads repeated after a lost connection.
+ */
+retries: number, 
+/**
+ * Times the server asked for less and the pace was lowered.
+ */
+throttled: number, 
+/**
+ * `NOOP`s sent to keep an idle session alive.
+ */
+keepalives: number, };
+
+/**
+ * One stored message that did not pass verification.
+ */
+export type VerificationProblem = { 
+/**
+ * The folder's name for people.
+ */
+folder: string, 
+/**
+ * The message's hash, which names its file.
+ */
+objectHash: string, 
+/**
+ * What is wrong.
+ */
+problem: string, };
+
+/**
+ * What was checked after the run (specification 4.2 step 5).
+ */
+export type VerificationReport = { 
+/**
+ * `exact`: each message was read back from disk and its SHA-256
+ * compared with the hash it is stored under (V4).
+ */
+level: string, 
+/**
+ * `this_run`: the messages this run stored. `mailsave verify` checks
+ * the whole archive.
+ */
+scope: string, 
+/**
+ * Messages checked.
+ */
+messagesChecked: number, 
+/**
+ * Of those, how many matched.
+ */
+messagesIntact: number, 
+/**
+ * The ones that did not, up to [`MAX_LISTED_MESSAGES`].
+ */
+problems: Array<VerificationProblem>, 
+/**
+ * True if every folder in scope was read in full, as the archive
+ * itself recorded it.
+ */
+inventoryComplete: boolean, };
+
+/**
+ * Why the job stopped, when it did not complete.
+ */
+export type ReportError = { 
+/**
+ * The class of the failure (RL-7): `auth`, `certificate`,
+ * `tls_version`, `quota`, `permission`, `protocol`, `throttling`,
+ * `network` or `storage`.
+ */
+class: string, 
+/**
+ * A stable identifier.
+ */
+code: string, 
+/**
+ * What happened.
+ */
+message: string, 
+/**
+ * What the person can do.
+ */
+remedy: string, };
+
+/**
+ * The report of a backup job.
+ */
+export type BackupReport = { 
+/**
+ * The version of this JSON form.
+ */
+reportVersion: number, 
+/**
+ * The job.
+ */
+jobId: string, 
+/**
+ * How the run ended: `completed`, `completed_with_warnings`, `failed`,
+ * `paused`, `cancelled`, `needs_attention` or `interrupted`.
+ */
+outcome: string, 
+/**
+ * The account, without secrets.
+ */
+account: AccountSnapshot, 
+/**
+ * The archive directory.
+ */
+archivePath: string, 
+/**
+ * The archive's own ID.
+ */
+archiveId: string | null, 
+/**
+ * The archive's ID for this run, which is also its journal's name.
+ */
+archiveRunId: string | null, 
+/**
+ * When the run started, UTC.
+ */
+startedAt: string, 
+/**
+ * When it ended, UTC.
+ */
+finishedAt: string, 
+/**
+ * How long it took.
+ */
+secondsElapsed: number, 
+/**
+ * The security profile the account is set to (SEC-5).
+ */
+securityProfile: string, 
+/**
+ * The security the connection actually used, if one was made.
+ */
+security: SecurityUsed | null, 
+/**
+ * True for Legacy TLS and Plaintext.
+ */
+weakSecurity: boolean, 
+/**
+ * Advice that follows from the run; after a weak profile, to change
+ * the password (SEC-6).
+ */
+recommendations: Array<string>, 
+/**
+ * The counts over all folders.
+ */
+totals: FolderCounts, 
+/**
+ * Folder by folder, in plan order.
+ */
+folders: Array<BackupFolderReport>, 
+/**
+ * Messages that could not be fetched or stored, with reasons.
+ */
+failures: Array<MessageNote>, 
+/**
+ * Failed messages beyond the ones listed.
+ */
+failuresNotListed: number, 
+/**
+ * Messages that were in the plan and gone when asked for.
+ */
+vanished: Array<MessageNote>, 
+/**
+ * Vanished messages beyond the ones listed.
+ */
+vanishedNotListed: number, 
+/**
+ * Server oddities that were worked around, by kind.
+ */
+quirks: Array<QuirkSeen>, 
+/**
+ * The commands sent, and the read-only check.
+ */
+commands: CommandsUsed, 
+/**
+ * Reconnects, retries and throttling.
+ */
+connection: ConnectionStats, 
+/**
+ * What was verified after the run. Absent when the run did not get
+ * that far.
+ */
+verification: VerificationReport | null, 
+/**
+ * True if the archive's latest run for this account read every folder
+ * in full. Until then the archive is usable but incomplete.
+ */
+archiveComplete: boolean, 
+/**
+ * Things the person should read.
+ */
+warnings: Array<string>, 
+/**
+ * Why the job stopped, when it did not complete.
+ */
+error: ReportError | null, };
+
+/**
+ * A report file format.
+ */
+export type ReportFormat = "json" | "csv";
+
+/**
+ * A report that was written to a file.
+ */
+export type ExportedReport = { 
+/**
+ * Where it was written.
+ */
+path: string, 
+/**
+ * In which format.
+ */
+format: ReportFormat, 
+/**
+ * How many bytes.
+ */
+bytes: number, };
+
+/**
+ * One backup run, as a summary shows it.
+ */
+export type RunSummary = { 
+/**
+ * The run's ID, also its journal's name.
+ */
+id: string, 
+/**
+ * The run's place in the archive's history, from 1.
+ */
+sequence: number, 
+/**
+ * When it started, UTC.
+ */
+startedAt: string, 
+/**
+ * When it ended, if it did.
+ */
+finishedAt: string | null, 
+/**
+ * `running`, `completed`, `completed_with_warnings`, `failed`,
+ * `cancelled` or `interrupted`.
+ */
+status: string, 
+/**
+ * True only if every folder in scope was read in full.
+ */
+inventoryComplete: boolean, 
+/**
+ * New messages the run stored.
+ */
+messagesStored: number, 
+/**
+ * Their bytes.
+ */
+bytesStored: number, 
+/**
+ * Messages the run could not store.
+ */
+messagesFailed: number, 
+/**
+ * The security profile the run's connection used (SEC-5).
+ */
+securityProfile: string, 
+/**
+ * What the run left for the person to read.
+ */
+warnings: Array<string>, };
+
+/**
+ * One archived folder.
+ */
+export type ArchivedFolderSummary = { 
+/**
+ * The folder's name for people.
+ */
+displayName: string, 
+/**
+ * The folder's exact name on the server, as lowercase hex.
+ */
+wireNameHex: string, 
+/**
+ * How deep the folder sits in the tree: 0 for a top-level folder.
+ */
+depth: number, 
+/**
+ * The special-use role, if the server declared one.
+ */
+specialUse: string | null, 
+/**
+ * Messages archived in the folder.
+ */
+messages: number, 
+/**
+ * Of those, how many the server still had at the last completed scan.
+ */
+onServer: number, 
+/**
+ * Of those, how many the server no longer has. They are kept.
+ */
+goneFromServer: number, 
+/**
+ * The bytes of the folder's messages.
+ */
+bytes: number, 
+/**
+ * How the folder's most recent scan ended: `completed`, `failed`,
+ * `interrupted` or `scanning`. Absent if it was never scanned.
+ */
+lastScan: string | null, };
+
+/**
+ * One archived account with its folders.
+ */
+export type ArchivedAccountSummary = { 
+/**
+ * The account's ID.
+ */
+id: string, 
+/**
+ * Its label.
+ */
+label: string, 
+/**
+ * The server it was backed up from, as `host:port`.
+ */
+server: string, 
+/**
+ * The user name used.
+ */
+username: string, 
+/**
+ * True if the latest run finished and read every folder in full.
+ */
+complete: boolean, 
+/**
+ * The latest run of this account.
+ */
+lastRun: RunSummary | null, 
+/**
+ * How many runs this account has had.
+ */
+runs: number, 
+/**
+ * The folders, in the order first stored.
+ */
+folders: Array<ArchivedFolderSummary>, };
+
+/**
+ * A whole archive.
+ */
+export type ArchiveSummary = { 
+/**
+ * The archive directory.
+ */
+path: string, 
+/**
+ * The archive's own ID.
+ */
+archiveId: string, 
+/**
+ * The format version of the archive.
+ */
+formatVersion: number, 
+/**
+ * When the archive was created, UTC.
+ */
+createdAt: string, 
+/**
+ * Distinct messages stored (the same bytes in two folders count once).
+ */
+storedMessages: number, 
+/**
+ * The bytes those take on disk.
+ */
+storedBytes: number, 
+/**
+ * True if every archived account is complete, and there is one.
+ */
+complete: boolean, 
+/**
+ * The archived accounts.
+ */
+accounts: Array<ArchivedAccountSummary>, };
+
+/**
+ * An archive MailSave has used, for `mailsave archives list`.
+ */
+export type KnownArchive = { 
+/**
+ * The archive directory.
+ */
+path: string, 
+/**
+ * Its summary, when it can be opened.
+ */
+summary: ArchiveSummary | null, 
+/**
+ * Why it cannot be opened, when it cannot.
+ */
+problem: string | null, };
+
+/**
+ * One archived message that failed verification, ready for JSON.
+ */
+export type VerifyFinding = { 
+/**
+ * The message's hash, which names its file.
+ */
+objectHash: string, 
+/**
+ * The file's path inside the archive.
+ */
+path: string, 
+/**
+ * `missing`, `corrupt` or `unreadable`.
+ */
+problem: string, 
+/**
+ * What was found, for `corrupt` and `unreadable`.
+ */
+detail: string | null, 
+/**
+ * How many archived messages point at this file and are affected.
+ */
+messagesAffected: number, };
+
+/**
+ * The result of verifying a whole archive, ready for JSON (VF-1, AF-10).
+ */
+export type VerifySummary = { 
+/**
+ * True when every message the index refers to is present and matches
+ * its hash, and the index itself is sound.
+ */
+clean: boolean, 
+/**
+ * The level reached for the messages that passed: `exact`, meaning
+ * every byte was read and hashed (V4).
+ */
+level: string, 
+/**
+ * Distinct messages examined.
+ */
+messagesChecked: number, 
+/**
+ * Of those, how many are intact.
+ */
+messagesIntact: number, 
+/**
+ * Message files that are not there.
+ */
+missing: number, 
+/**
+ * Message files whose content does not match their hash.
+ */
+corrupt: number, 
+/**
+ * Message files that could not be examined.
+ */
+unreadable: number, 
+/**
+ * Archived messages (occurrences) that cannot be restored exactly
+ * because of the above.
+ */
+messagesAffected: number, 
+/**
+ * Each problem, in hash order.
+ */
+problems: Array<VerifyFinding>, 
+/**
+ * Complete message files the index does not refer to: left by a write
+ * that was cut short. Harmless; the next backup adopts them.
+ */
+orphans: Array<string>, 
+/**
+ * Other files found among the messages. Not part of the archive.
+ */
+foreignFiles: Array<string>, 
+/**
+ * Problems with the index itself.
+ */
+indexProblems: Array<string>, };
+
+/**
+ * The payload of [`VERIFY_PROGRESS_EVENT`]. Real counts (UI-1).
+ */
+export type VerifyProgressEvent = { 
+/**
+ * The operation ID the window chose when it asked for the check.
+ */
+operationId: string, 
+/**
+ * Increases with every event this process sends.
+ */
+revision: number, 
+/**
+ * Messages read and hashed so far.
+ */
+messagesChecked: number, 
+/**
+ * Messages the index refers to.
+ */
+messagesTotal: number, };

@@ -20,6 +20,13 @@ const ALL_CODES = [
   'credentialStoreFailed',
   'accountInUse',
   'certificateChanged',
+  'jobNotFound',
+  'jobStateConflict',
+  'planExpired',
+  'archiveFailed',
+  'reportUnavailable',
+  'exportFailed',
+  'fileExists',
   'unexpected',
 ] as const satisfies readonly ErrorCode[]
 

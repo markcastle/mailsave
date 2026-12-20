@@ -44,9 +44,173 @@ pub enum Command {
     Accounts(AccountsCommand),
     /// List an account's folders, read-only.
     Folders(FoldersArgs),
+    /// Back up an account into an archive. Only what the archive does not
+    /// hold yet is fetched, so running it again is quick. The mail server
+    /// is only read: nothing on it is changed, deleted or marked as read.
+    Backup(BackupArgs),
+    /// Check an archive: read every stored message and compare it with the
+    /// hash it is stored under. Changes nothing.
+    Verify(VerifyArgs),
+    /// List, show, pause, resume and cancel jobs.
+    #[command(subcommand)]
+    Jobs(JobsCommand),
+    /// Show the report of a job.
+    Report(ReportArgs),
+    /// List the archives MailSave has written, or show what one holds.
+    #[command(subcommand)]
+    Archives(ArchivesCommand),
     /// Replace this program with the newest release, after checking its
     /// checksum and signature. Checks only when you run it.
     Update(UpdateArgs),
+}
+
+/// Options for `mailsave backup`.
+#[derive(Debug, Args)]
+pub struct BackupArgs {
+    /// The account, and how its password is given.
+    #[command(flatten)]
+    pub connect: ConnectArgs,
+
+    /// The archive folder to back up into. An existing archive is added
+    /// to; a new one must have a name ending in .mailarc. An archive is
+    /// not encrypted: keep it on a disk you trust.
+    #[arg(long, value_name = "FOLDER")]
+    pub archive: PathBuf,
+
+    /// Back up only this mail folder (may be given several times). Left
+    /// out: every folder, including Trash and Junk.
+    #[arg(long = "folder", value_name = "NAME")]
+    pub folders: Vec<String>,
+
+    /// Show what a backup would do and stop: the folders, how many messages
+    /// and roughly how many bytes. Reads the account, writes nothing.
+    #[arg(long)]
+    pub dry_run: bool,
+
+    /// The largest message to fetch, for example 64M or 200M (default 64M).
+    /// A larger message is reported as failed with its size, never cut
+    /// short. MailSave holds about twice this much in memory while it
+    /// fetches a message of this size.
+    #[arg(long, value_name = "SIZE", value_parser = parse_size)]
+    pub max_message_size: Option<u64>,
+}
+
+/// Parses a size such as `1048576`, `64M`, `200MB` or `1G` into bytes.
+/// The units are powers of 1024.
+pub fn parse_size(text: &str) -> Result<u64, String> {
+    let lower = text.trim().to_ascii_lowercase();
+    let digits_end = lower.find(|c: char| !c.is_ascii_digit()).unwrap_or(lower.len());
+    let (digits, unit) = lower.split_at(digits_end);
+    let number: u64 = digits
+        .parse()
+        .map_err(|_| format!("\"{text}\" is not a size. Write a number of bytes, or a number with K, M or G"))?;
+    let factor: u64 = match unit.trim() {
+        "" | "b" => 1,
+        "k" | "kb" | "kib" => 1 << 10,
+        "m" | "mb" | "mib" => 1 << 20,
+        "g" | "gb" | "gib" => 1 << 30,
+        other => return Err(format!("\"{other}\" is not a unit MailSave knows. Use K, M or G")),
+    };
+    let bytes = number
+        .checked_mul(factor)
+        .ok_or_else(|| format!("\"{text}\" is too large"))?;
+    if bytes == 0 {
+        return Err("the size must be more than zero".to_owned());
+    }
+    Ok(bytes)
+}
+
+/// Options for `mailsave verify`.
+#[derive(Debug, Args)]
+pub struct VerifyArgs {
+    /// The archive folder.
+    #[arg(value_name = "ARCHIVE")]
+    pub archive: PathBuf,
+
+    /// First rebuild the archive's index from its journals, for an archive
+    /// whose index.sqlite is lost or damaged. The old index is kept beside
+    /// the new one, and no message file is touched.
+    #[arg(long)]
+    pub rebuild_index: bool,
+}
+
+/// `mailsave jobs ...`
+#[derive(Debug, Subcommand)]
+pub enum JobsCommand {
+    /// Show every job with its state, newest first.
+    List,
+    /// Show one job: its state, plan and folders.
+    Show(JobArg),
+    /// Ask a running job to pause after the message it is working on. It
+    /// can be continued later with `jobs resume`.
+    Pause(JobArg),
+    /// Continue a paused or interrupted job. Only what the archive does
+    /// not hold yet is fetched.
+    Resume(ResumeArgs),
+    /// Stop a job for good. Mail already archived stays in the archive.
+    Cancel(JobArg),
+}
+
+/// A job, by its ID or the first characters of its ID.
+#[derive(Debug, Args)]
+pub struct JobArg {
+    /// The job's ID, or enough of its start to tell it from the others.
+    #[arg(value_name = "JOB")]
+    pub job: String,
+}
+
+/// Options for `mailsave jobs resume`.
+#[derive(Debug, Args)]
+pub struct ResumeArgs {
+    /// The job's ID, or enough of its start to tell it from the others.
+    #[arg(value_name = "JOB")]
+    pub job: String,
+
+    /// Read the account's password from the first line of standard input
+    /// instead of the credential store or the keyboard.
+    #[arg(long)]
+    pub password_stdin: bool,
+}
+
+/// The form of a report.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum ReportFormat {
+    /// The report as one JSON document.
+    Json,
+    /// The report as comma-separated rows: a summary, one row per folder,
+    /// one per failed or vanished message.
+    Csv,
+}
+
+/// Options for `mailsave report`.
+#[derive(Debug, Args)]
+pub struct ReportArgs {
+    /// The job's ID, or enough of its start to tell it from the others.
+    #[arg(value_name = "JOB")]
+    pub job: String,
+
+    /// Print the report as JSON or CSV instead of as text.
+    #[arg(long, value_enum, value_name = "FORMAT")]
+    pub format: Option<ReportFormat>,
+}
+
+/// `mailsave archives ...`
+#[derive(Debug, Subcommand)]
+pub enum ArchivesCommand {
+    /// The archives MailSave's backups on this computer have written to.
+    List,
+    /// What one archive holds: accounts, folders, sizes, the last run and
+    /// whether it is complete. Works on any archive folder, also one
+    /// copied from another computer.
+    Show(ArchiveArg),
+}
+
+/// An archive folder.
+#[derive(Debug, Args)]
+pub struct ArchiveArg {
+    /// The archive folder.
+    #[arg(value_name = "ARCHIVE")]
+    pub archive: PathBuf,
 }
 
 /// `mailsave accounts ...`

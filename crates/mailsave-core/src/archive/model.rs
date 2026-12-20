@@ -541,6 +541,21 @@ pub struct MessageRecord {
     pub stored_by_run: RunId,
 }
 
+/// The size of one archived folder.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct FolderTotals {
+    /// Occurrences stored in the folder.
+    pub messages: u64,
+    /// Of those, how many the source still had at the folder's last
+    /// completed scan.
+    pub present: u64,
+    /// Of those, how many a completed scan no longer found on the source.
+    /// Their bytes are kept (RR-3).
+    pub absent: u64,
+    /// The bytes of all of them, counting a message once per occurrence.
+    pub bytes: u64,
+}
+
 /// What a caller supplies to open a backup run.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NewRun {

@@ -27,7 +27,7 @@ Both were checked on crates.io; the `ts-rs` source was read in `~/.cargo/registr
 - One test writes every declaration, in a fixed order, into `ui/src/api/generated.ts` and fails when the file on disk differs. `MAILSAVE_WRITE_TYPES=1` rewrites it. CI runs it in the lint job and in `cargo test --workspace`.
 - `ui/src/api/types.ts` re-exports the generated types and adds only names the window needs that Rust does not send (the narrowed security profile and suggestion codes).
 
-The same idea covers test data: the UI tests read only `ui/src/test/fixtures/engine.json`, which a Rust test writes from the real commands against servers inside the test process, with random values (IDs, ports, fingerprints, certificate dates) replaced by fixed ones. The test fails when the file differs, and `tsc` checks every fixture against the generated types.
+The same idea covers test data: the UI tests read only `ui/src/test/fixtures/engine.json` and, since M2, `ui/src/test/fixtures/backup.json` (written by `src-tauri/tests/backup_commands.rs`), which Rust tests write from the real commands against servers inside the test process, with random values (IDs, ports, fingerprints, certificate dates) replaced by fixed ones. The test fails when the file differs, and `tsc` checks every fixture against the generated types.
 
 ## Consequences
 

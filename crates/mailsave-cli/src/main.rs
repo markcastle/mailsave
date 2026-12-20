@@ -6,8 +6,10 @@
 //! the command line and the desktop app cannot disagree.
 //!
 //! Today it has `mailsave accounts ...` and `mailsave folders` (milestone
-//! M1: accounts and inventory) and `mailsave update`. Backup, restore and
-//! migration arrive with the engine (milestones M2 to M4). Each command is
+//! M1: accounts and inventory), `mailsave backup`, `verify`, `jobs`,
+//! `report` and `archives` (milestone M2: backup), and `mailsave update`.
+//! Restore and migration arrive with the engine (milestones M3 and M4).
+//! Each command is
 //! a variant of [`cli::Command`] and a function in a module like
 //! [`accounts`], dispatched in [`run`], and reports through
 //! [`output::Output`] so that `--json` and the exit codes ([`exit::Exit`])
@@ -16,10 +18,10 @@
 //! | Module | Job |
 //! |---|---|
 //! | [`cli`] | The commands and options as typed. |
-//! | [`accounts`], [`folders`], [`update`] | One function per command. |
+//! | [`accounts`], [`folders`], [`backup`], [`jobs`], [`update`] | One function per command. |
 //! | [`app`] | Opens the shared application database and wires the engine's services. |
 //! | [`terminal`] | The keyboard and standard input, the only two ways a password gets in. |
-//! | [`render`] | The engine's reports laid out as text. |
+//! | [`render`], [`show`] | The engine's reports laid out as text. |
 //! | [`output`], [`exit`] | Sentences or one JSON object, and the exit codes. |
 //!
 //! Secrets are never read from arguments or environment variables (spec
@@ -34,11 +36,14 @@
 
 mod accounts;
 mod app;
+mod backup;
 mod cli;
 mod exit;
 mod folders;
+mod jobs;
 mod output;
 mod render;
+mod show;
 mod terminal;
 mod update;
 
@@ -89,15 +94,29 @@ pub fn run(args: Vec<OsString>, world: &World<'_>, out: &mut dyn Write, err: &mu
         cli::Command::Update(args) => {
             return update::run(world.updates, VERSION, world.platform, args.check, &mut output);
         }
+        // These two read an archive folder and need nothing else.
+        cli::Command::Verify(args) => {
+            let reply = jobs::verify(&args, &mut output);
+            return output.reply("verify", reply);
+        }
+        cli::Command::Archives(cli::ArchivesCommand::Show(args)) => {
+            return output.reply("archives show", jobs::archive(&args.archive));
+        }
         cli::Command::Accounts(command) => (accounts_name(&command), Stored::Accounts(command)),
         cli::Command::Folders(args) => ("folders", Stored::Folders(args)),
+        cli::Command::Backup(args) => ("backup", Stored::Backup(args)),
+        cli::Command::Jobs(command) => (jobs_name(&command), Stored::Jobs(command)),
+        cli::Command::Report(args) => ("report", Stored::Report(args)),
+        cli::Command::Archives(cli::ArchivesCommand::List) => ("archives list", Stored::Archives),
     };
-    // Every other command works on the saved accounts.
+    // Every other command works on the saved accounts and jobs.
     let storage = match app::Storage::open(world, typed.data_dir.as_deref()) {
         Ok(storage) => storage,
         Err(message) => return output.reply(name, output::Reply::failed(capitalised(&message))),
     };
     use cli::AccountsCommand as A;
+    use cli::JobsCommand as J;
+    use mailsave_core::jobs::RequestedAction;
     let reply = match command {
         Stored::Accounts(A::Add(args)) => accounts::add(world, &storage, &args),
         Stored::Accounts(A::List) => accounts::list(world, &storage),
@@ -107,6 +126,14 @@ pub fn run(args: Vec<OsString>, world: &World<'_>, out: &mut dyn Write, err: &mu
         Stored::Accounts(A::Pin(args)) => accounts::pin(world, &storage, &args, &mut output),
         Stored::Accounts(A::Diagnose(args)) => accounts::diagnose(world, &storage, &args.account, &mut output),
         Stored::Folders(args) => folders::run(world, &storage, &args),
+        Stored::Backup(args) => backup::run(world, &storage, &args, &mut output),
+        Stored::Jobs(J::List) => jobs::list(&storage),
+        Stored::Jobs(J::Show(args)) => jobs::show_job(&storage, &args.job),
+        Stored::Jobs(J::Pause(args)) => jobs::stop(&storage, &args.job, RequestedAction::Pause),
+        Stored::Jobs(J::Cancel(args)) => jobs::stop(&storage, &args.job, RequestedAction::Cancel),
+        Stored::Jobs(J::Resume(args)) => backup::resume(world, &storage, &args, &mut output),
+        Stored::Report(args) => jobs::report(&storage, &args, &mut output),
+        Stored::Archives => jobs::archives(&storage),
     };
     output.reply(name, reply)
 }
@@ -115,6 +142,22 @@ pub fn run(args: Vec<OsString>, world: &World<'_>, out: &mut dyn Write, err: &mu
 enum Stored {
     Accounts(cli::AccountsCommand),
     Folders(cli::FoldersArgs),
+    Backup(cli::BackupArgs),
+    Jobs(cli::JobsCommand),
+    Report(cli::ReportArgs),
+    Archives,
+}
+
+/// The command's name in `--json` output.
+fn jobs_name(command: &cli::JobsCommand) -> &'static str {
+    use cli::JobsCommand as J;
+    match command {
+        J::List => "jobs list",
+        J::Show(_) => "jobs show",
+        J::Pause(_) => "jobs pause",
+        J::Resume(_) => "jobs resume",
+        J::Cancel(_) => "jobs cancel",
+    }
 }
 
 /// The command's name in `--json` output.

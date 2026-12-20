@@ -5,9 +5,10 @@
 //! (`mailsave_core::persistence::resolve_data_dir`, spec DB-4), so the two
 //! programs see the same accounts.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use mailsave_core::accounts::{Account, AccountService, AccountServiceError, NoJobs};
+use mailsave_core::accounts::{Account, AccountService, AccountServiceError};
+use mailsave_core::backup::{BackupLimits, BackupService};
 use mailsave_core::clock::SystemClock;
 use mailsave_core::connection::{ConnectOptions, ConnectionService, Connector, SecretSource, SystemNetwork};
 use mailsave_core::credentials::{Secret, SessionCredentialStore};
@@ -20,6 +21,7 @@ use crate::terminal::Terminal;
 /// The open application database and this run's in-memory secrets.
 pub struct Storage {
     database: AppDatabase,
+    data_dir: PathBuf,
     session: SessionCredentialStore,
 }
 
@@ -37,18 +39,65 @@ impl Storage {
         let database = AppDatabase::open(&folder, Box::new(SystemClock)).map_err(|error| error.to_string())?;
         Ok(Self {
             database,
+            data_dir: folder,
             session: SessionCredentialStore::new(),
         })
+    }
+
+    /// The job use cases: list, show, pause, cancel, report. None of them
+    /// connects to a mail server.
+    pub fn jobs(&self) -> BackupService<'_> {
+        BackupService::new(&self.database, &self.data_dir, &SystemClock)
+    }
+
+    /// Runs `work`, a backup or a resume, to completion on a runtime
+    /// started here. `work` gets the job use cases, the connection
+    /// pipeline (with the per-message limit already set on its sessions)
+    /// and the place passwords come from.
+    ///
+    /// # Errors
+    ///
+    /// A sentence for the person if the operating system's certificate
+    /// authorities or the runtime cannot be set up.
+    pub fn with_backup<T>(
+        &self,
+        world: &World<'_>,
+        password_from_stdin: bool,
+        limits: BackupLimits,
+        work: impl AsyncFnOnce(&BackupService<'_>, &Connector<'_, SystemNetwork>, &dyn SecretSource) -> T,
+    ) -> Result<T, String> {
+        let tls = TlsBackends::new().map_err(|error| format!("MailSave could not start: {error}."))?;
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .map_err(|error| format!("MailSave could not start: {error}."))?;
+        let mut options = ConnectOptions::default();
+        // The session refuses, without storing it, any message over the
+        // limit the backup was asked to keep (RL-4).
+        options.session.max_message_bytes = limits.effective_max_message_bytes();
+        Ok(self.with_accounts(world, |accounts| {
+            let secrets = Secrets {
+                accounts,
+                terminal: world.terminal,
+                from_stdin: password_from_stdin,
+            };
+            let connector = Connector::new(&SystemNetwork, &tls, options);
+            let service = self.jobs();
+            runtime.block_on(work(&service, &connector, &secrets))
+        }))
     }
 
     /// Runs `work` with the account service.
     pub fn with_accounts<T>(&self, world: &World<'_>, work: impl FnOnce(AccountService<'_>) -> T) -> T {
         let repository = self.database.accounts();
+        // The job store says which jobs use an account, so that removing
+        // an account with a running job is refused (AC-6).
+        let jobs = self.database.jobs();
         work(AccountService::new(
             &repository,
             world.credentials,
             &self.session,
-            &NoJobs,
+            &jobs,
         ))
     }
 

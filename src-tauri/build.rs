@@ -25,6 +25,20 @@ const COMMANDS: &[&str] = &[
     "inspect_certificate",
     "pin_certificate",
     "diagnose_account",
+    "plan_backup",
+    "start_backup",
+    "resume_job",
+    "pause_job",
+    "cancel_job",
+    "stop_job_now",
+    "list_jobs",
+    "get_job",
+    "get_report",
+    "export_report",
+    "choose_folder",
+    "list_archives",
+    "inspect_archive",
+    "verify_archive",
 ];
 
 fn main() {

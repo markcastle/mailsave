@@ -10,22 +10,37 @@
 
 MailSave is a free, open-source desktop tool that backs up, restores and migrates email over IMAP. It runs on your own computer. There is no account to create, no subscription and no telemetry.
 
-> 🚧 **MailSave is at the start of its build.** It cannot back up or move mail yet. [docs/STATUS.md](docs/STATUS.md) says exactly what exists and what has been tested. Please do not point it at mail you care about until a release says you can.
+> 🚧 **MailSave is still being built.** It can back up a mailbox, from the desktop app or the command line; it cannot restore or migrate yet, and nothing has been released. [docs/STATUS.md](docs/STATUS.md) says exactly what exists and what has been tested. Please do not rely on it as your only copy of mail you care about until a release says you can.
 
 ## What works today
 
-Only the first step, in the desktop app and from the command line:
+Accounts, in the desktop app and from the command line:
 
 - ✅ Save a mail account, in the app's Accounts screen or with `mailsave accounts add`. The password goes into your system's credential store, never into a file of MailSave's, or is kept only until MailSave closes if you prefer.
 - ✅ Test its connection step by step, and be told which step failed and what to do.
 - ✅ Reach servers with old TLS, a certificate nobody vouches for, or no encryption, each only after you choose it for that account. Weak choices keep a warning badge.
 - ✅ List its folders and count the mail in them. This only reads: nothing is downloaded, changed or marked as read.
 
-The desktop app and the command line share one data folder, so an account added in one is there in the other.
+Backup, in the desktop app and from the command line:
+
+- ✅ Back up an account into an archive on your disk, one ordinary `.eml` file per message: press Back up on the account, or run `mailsave backup <account> --archive <folder>.mailarc`. Run it again and only what is new is fetched. Nothing on the server is changed, deleted or marked as read.
+- ✅ See first what a backup would do, as an estimate, without writing anything: the plan in the app, `--dry-run` on the command line. The app then runs exactly the plan you read.
+- ✅ Follow it with real counts; pause, cancel or stop it; resume it later. A dropped connection is picked up again, one bad message is reported and the rest carries on, and a backup cut short by a crash or a kill is shown as interrupted and resumes from what the archive holds.
+- ✅ Read the report: per folder, every failure with its reason, the verification level the run really reached, and the commands that were sent. Save it as JSON or CSV.
+- ✅ Verify an archive: every stored message is read back and checked against its SHA-256, and damaged and missing messages are listed separately. MailSave repairs nothing.
+
+The desktop app and the command line share one data folder, so an account added in one is there in the other. Only one backup runs at a time; another one waits its turn and says so.
+
+| | |
+|---|---|
+| ![The plan of a backup, with the Plaintext warning first, the estimate and the folders](docs/images/m2-backup-plan.png) | ![A backup in progress, with each count shown on its own](docs/images/m2-backup-progress.png) |
+| The plan: nothing is written until you start | A backup running |
+| ![The report of a completed backup, verified at level V4](docs/images/m2-backup-report.png) | ![Verify finding one damaged and one missing message](docs/images/m2-verify-damaged.png) |
+| The report, with the level reached | Verify, after one message file was changed and another removed |
 
 ![The Accounts screen with a Plaintext account and its warning badge](docs/images/m1-accounts-list-weak-badge.png)
 
-Not yet: backing up, restoring, migrating and Microsoft 365 sign-in. So far this has run against one server product (Dovecot), on Linux only; see [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md).
+Not yet: restoring, migrating and Microsoft 365 sign-in. So far this has run against one server product (Dovecot), on Linux only; see [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md). An archive is not encrypted: keep it on a disk you trust.
 
 [docs/command-line.md](docs/command-line.md) shows how to use it.
 

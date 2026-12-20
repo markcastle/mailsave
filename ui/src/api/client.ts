@@ -3,6 +3,22 @@ import type {
   AccountForm,
   AccountSummary,
   AppInfo,
+  ArchiveSummary,
+  BackupForm,
+  BackupReport,
+  ExportedReport,
+  FolderPurpose,
+  JobDetailView,
+  JobFinishedEvent,
+  JobProgressEvent,
+  JobStateEvent,
+  JobSummary,
+  KnownArchive,
+  PlanOutcome,
+  ReportFormat,
+  StopOutcome,
+  VerifyProgressEvent,
+  VerifySummary,
   CertificateInspection,
   ConnectionTestReport,
   DiagnosisOutcome,
@@ -53,6 +69,29 @@ export interface MailSaveApi {
   pinCertificate(id: string, fingerprint: string): Promise<AccountSummary>
   diagnoseAccount(id: string): Promise<DiagnosisOutcome>
   onInventoryProgress(handler: (event: InventoryProgressEvent) => void): Promise<Unlisten>
+  /** The dry run: reads the account, writes nothing. The plan stays in Rust under `plan.planId`. */
+  planBackup(form: BackupForm): Promise<PlanOutcome>
+  /** Runs the reviewed plan. Resolves as soon as the job exists. */
+  startBackup(planId: string): Promise<JobSummary>
+  resumeJob(jobId: string): Promise<JobSummary>
+  pauseJob(jobId: string): Promise<StopOutcome>
+  cancelJob(jobId: string): Promise<StopOutcome>
+  /** Only for a job this window runs: does not wait for the message in flight. */
+  stopJobNow(jobId: string): Promise<void>
+  listJobs(): Promise<JobSummary[]>
+  getJob(jobId: string): Promise<JobDetailView>
+  getReport(jobId: string): Promise<BackupReport>
+  /** Opens the system's save dialog; `null` if the person closed it. */
+  exportReport(jobId: string, format: ReportFormat): Promise<ExportedReport | null>
+  /** Opens the system's folder picker; `null` if the person closed it. */
+  chooseFolder(purpose: FolderPurpose): Promise<string | null>
+  listArchives(): Promise<KnownArchive[]>
+  inspectArchive(path: string): Promise<ArchiveSummary>
+  verifyArchive(path: string, operationId: string): Promise<VerifySummary>
+  onJobState(handler: (event: JobStateEvent) => void): Promise<Unlisten>
+  onJobProgress(handler: (event: JobProgressEvent) => void): Promise<Unlisten>
+  onJobFinished(handler: (event: JobFinishedEvent) => void): Promise<Unlisten>
+  onVerifyProgress(handler: (event: VerifyProgressEvent) => void): Promise<Unlisten>
 }
 
 /** The event name, as `update::UPDATE_AVAILABLE_EVENT` in Rust. */
@@ -60,6 +99,56 @@ export const UPDATE_AVAILABLE = 'update_available'
 
 /** The event name, as `accounts::INVENTORY_PROGRESS_EVENT` in Rust. */
 export const INVENTORY_PROGRESS = 'inventory_progress'
+
+/** The event names, as `backup::JOB_STATE_EVENT` and the others in Rust. */
+export const JOB_STATE = 'job_state_changed'
+export const JOB_PROGRESS = 'job_progress'
+export const JOB_FINISHED = 'job_finished'
+export const VERIFY_PROGRESS = 'verify_progress'
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
+function isJobSummary(value: unknown): boolean {
+  return isRecord(value) && typeof value.id === 'string' && typeof value.state === 'string'
+}
+
+function isJobStateEvent(value: unknown): value is JobStateEvent {
+  return (
+    isRecord(value) &&
+    typeof value.revision === 'number' &&
+    isJobSummary(value.job) &&
+    (value.waitingBehind === null || typeof value.waitingBehind === 'number')
+  )
+}
+
+function isJobProgressEvent(value: unknown): value is JobProgressEvent {
+  if (!isRecord(value) || typeof value.revision !== 'number' || !isRecord(value.progress)) return false
+  const progress = value.progress
+  return (
+    typeof progress.jobId === 'string' &&
+    typeof progress.revision === 'number' &&
+    typeof progress.phase === 'string' &&
+    isRecord(progress.messages)
+  )
+}
+
+function isJobFinishedEvent(value: unknown): value is JobFinishedEvent {
+  return (
+    isRecord(value) && typeof value.revision === 'number' && isJobSummary(value.job) && typeof value.hasReport === 'boolean'
+  )
+}
+
+function isVerifyProgressEvent(value: unknown): value is VerifyProgressEvent {
+  return (
+    isRecord(value) &&
+    typeof value.operationId === 'string' &&
+    typeof value.revision === 'number' &&
+    typeof value.messagesChecked === 'number' &&
+    typeof value.messagesTotal === 'number'
+  )
+}
 
 function isInventoryProgressEvent(value: unknown): value is InventoryProgressEvent {
   if (typeof value !== 'object' || value === null) return false
@@ -138,6 +227,36 @@ export function createApi(transport: Transport): MailSaveApi {
     onInventoryProgress: (handler) =>
       transport.listen<unknown>(INVENTORY_PROGRESS, (payload) => {
         if (isInventoryProgressEvent(payload)) handler(payload)
+      }),
+    planBackup: (form) => call<PlanOutcome>('plan_backup', { form }),
+    startBackup: (planId) => call<JobSummary>('start_backup', { planId }),
+    resumeJob: (jobId) => call<JobSummary>('resume_job', { jobId }),
+    pauseJob: (jobId) => call<StopOutcome>('pause_job', { jobId }),
+    cancelJob: (jobId) => call<StopOutcome>('cancel_job', { jobId }),
+    stopJobNow: (jobId) => call<void>('stop_job_now', { jobId }),
+    listJobs: () => call<JobSummary[]>('list_jobs'),
+    getJob: (jobId) => call<JobDetailView>('get_job', { jobId }),
+    getReport: (jobId) => call<BackupReport>('get_report', { jobId }),
+    exportReport: (jobId, format) => call<ExportedReport | null>('export_report', { jobId, format }),
+    chooseFolder: (purpose) => call<string | null>('choose_folder', { purpose }),
+    listArchives: () => call<KnownArchive[]>('list_archives'),
+    inspectArchive: (path) => call<ArchiveSummary>('inspect_archive', { path }),
+    verifyArchive: (path, operationId) => call<VerifySummary>('verify_archive', { path, operationId }),
+    onJobState: (handler) =>
+      transport.listen<unknown>(JOB_STATE, (payload) => {
+        if (isJobStateEvent(payload)) handler(payload)
+      }),
+    onJobProgress: (handler) =>
+      transport.listen<unknown>(JOB_PROGRESS, (payload) => {
+        if (isJobProgressEvent(payload)) handler(payload)
+      }),
+    onJobFinished: (handler) =>
+      transport.listen<unknown>(JOB_FINISHED, (payload) => {
+        if (isJobFinishedEvent(payload)) handler(payload)
+      }),
+    onVerifyProgress: (handler) =>
+      transport.listen<unknown>(VERIFY_PROGRESS, (payload) => {
+        if (isVerifyProgressEvent(payload)) handler(payload)
       }),
   }
 }

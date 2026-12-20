@@ -28,7 +28,7 @@ use crate::credentials::Secret;
 use crate::ids::AccountId;
 use crate::imap::session::{Greeting, SignIn};
 use crate::imap::{
-    Capabilities, FailureScope, ImapError, MailboxReader, ReadOnlySession, RemoteFolder, SessionOptions, scan_folder,
+    Capabilities, FailureScope, ImapError, MailboxReader, ReadOnlySession, RemoteFolder, SessionOptions,
 };
 use crate::security::Transport;
 use crate::tls::Negotiated;
@@ -288,8 +288,9 @@ impl<'a, N: Network> ConnectionService<'a, N> {
     /// server oddities met (IM-2, IM-3).
     ///
     /// Folders are opened with `EXAMINE` and scanned one at a time, in
-    /// batches of [`InventoryOptions::batch_size`] messages, so memory is
-    /// bounded by the largest single folder. `cancel` is looked at before
+    /// batches of [`InventoryOptions::batch_size`] messages that are only
+    /// added up, so memory is bounded by one batch plus the folder's list
+    /// of UIDs. `cancel` is looked at before
     /// each folder. A folder that fails is recorded with its error and the
     /// next one is scanned (LG-2); if the session itself is lost, the
     /// remaining folders are marked as not reached. Either way
@@ -524,20 +525,30 @@ fn merge_quirks(
 }
 
 /// Opens one folder read-only and sums up its inventory.
+///
+/// The metadata is asked for one batch at a time and only added up, so
+/// the memory needed does not grow with the folder beyond its list of
+/// UIDs (four bytes each): a folder of 100,000 messages costs no more
+/// than one of 1,000 (RL-3, acceptance test A20).
 async fn scan_one(
     session: &mut ReadOnlySession,
     folder: &RemoteFolder,
     batch_size: usize,
 ) -> Result<FolderInventoryReport, ImapError> {
     let examined = session.examine(&folder.wire_name).await?;
-    let inventory = scan_folder(session, batch_size).await?;
+    let uids = session.list_uids().await?;
     let mut report = FolderInventoryReport::unscanned("scanned", None);
-    report.messages = inventory.messages.len() as u64;
-    report.undescribed = inventory.undescribed.len() as u64;
-    for message in &inventory.messages {
-        match message.announced_size {
-            Some(size) => report.announced_bytes = report.announced_bytes.saturating_add(size),
-            None => report.messages_without_size += 1,
+    for batch in uids.chunks(batch_size.max(1)) {
+        let described = session.fetch_metadata(batch).await?;
+        report.messages += described.len() as u64;
+        // Listed, but the server then described nothing usable for it:
+        // removed meanwhile, or an unreadable response (a quirk says which).
+        report.undescribed += batch.len().saturating_sub(described.len()) as u64;
+        for message in &described {
+            match message.announced_size {
+                Some(size) => report.announced_bytes = report.announced_bytes.saturating_add(size),
+                None => report.messages_without_size += 1,
+            }
         }
     }
     report.uid_validity = examined.uid_validity.map(crate::ids::SourceEpoch::get);

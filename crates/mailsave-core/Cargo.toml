@@ -21,6 +21,11 @@ legacy-tls = ["dep:openssl", "dep:openssl-sys", "dep:tokio-openssl", "dep:openss
 # window's types are generated from these and cannot drift. Turned on by
 # the desktop shell's tests only.
 ts = ["dep:ts-rs"]
+# Test-only stopping points inside a backup, so that a test can kill the
+# real program at a known place (acceptance test A10, ADR 0005). Never part
+# of a shipped build: the crate refuses to compile with this feature in a
+# release profile.
+test-hooks = []
 
 [dependencies]
 # "limits" lets the archive index cap the size of any value read from an
@@ -35,13 +40,16 @@ rustls.workspace = true
 rustls-platform-verifier.workspace = true
 # "net" for the real DNS lookup and TCP connection behind
 # `connection::Network`; "rt" because the lookup runs on a blocking thread.
-tokio = { workspace = true, features = ["io-util", "net", "rt"] }
+# "sync", "time" and "macros" are for the backup engine: the bounded hand-over
+# to the archive thread, backoff waits, and stopping a network read at once.
+tokio = { workspace = true, features = ["io-util", "net", "rt", "sync", "time", "macros"] }
 tokio-rustls.workspace = true
 x509-parser.workspace = true
 openssl = { workspace = true, optional = true }
 openssl-sys = { workspace = true, optional = true }
 tokio-openssl = { workspace = true, optional = true }
 dirs.workspace = true
+fs4.workspace = true
 keyring-core.workspace = true
 zeroize.workspace = true
 # The IMAP adapter: the protocol state machine and codec (ADR 0001), and MD5

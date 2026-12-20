@@ -55,13 +55,13 @@ use super::journal::{
     AccountEntry, Entry, FlagsEntry, FolderEntry, JOURNAL_VERSION, JournalWriter, MessageEntry, OUTCOME_REBOUND,
     OUTCOME_STORED, RunBegin, RunEnd, ScanBegin, ScanEnd,
 };
-use super::layout::{DIRECTORY_SUFFIX, EntryKind, Layout, inspect, inspect_as};
+use super::layout::{DIRECTORY_SUFFIX, EntryKind, Layout, MANIFEST_FILE, inspect, inspect_as};
 use super::lock::WriterLock;
 use super::manifest::Manifest;
 use super::model::{
-    ArchivedAccount, BackupRunRecord, FinalRunStatus, Flags, FolderRecord, FolderScanOutcome, FolderWireName,
-    MAX_NOTE_BYTES, MessageRecord, NewFolder, NewOccurrence, NewRun, ObjectOrigin, Recorded, RunFolderRecord,
-    RunOutcome, RunStatus, ScanStatus, SourceOccurrence, StoredObject,
+    ArchivedAccount, BackupRunRecord, FinalRunStatus, Flags, FolderRecord, FolderScanOutcome, FolderTotals,
+    FolderWireName, MAX_NOTE_BYTES, MessageRecord, NewFolder, NewOccurrence, NewRun, ObjectOrigin, Recorded,
+    RunFolderRecord, RunOutcome, RunStatus, ScanStatus, SourceOccurrence, StoredObject,
 };
 use super::object_store::{ObjectStore, count_leftover_temp_files};
 use super::queries;
@@ -70,7 +70,7 @@ use super::repository::{ArchiveReader, ArchiveWriter};
 use super::uidset;
 use super::verify::{self, VerifyProgress, VerifyReport};
 use crate::clock::{Clock, Timestamp};
-use crate::ids::{AccountId, ArchiveId, FolderId, LocalUid, ObjectHash, RunId, SourceEpoch, SourceUid};
+use crate::ids::{AccountId, ArchiveId, FolderId, LocalUid, MessageId, ObjectHash, RunId, SourceEpoch, SourceUid};
 
 /// What was found when an archive was opened for writing.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -177,7 +177,7 @@ impl FsArchiveWriter {
         let index = Index::create(&layout.index(), &manifest)?;
         // The manifest is written last. Its presence is what makes a
         // directory an archive, so it must not exist until the rest does.
-        manifest.write_new(&layout.manifest())?;
+        manifest.write_new(&layout.tmp_dir().join(MANIFEST_FILE), &layout.manifest())?;
         fsio::sync_dir(root).map_err(io_error("save the directory", root))?;
         let store = ObjectStore::new(layout.clone());
         Ok(Self {

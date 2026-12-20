@@ -186,8 +186,9 @@ A thin front end over the same core and the same job database. It adds no logic.
 ```text
 mailsave accounts add|list|test|remove
 mailsave folders <account>
-mailsave backup  <account> --archive <dir> [--folder ...]
-mailsave verify  <archive>
+mailsave backup  <account> --archive <dir> [--folder ...] [--dry-run] [--max-message-size ...]
+mailsave verify  <archive> [--rebuild-index]
+mailsave archives list|show <archive>
 mailsave restore <archive> --to <account> [--map ...] [--dry-run]
 mailsave migrate <src> <dst> [--direct] [--map ...] [--dry-run]
 mailsave jobs list|show|pause|resume|cancel|retry
@@ -540,6 +541,9 @@ Typed DTOs, camelCase JSON, stable enum strings, versioned report formats, TypeS
 | begin_oauth, cancel_oauth | Flow status; browser opens externally |
 | create_archive, open_archive, list_archives, inspect_archive, verify_archive | Archive summaries and verification jobs |
 | plan_transfer, get_plan, start_job | Plan, then a durable job |
+| plan_backup, start_backup | The backup's plan (the dry run) and its job. The plan stays in Rust; the window sends back only its ID, so the job runs exactly the plan the person read (M2 addition, the backup form of plan_transfer and start_job) |
+| stop_job_now | For a job this window runs: stop without waiting for the message in flight (M2 addition) |
+| choose_folder | Opens the system folder picker from Rust and returns the chosen path (M2 addition) |
 | list_jobs, get_job, get_job_items | Paged snapshots |
 | pause_job, resume_job, cancel_job, retry_items, reorder_queue | Accepted transition or typed error |
 | resolve_item | The user's decision on an uncertain item |
@@ -548,7 +552,7 @@ Typed DTOs, camelCase JSON, stable enum strings, versioned report formats, TypeS
 | open_release_notes | Opens the release page for a validated version in the system browser; the page itself has no permission to open links |
 | get_settings, update_settings | Validated settings |
 
-Events: `job_state_changed`, `job_progress`, `job_warning`, `job_finished`, `auth_state_changed`, `update_available`, and `inventory_progress` (M1 addition: one folder of a running inventory, by operation ID). Each carries an ID and an increasing revision. Events are hints; snapshots are authoritative. No message content, secrets or transcripts in events. Errors carry: code, user message, retryable, suggested action, correlation ID.
+Events: `job_state_changed`, `job_progress`, `job_warning`, `job_finished`, `auth_state_changed`, `update_available`, `inventory_progress` (M1 addition: one folder of a running inventory, by operation ID) and `verify_progress` (M2 addition: messages checked of an archive verification, by operation ID). Each carries an ID and an increasing revision. Events are hints; snapshots are authoritative. No message content, secrets or transcripts in events. Errors carry: code, user message, retryable, suggested action, correlation ID.
 
 ## 13. Security and privacy
 

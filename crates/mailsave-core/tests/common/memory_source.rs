@@ -1,0 +1,538 @@
+//! An in-memory mail account for the backup engine's tests.
+//!
+//! It implements the engine's two boundaries directly
+//! ([`SourceConnector`] and [`MailboxReader`]), with no protocol in
+//! between, so a test can say exactly what the "server" holds and make any
+//! call fail in any way at any moment: a `hook` closure sees every call
+//! before it is answered and may change the mailbox, fail the call, or
+//! leave it hanging.
+//!
+//! It also keeps the list of every call made, which is how tests check
+//! that a rerun fetched nothing and that only reading operations exist.
+//!
+//! [`FakeTime`] is the matching time source: `sleep` returns at once and
+//! is recorded, so retry and throttling tests run instantly.
+
+#![allow(dead_code, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use mailsave_core::archive::{Flags, FolderWireName, SpecialUse};
+use mailsave_core::backup::{
+    ConnectProblem, FailureClass, SecurityUsed, SourceConnection, SourceConnector, SourceSession, TimeSource,
+};
+use mailsave_core::clock::Timestamp;
+use mailsave_core::connection::{CommandCount, CommandReport};
+use mailsave_core::ids::{SourceEpoch, SourceUid};
+use mailsave_core::imap::{
+    Capabilities, ExaminedFolder, FetchedMessage, FolderListing, FolderRole, FolderStatus, ImapError, MailboxReader,
+    MessageMetadata, MessageProblem, NameEncoding, NamespaceKind, QuirkReport, RemoteFolder, RoleSource, ServerDate,
+};
+
+pub fn uid(n: u32) -> SourceUid {
+    SourceUid::new(n).unwrap()
+}
+
+/// One message on the fake server.
+#[derive(Debug, Clone)]
+pub struct MemMessage {
+    pub flags: Vec<String>,
+    pub date: ServerDate,
+    pub bytes: Vec<u8>,
+    /// The size the server announces; `None` announces the true size.
+    pub announced: Option<u64>,
+}
+
+impl MemMessage {
+    pub fn new(bytes: &[u8], flags: &[&str]) -> Self {
+        Self {
+            flags: flags.iter().map(|flag| (*flag).to_owned()).collect(),
+            date: ServerDate::Valid(Timestamp::from_unix_seconds(1_600_000_000).unwrap()),
+            bytes: bytes.to_vec(),
+            announced: None,
+        }
+    }
+}
+
+/// One folder on the fake server.
+#[derive(Debug, Clone)]
+pub struct MemFolder {
+    pub name: Vec<u8>,
+    pub selectable: bool,
+    pub role: Option<SpecialUse>,
+    pub uid_validity: Option<u32>,
+    pub read_only_confirmed: bool,
+    pub messages: BTreeMap<u32, MemMessage>,
+    pub next_uid: u32,
+}
+
+impl MemFolder {
+    pub fn new(name: &str) -> Self {
+        Self {
+            name: name.as_bytes().to_vec(),
+            selectable: true,
+            role: None,
+            uid_validity: Some(1000),
+            read_only_confirmed: true,
+            messages: BTreeMap::new(),
+            next_uid: 1,
+        }
+    }
+
+    /// Adds a message under the next UID and returns that UID.
+    pub fn add(&mut self, message: MemMessage) -> u32 {
+        let uid = self.next_uid;
+        self.next_uid += 1;
+        self.messages.insert(uid, message);
+        uid
+    }
+
+    pub fn with(mut self, messages: Vec<MemMessage>) -> Self {
+        for message in messages {
+            self.add(message);
+        }
+        self
+    }
+}
+
+/// The whole fake account.
+#[derive(Debug, Clone, Default)]
+pub struct Mailbox {
+    pub folders: Vec<MemFolder>,
+    /// When set, fetching a message body marks it `\Seen`, as a server
+    /// that ignores `PEEK` does.
+    pub ignores_peek: bool,
+}
+
+impl Mailbox {
+    pub fn folder(&mut self, name: &str) -> &mut MemFolder {
+        self.folders
+            .iter_mut()
+            .find(|folder| folder.name == name.as_bytes())
+            .unwrap_or_else(|| panic!("no folder {name}"))
+    }
+}
+
+/// A call the engine made, as the hook sees it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Call {
+    Connect,
+    ListFolders,
+    Examine(Vec<u8>),
+    ListUids,
+    Metadata(Vec<u32>),
+    Body(u32),
+    Keepalive,
+    Logout,
+}
+
+impl Call {
+    fn verb(&self) -> &'static str {
+        match self {
+            Call::Connect => "LOGIN",
+            Call::ListFolders => "LIST",
+            Call::Examine(_) => "EXAMINE",
+            Call::ListUids | Call::Metadata(_) | Call::Body(_) => "UID FETCH",
+            Call::Keepalive => "NOOP",
+            Call::Logout => "LOGOUT",
+        }
+    }
+}
+
+/// What the hook wants done with a call.
+pub enum Reply {
+    /// Answer it normally.
+    Proceed,
+    /// Fail it with this error. A session-level error also kills the session.
+    Fail(ImapError),
+    /// Never answer: the call hangs until it is dropped.
+    Hang,
+    /// For [`Call::Connect`] only: refuse the connection.
+    Refuse(ConnectProblem),
+}
+
+pub type Hook = Box<dyn FnMut(&Call, &mut Mailbox) -> Reply + Send>;
+
+struct Shared {
+    mailbox: Mailbox,
+    hook: Hook,
+    calls: Vec<Call>,
+    max_message_bytes: u64,
+    capabilities: Vec<String>,
+}
+
+/// The fake account as a connector. Clone it to keep a handle for
+/// inspecting and changing the mailbox while the engine holds the other.
+#[derive(Clone)]
+pub struct MemorySource(Arc<Mutex<Shared>>);
+
+impl MemorySource {
+    pub fn new(mailbox: Mailbox) -> Self {
+        Self(Arc::new(Mutex::new(Shared {
+            mailbox,
+            hook: Box::new(|_, _| Reply::Proceed),
+            calls: Vec::new(),
+            max_message_bytes: 64 * 1024 * 1024,
+            capabilities: vec!["IMAP4REV1".to_owned()],
+        })))
+    }
+
+    pub fn set_hook(&self, hook: impl FnMut(&Call, &mut Mailbox) -> Reply + Send + 'static) {
+        self.0.lock().unwrap().hook = Box::new(hook);
+    }
+
+    pub fn clear_hook(&self) {
+        self.set_hook(|_, _| Reply::Proceed);
+    }
+
+    pub fn set_max_message_bytes(&self, limit: u64) {
+        self.0.lock().unwrap().max_message_bytes = limit;
+    }
+
+    pub fn set_capabilities(&self, names: &[&str]) {
+        self.0.lock().unwrap().capabilities = names.iter().map(|name| (*name).to_owned()).collect();
+    }
+
+    /// Changes the mailbox.
+    pub fn edit<R>(&self, change: impl FnOnce(&mut Mailbox) -> R) -> R {
+        change(&mut self.0.lock().unwrap().mailbox)
+    }
+
+    /// Every call made so far.
+    pub fn calls(&self) -> Vec<Call> {
+        self.0.lock().unwrap().calls.clone()
+    }
+
+    pub fn clear_calls(&self) {
+        self.0.lock().unwrap().calls.clear();
+    }
+
+    /// The UIDs whose bodies were fetched, in order.
+    pub fn bodies_fetched(&self) -> Vec<u32> {
+        self.calls()
+            .into_iter()
+            .filter_map(|call| match call {
+                Call::Body(uid) => Some(uid),
+                _ => None,
+            })
+            .collect()
+    }
+
+    pub fn connections(&self) -> usize {
+        self.calls().iter().filter(|call| **call == Call::Connect).count()
+    }
+
+    fn ask(&self, call: Call) -> Reply {
+        let mut shared = self.0.lock().unwrap();
+        shared.calls.push(call.clone());
+        let Shared { mailbox, hook, .. } = &mut *shared;
+        hook(&call, mailbox)
+    }
+}
+
+impl SourceConnector for MemorySource {
+    type Session = MemorySession;
+
+    async fn connect(&mut self) -> Result<SourceConnection<MemorySession>, ConnectProblem> {
+        match self.ask(Call::Connect) {
+            Reply::Refuse(problem) => return Err(problem),
+            Reply::Fail(error) => {
+                return Err(ConnectProblem {
+                    class: FailureClass::Network,
+                    code: "connection_lost".into(),
+                    message: error.to_string(),
+                    remedy: "Try again.".into(),
+                });
+            }
+            Reply::Hang => std::future::pending::<()>().await,
+            Reply::Proceed => {}
+        }
+        let capabilities = Capabilities::from_names(self.0.lock().unwrap().capabilities.clone());
+        Ok(SourceConnection {
+            session: MemorySession {
+                source: self.clone(),
+                capabilities,
+                open: None,
+                dead: false,
+                verbs: vec!["LOGIN"],
+            },
+            security: SecurityUsed {
+                profile: "strict".into(),
+                transport: "implicit_tls".into(),
+                encrypted: true,
+                tls_version: Some("TLS 1.3".into()),
+                cipher_suite: Some("TLS_AES_128_GCM_SHA256".into()),
+            },
+        })
+    }
+}
+
+/// One session on the fake account.
+pub struct MemorySession {
+    source: MemorySource,
+    capabilities: Capabilities,
+    open: Option<Vec<u8>>,
+    dead: bool,
+    verbs: Vec<&'static str>,
+}
+
+impl MemorySession {
+    /// Runs the hook for a call, then `answer` on the mailbox.
+    async fn call<R>(
+        &mut self,
+        call: Call,
+        answer: impl FnOnce(&mut Mailbox, Option<&[u8]>, u64) -> Result<R, ImapError>,
+    ) -> Result<R, ImapError> {
+        if self.dead {
+            return Err(ImapError::SessionUnusable);
+        }
+        self.verbs.push(call.verb());
+        match self.source.ask(call) {
+            Reply::Proceed | Reply::Refuse(_) => {}
+            Reply::Hang => std::future::pending::<()>().await,
+            Reply::Fail(error) => {
+                if error.scope() == mailsave_core::imap::FailureScope::Session {
+                    self.dead = true;
+                }
+                return Err(error);
+            }
+        }
+        let mut shared = self.source.0.lock().unwrap();
+        let limit = shared.max_message_bytes;
+        answer(&mut shared.mailbox, self.open.as_deref(), limit)
+    }
+}
+
+fn metadata_of(uid: u32, message: &MemMessage) -> MessageMetadata {
+    MessageMetadata {
+        uid: SourceUid::new(uid).unwrap(),
+        flags: Flags::new(message.flags.iter().cloned()).unwrap(),
+        server_date: message.date,
+        announced_size: Some(message.announced.unwrap_or(message.bytes.len() as u64)),
+        recovered: false,
+    }
+}
+
+fn open_folder<'m>(mailbox: &'m mut Mailbox, open: Option<&[u8]>) -> Result<&'m mut MemFolder, ImapError> {
+    let name = open.ok_or(ImapError::NoFolderExamined)?;
+    mailbox
+        .folders
+        .iter_mut()
+        .find(|folder| folder.name == name)
+        .ok_or(ImapError::NoFolderExamined)
+}
+
+impl MailboxReader for MemorySession {
+    fn capabilities(&self) -> &Capabilities {
+        &self.capabilities
+    }
+
+    async fn list_folders(&mut self) -> Result<FolderListing, ImapError> {
+        self.call(Call::ListFolders, |mailbox, _, _| {
+            Ok(FolderListing {
+                folders: mailbox
+                    .folders
+                    .iter()
+                    .map(|folder| RemoteFolder {
+                        wire_name: FolderWireName::new(folder.name.clone()).unwrap(),
+                        display_name: String::from_utf8_lossy(&folder.name).into_owned(),
+                        name_encoding: NameEncoding::ModifiedUtf7,
+                        delimiter: Some('/'),
+                        attributes: if folder.selectable {
+                            Flags::empty()
+                        } else {
+                            Flags::new(["\\Noselect"]).unwrap()
+                        },
+                        selectable: folder.selectable,
+                        role: folder.role.map(|role| FolderRole {
+                            role,
+                            source: RoleSource::SpecialUse,
+                        }),
+                        namespace: NamespaceKind::Personal,
+                    })
+                    .collect(),
+                namespaces: None,
+            })
+        })
+        .await
+    }
+
+    async fn examine(&mut self, folder: &FolderWireName) -> Result<ExaminedFolder, ImapError> {
+        let name = folder.as_bytes().to_vec();
+        self.open = None;
+        let examined = self
+            .call(Call::Examine(name.clone()), |mailbox, _, _| {
+                let found = mailbox
+                    .folders
+                    .iter()
+                    .find(|candidate| candidate.name == name)
+                    .ok_or_else(|| ImapError::FolderUnavailable {
+                        folder: String::from_utf8_lossy(&name).into_owned(),
+                        text: "no such folder".into(),
+                    })?;
+                Ok(ExaminedFolder {
+                    exists: Some(found.messages.len() as u32),
+                    uid_validity: found.uid_validity.map(SourceEpoch::new),
+                    uid_next: Some(found.next_uid),
+                    read_only: found.read_only_confirmed,
+                })
+            })
+            .await?;
+        self.open = Some(folder.as_bytes().to_vec());
+        Ok(examined)
+    }
+
+    async fn folder_status(&mut self, _folder: &FolderWireName) -> Result<FolderStatus, ImapError> {
+        Ok(FolderStatus {
+            messages: None,
+            uid_next: None,
+            uid_validity: None,
+        })
+    }
+
+    async fn list_uids(&mut self) -> Result<Vec<SourceUid>, ImapError> {
+        self.call(Call::ListUids, |mailbox, open, _| {
+            Ok(open_folder(mailbox, open)?.messages.keys().map(|n| uid(*n)).collect())
+        })
+        .await
+    }
+
+    async fn fetch_metadata(&mut self, uids: &[SourceUid]) -> Result<Vec<MessageMetadata>, ImapError> {
+        let wanted: Vec<u32> = uids.iter().map(|uid| uid.get()).collect();
+        self.call(Call::Metadata(wanted.clone()), |mailbox, open, _| {
+            let folder = open_folder(mailbox, open)?;
+            Ok(wanted
+                .iter()
+                .filter_map(|n| folder.messages.get(n).map(|message| metadata_of(*n, message)))
+                .collect())
+        })
+        .await
+    }
+
+    async fn fetch_message(&mut self, uid: SourceUid) -> Result<FetchedMessage, ImapError> {
+        self.call(Call::Body(uid.get()), |mailbox, open, limit| {
+            let ignores_peek = mailbox.ignores_peek;
+            let folder = open_folder(mailbox, open)?;
+            let message = folder
+                .messages
+                .get_mut(&uid.get())
+                .ok_or(ImapError::MessageUnavailable {
+                    uid,
+                    problem: MessageProblem::NotReturned,
+                })?;
+            if message.bytes.len() as u64 > limit {
+                return Err(ImapError::MessageTooLarge {
+                    uid,
+                    limit_bytes: limit,
+                });
+            }
+            let fetched = FetchedMessage {
+                metadata: metadata_of(uid.get(), message),
+                bytes: message.bytes.clone(),
+            };
+            if ignores_peek && !message.flags.iter().any(|flag| flag == "\\Seen") {
+                message.flags.push("\\Seen".to_owned());
+            }
+            Ok(fetched)
+        })
+        .await
+    }
+
+    async fn keepalive(&mut self) -> Result<(), ImapError> {
+        self.call(Call::Keepalive, |_, _, _| Ok(())).await
+    }
+
+    fn take_quirks(&mut self) -> QuirkReport {
+        QuirkReport::default()
+    }
+}
+
+impl SourceSession for MemorySession {
+    fn commands(&self) -> CommandReport {
+        let mut sent: Vec<CommandCount> = Vec::new();
+        for verb in &self.verbs {
+            match sent.iter_mut().find(|entry| entry.command == *verb) {
+                Some(entry) => entry.count += 1,
+                None => sent.push(CommandCount {
+                    command: (*verb).to_owned(),
+                    count: 1,
+                }),
+            }
+        }
+        CommandReport {
+            sent,
+            read_only: true,
+            violations: Vec::new(),
+        }
+    }
+
+    async fn logout(&mut self) {
+        if !self.dead {
+            self.verbs.push("LOGOUT");
+            let _ = self.source.ask(Call::Logout);
+            self.dead = true;
+        }
+    }
+}
+
+/// Time that passes only when asked to: `sleep` returns at once, adds to
+/// the elapsed time and is recorded.
+#[derive(Clone, Default)]
+pub struct FakeTime(Arc<Mutex<FakeTimeState>>);
+
+#[derive(Default)]
+struct FakeTimeState {
+    elapsed: Duration,
+    sleeps: Vec<Duration>,
+    jitter: f64,
+    on_sleep: Option<Box<dyn FnMut(Duration) + Send>>,
+}
+
+impl FakeTime {
+    pub fn new() -> Self {
+        let time = Self::default();
+        // Full jitter, so waits are the nominal backoff: 1 s, 2 s, 4 s.
+        time.0.lock().unwrap().jitter = 1.0;
+        time
+    }
+
+    pub fn advance(&self, by: Duration) {
+        self.0.lock().unwrap().elapsed += by;
+    }
+
+    /// Runs `callback` every time something sleeps.
+    pub fn on_sleep(&self, callback: impl FnMut(Duration) + Send + 'static) {
+        self.0.lock().unwrap().on_sleep = Some(Box::new(callback));
+    }
+
+    pub fn sleeps(&self) -> Vec<Duration> {
+        self.0.lock().unwrap().sleeps.clone()
+    }
+}
+
+impl TimeSource for FakeTime {
+    fn elapsed(&self) -> Duration {
+        self.0.lock().unwrap().elapsed
+    }
+
+    async fn sleep(&mut self, duration: Duration) {
+        let callback = {
+            let mut state = self.0.lock().unwrap();
+            state.elapsed += duration;
+            state.sleeps.push(duration);
+            state.on_sleep.take()
+        };
+        if let Some(mut callback) = callback {
+            callback(duration);
+            self.0.lock().unwrap().on_sleep.get_or_insert(callback);
+        }
+        // Let other tasks of the test run, as a real wait would.
+        tokio::task::yield_now().await;
+    }
+
+    fn jitter(&mut self) -> f64 {
+        self.0.lock().unwrap().jitter
+    }
+}

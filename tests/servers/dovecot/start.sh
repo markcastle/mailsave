@@ -5,14 +5,20 @@
 #   PORT=11143 tests/servers/dovecot/start.sh   default port: 11143
 #
 # Needs the dovecot-imapd package (Ubuntu: apt-get install -y dovecot-imapd) and root,
-# because Dovecot's master process drops to the unprivileged "dovenull" user itself.
+# because Dovecot's master process drops privileges itself.
 # Every start wipes the run directory, so the mailboxes are always empty at first; the
 # tests seed what they need. Stop it with stop.sh.
 #
-# Two synthetic users are created, for acceptance test A01 (two accounts on one server):
-#   alice / alice-synthetic-pass
-#   bob   / bob-synthetic-pass
+# Synthetic users, each with the password <name>-synthetic-pass:
+#   alice, bob          two accounts on one server (acceptance test A01)
+#   carol, dave, erin   the backup tests (A02, A07, A21, A22, A23), one user per test
+#                       file so that they can run at the same time
 # These are test fixtures for a loopback-only server, not secrets.
+#
+# Every IMAP session is also written out by the server itself under
+# $RUNDIR/rawlog/<user>/ (one .in file with what the client sent, one .out
+# file with what the server sent). The backup tests read the .in files to
+# check, from the server's side, that MailSave only sent reading commands.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 RUNDIR="${1:-/tmp/mailsave-test-dovecot}"
@@ -22,17 +28,21 @@ if [ -f "$RUNDIR/dovecot.conf" ]; then
   doveadm -c "$RUNDIR/dovecot.conf" stop >/dev/null 2>&1 || true
 fi
 rm -rf "$RUNDIR"
-mkdir -p "$RUNDIR"/{run,state,mail}
+mkdir -p "$RUNDIR"/{run,state,mail,rawlog}
 
-# The mail is owned by the unprivileged user the package creates.
-MAIL_UID="$(id -u dovenull)"
-MAIL_GID="$(id -g dovenull)"
+# The mail, and the session logs, are owned by whoever called this script
+# through sudo, so that the tests (which run as that user) can read the
+# session logs. Started directly as root, they belong to the unprivileged
+# user the package creates.
+MAIL_UID="${SUDO_UID:-$(id -u dovenull)}"
+MAIL_GID="${SUDO_GID:-$(id -g dovenull)}"
 # passwd-file format: user:password:uid:gid::home
-{
-  printf 'alice:{PLAIN}alice-synthetic-pass:%s:%s::%s/mail/alice\n' "$MAIL_UID" "$MAIL_GID" "$RUNDIR"
-  printf 'bob:{PLAIN}bob-synthetic-pass:%s:%s::%s/mail/bob\n' "$MAIL_UID" "$MAIL_GID" "$RUNDIR"
-} > "$RUNDIR/users"
-chown -R dovenull:dovenull "$RUNDIR/mail"
+for user in alice bob carol dave erin; do
+  printf '%s:{PLAIN}%s-synthetic-pass:%s:%s::%s/mail/%s\n' "$user" "$user" "$MAIL_UID" "$MAIL_GID" "$RUNDIR" "$user"
+  # The server only writes a session's log into a directory that exists.
+  mkdir -p "$RUNDIR/rawlog/$user"
+done > "$RUNDIR/users"
+chown -R "$MAIL_UID:$MAIL_GID" "$RUNDIR/mail" "$RUNDIR/rawlog"
 # The login processes run as dovenull and must be able to reach the sockets under run/.
 chmod 755 "$RUNDIR"
 
@@ -47,6 +57,8 @@ for _ in $(seq 1 50); do
     echo "dovecot $(dovecot --version) is listening on 127.0.0.1:$PORT (run directory $RUNDIR)"
     echo "run the tests with: MAILSAVE_TEST_DOVECOT=127.0.0.1:$PORT cargo test -p mailsave-core --test imap_dovecot -- --ignored"
     echo "               and: MAILSAVE_TEST_DOVECOT=127.0.0.1:$PORT cargo test -p mailsave-cli --test cli_dovecot -- --ignored"
+    echo "  the backup tests: MAILSAVE_TEST_DOVECOT=127.0.0.1:$PORT MAILSAVE_TEST_DOVECOT_DIR=$RUNDIR cargo test -p mailsave-core --test backup_dovecot -- --ignored"
+    echo "               and: MAILSAVE_TEST_DOVECOT=127.0.0.1:$PORT MAILSAVE_TEST_DOVECOT_DIR=$RUNDIR cargo test -p mailsave-cli --test cli_backup_dovecot -- --ignored"
     exit 0
   fi
   sleep 0.1

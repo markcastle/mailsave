@@ -35,6 +35,10 @@ zbus-secret-service-keyring-store = { version = "1", features = ["crypto-rust"] 
 zeroize = "1"
 # The platform's per-user data folder, for the application database.
 dirs = "7"
+# Free space on the volume that holds an archive, for the estimate a backup
+# shows before it starts (specification 4.2). Safe wrappers over statvfs and
+# GetDiskFreeSpaceEx. MIT OR Apache-2.0.
+fs4 = { version = "1", default-features = false, features = ["sync"] }
 # Release tooling and `mailsave update` (crates/xtask, mailsave-update,
 # mailsave-cli). The updater's own crate, for the CLI to use.
 mailsave-update = { path = "crates/mailsave-update" }
@@ -50,11 +54,13 @@ self-replace = "1"
 ureq = { version = "3", features = ["platform-verifier"] }
 # The desktop shell (src-tauri). Tauri 2 and the official plugins it uses:
 # logging to a file, opening release notes in the system browser from Rust,
-# and the signed in-app updater.
+# the system's folder and save pickers (opened from Rust only; the window has
+# no dialog permission), and the signed in-app updater.
 log = "0.4"
 semver = "1"
 tauri = { version = "2", features = [] }
 tauri-build = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
 tauri-plugin-log = "2"
 tauri-plugin-opener = "2"
 tauri-plugin-updater = "2"

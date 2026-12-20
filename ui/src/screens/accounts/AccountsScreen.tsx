@@ -12,6 +12,7 @@ import { Button } from '../../components/Button'
 import { EmptyState } from '../../components/EmptyState'
 import { Notice } from '../../components/Notice'
 import { PageHeader } from '../../components/PageHeader'
+import { BackupFlow } from '../backup/BackupFlow'
 import { AccountForm } from './AccountForm'
 import { AccountList, type AccountAction } from './AccountList'
 import { ConnectionTest } from './ConnectionTest'
@@ -24,6 +25,7 @@ type View =
   | { kind: 'form'; account?: AccountSummary; preset?: SecurityChoice }
   | { kind: 'test'; account: AccountSummary }
   | { kind: 'folders'; account: AccountSummary }
+  | { kind: 'backup'; account: AccountSummary }
 
 type Loaded =
   | { state: 'loading' }
@@ -33,6 +35,8 @@ type Loaded =
 interface AccountsScreenProps {
   /** Open straight on the Add account form (from the Dashboard). */
   startWithAdd?: boolean
+  /** Open on the list, asking which account to back up (from the Dashboard). */
+  chooseForBackup?: boolean
 }
 
 /**
@@ -40,14 +44,16 @@ interface AccountsScreenProps {
  * badge and last test, and add, edit, test, folders and remove. Everything
  * shown comes from the engine through the shell; nothing is made up.
  */
-export function AccountsScreen({ startWithAdd = false }: AccountsScreenProps) {
+export function AccountsScreen({ startWithAdd = false, chooseForBackup = false }: AccountsScreenProps) {
   const api = useApi()
   const [loaded, setLoaded] = useState<Loaded>({ state: 'loading' })
   const [profiles, setProfiles] = useState<ProfileOption[]>([])
   const [view, setView] = useState<View>(startWithAdd ? { kind: 'form' } : { kind: 'list' })
   const [removing, setRemoving] = useState<AccountSummary | null>(null)
   const [busy, setBusy] = useState(false)
-  const [message, setMessage] = useState<{ tone: 'info' | 'warning' | 'danger'; lines: string[] } | null>(null)
+  const [message, setMessage] = useState<{ tone: 'info' | 'warning' | 'danger'; lines: string[] } | null>(
+    chooseForBackup ? { tone: 'info', lines: ['Choose the account to back up, then press its Back up button.'] } : null,
+  )
   const addButton = useRef<HTMLButtonElement>(null)
 
   const reload = useCallback(async () => {
@@ -114,7 +120,7 @@ export function AccountsScreen({ startWithAdd = false }: AccountsScreenProps) {
 
   return (
     <>
-      <PageHeader title="Accounts" summary="The mail accounts MailSave can read from and, later, write to." />
+      <PageHeader title="Accounts" summary="The mail accounts MailSave can back up, and later write to." />
       {view.kind !== 'list' ? (
         <div className="flex flex-col gap-4">
           <div>
@@ -148,6 +154,7 @@ export function AccountsScreen({ startWithAdd = false }: AccountsScreenProps) {
             />
           )}
           {view.kind === 'folders' && <FoldersView account={fresh(view.account)} />}
+          {view.kind === 'backup' && <BackupFlow account={fresh(view.account)} />}
         </div>
       ) : (
         <div className="flex flex-col gap-4">

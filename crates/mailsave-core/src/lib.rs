@@ -9,10 +9,10 @@
 //!
 //! # What is here today
 //!
-//! Milestone M1 (accounts and inventory) is in place: an account can be
-//! saved, its connection tested phase by phase, its folders listed and its
-//! mail counted, all without changing anything on the server. The archive
-//! format of M2 exists, but nothing fetches mail into it yet.
+//! Milestone M1 (accounts and inventory) and the engine of M2 (backup) are
+//! in place: an account can be saved, its connection tested phase by
+//! phase, its folders listed and counted, and its mail copied into an
+//! archive, incrementally, without changing anything on the server.
 //!
 //! | Module | Job |
 //! |---|---|
@@ -21,27 +21,30 @@
 //! | [`security`] | Connection security profiles (specification section 5) as pure data and rules. |
 //! | [`accounts`] | The saved account, its validation, and [`accounts::AccountService`]: create, edit, remove, pin a certificate. |
 //! | [`credentials`] | Where passwords and tokens live: the operating system's store, or memory for this run only. |
-//! | [`persistence`] | The application database (accounts, settings), its migrations, its lock and where it lives. |
+//! | [`persistence`] | The application database (accounts, settings, jobs), its migrations, its lock and where it lives. |
 //! | [`tls`] | Turns a network connection into the stream a security profile asks for: rustls, or the vendored OpenSSL for Legacy TLS. |
 //! | [`imap`] | The IMAP adapter: sign-in, folder list, inventory and fetch over any stream, read-only. |
 //! | [`connection`] | The use cases that join the four above: connection test, folder list, inventory, certificate inspection. Start here to connect to an account. |
 //! | [`archive`] | The `mailarc` version 1 archive format: objects, index, journal, verification. |
+//! | [`backup`] | Copying an account into an archive: plan, run, retry, pause, verify, report. Start at [`backup::BackupService`]. |
+//! | [`jobs`] | The record of each job and the state machine it moves through. |
 //! | [`error`] | One error type that wraps each module's own error. |
 //!
-//! The transfer engine, jobs, restore and migration arrive in later
-//! milestones and are deliberately absent.
+//! Restore and migration arrive in later milestones and are deliberately
+//! absent: nothing in this crate can write to a mail server.
 //!
 //! # How the modules depend on each other
 //!
 //! ```text
-//! connection --> accounts --> persistence (through the AccountRepository trait)
-//!     |              +------> credentials
-//!     +--------> tls  ------> security
-//!     +--------> imap ------> archive (shared value types only)
+//! backup ------> connection --> accounts --> persistence (through the AccountRepository trait)
+//!   |                |              +------> credentials
+//!   |                +--------> tls  ------> security
+//!   |                +--------> imap ------> archive (shared value types only)
+//!   +----------> archive (writes), jobs, persistence (the job store and the lock)
 //! ```
 //!
 //! `tls`, `imap` and `accounts` do not know each other; only [`connection`]
-//! sees all three.
+//! sees all three. Only [`backup`] sees both a mail server and an archive.
 //!
 //! # Rules this crate keeps
 //!
@@ -63,18 +66,22 @@
 //!   `Cargo.toml`).
 //! - The archive and the application database are synchronous and do not
 //!   use Tokio. Networking is async; no runtime is started here. The
-//!   program that uses this crate brings one.
+//!   program that uses this crate brings one. Where the two meet, in a
+//!   backup, the archive runs on its own thread and one message is in
+//!   flight at a time ([`backup::archive_thread`]).
 
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
 pub mod accounts;
 pub mod archive;
+pub mod backup;
 pub mod clock;
 pub mod connection;
 pub mod credentials;
 pub mod error;
 pub mod ids;
 pub mod imap;
+pub mod jobs;
 pub mod persistence;
 pub mod security;
 pub mod tls;

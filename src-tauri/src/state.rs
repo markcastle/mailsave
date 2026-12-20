@@ -3,17 +3,18 @@
 //! One [`AppState`] is created at start and handed to Tauri. It owns the
 //! [`Engine`] (the data folder and the credential stores every engine job
 //! uses), a copy of the current settings for the updater to read without a
-//! database round trip, the work and lock hooks the updater consults, and
-//! the revision counter every event carries.
+//! database round trip, and the [`Runner`]: the reviewed backup plans, the
+//! jobs this window runs (which is what the updater asks about before it
+//! installs), and the revision counter every event carries.
 
 use std::path::Path;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use mailsave_core::persistence::Settings;
 
 use crate::engine::Engine;
 use crate::error::{AppError, ErrorCode};
+use crate::runner::Runner;
 use crate::settings::{Import, SettingsChange, apply, import_legacy_file};
 use crate::work::{HeldLocks, Work};
 
@@ -24,23 +25,24 @@ pub struct AppState {
     /// Serialises settings changes, so two quick changes cannot both start
     /// from the same old value and lose one of them.
     changing: tokio::sync::Mutex<()>,
-    work: Arc<dyn Work>,
-    locks: Arc<dyn HeldLocks>,
-    revision: AtomicU64,
+    runner: Runner,
 }
 
 impl AppState {
     /// Builds the state from the engine, the settings loaded at start and
-    /// the work and lock hooks.
-    pub fn new(engine: Engine, settings: Settings, work: Arc<dyn Work>, locks: Arc<dyn HeldLocks>) -> Self {
+    /// the runner of this window's backups.
+    pub fn new(engine: Engine, settings: Settings, runner: Runner) -> Self {
         Self {
             engine,
             settings: Mutex::new(settings),
             changing: tokio::sync::Mutex::new(()),
-            work,
-            locks,
-            revision: AtomicU64::new(0),
+            runner,
         }
+    }
+
+    /// The reviewed plans and the jobs this window runs.
+    pub fn runner(&self) -> &Runner {
+        &self.runner
     }
 
     /// The engine, for the account and folder commands.
@@ -93,18 +95,18 @@ impl AppState {
 
     /// The job hook the updater asks "is anything running?".
     pub fn work(&self) -> Arc<dyn Work> {
-        Arc::clone(&self.work)
+        Arc::new(self.runner.clone())
     }
 
     /// The lock hook the updater calls before installing.
     pub fn locks(&self) -> Arc<dyn HeldLocks> {
-        Arc::clone(&self.locks)
+        Arc::new(self.runner.clone())
     }
 
     /// The next event revision. Strictly increasing for the life of the
     /// process, starting at 1.
     pub fn next_revision(&self) -> u64 {
-        self.revision.fetch_add(1, Ordering::Relaxed) + 1
+        self.runner.next_revision()
     }
 }
 
@@ -154,7 +156,6 @@ pub async fn load_settings(engine: &Engine, legacy_config_dir: Option<&Path>) ->
 mod tests {
     use super::*;
     use crate::engine::system_clock;
-    use crate::work::NoJobsYet;
     use mailsave_core::credentials::SessionCredentialStore;
     use mailsave_core::persistence::Theme;
 
@@ -167,12 +168,7 @@ mod tests {
     }
 
     fn state_in(dir: &Path) -> AppState {
-        AppState::new(
-            engine_in(dir),
-            Settings::default(),
-            Arc::new(NoJobsYet),
-            Arc::new(NoJobsYet),
-        )
+        AppState::new(engine_in(dir), Settings::default(), Runner::new())
     }
 
     fn block_on<T>(future: impl std::future::Future<Output = T>) -> T {
@@ -255,6 +251,14 @@ mod tests {
     fn hooks_are_shared_not_copied() {
         let dir = tempfile::tempdir().unwrap();
         let state = state_in(dir.path());
+        assert!(!state.work().busy());
+        let job = mailsave_core::ids::JobId::new_random();
+        let stop = mailsave_core::backup::StopSignal::new();
+        state
+            .runner()
+            .started(job, mailsave_core::jobs::JobState::Running, stop);
+        assert!(state.work().busy(), "the updater sees the jobs this window runs");
+        state.runner().ended(job);
         assert!(!state.work().busy());
         state.locks().release_before_install();
     }
