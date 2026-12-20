@@ -4,13 +4,16 @@
 //! engine's data folder (the same one the `mailsave` command uses), exposes
 //! a small set of typed commands to the React screens in `ui/`, and keeps
 //! the app up to date. It holds no mail logic: accounts, connections and
-//! folders are `mailsave-core`'s use cases, called from here. Archives and
-//! jobs arrive in later milestones; until then the screens say so plainly.
+//! folders, backups, jobs and archives are `mailsave-core`'s use cases,
+//! called from here. Restore and migration arrive in later milestones;
+//! until then the screens say so plainly.
 //!
 //! Module map:
 //!
 //! - [`commands`]: the doorway from the window. Thin on purpose.
 //! - [`accounts`]: the account and folder commands, without Tauri.
+//! - [`backup`]: the backup, job and archive commands, without Tauri.
+//! - [`runner`]: reviewed plans and the jobs this window runs.
 //! - [`engine`]: how engine work runs on its own thread (read this first).
 //! - [`settings`]: the settings change, and the one-time import of the old
 //!   settings file into the application database.
@@ -24,9 +27,11 @@
 
 pub mod accounts;
 pub mod app_info;
+pub mod backup;
 pub mod commands;
 pub mod engine;
 pub mod error;
+pub mod runner;
 pub mod settings;
 pub mod state;
 pub mod update;
@@ -43,8 +48,8 @@ use mailsave_core::credentials::OsCredentialStore;
 use mailsave_core::persistence::{DATA_DIR_ENV, resolve_data_dir};
 
 use crate::engine::{Engine, system_clock};
+use crate::runner::Runner;
 use crate::state::AppState;
-use crate::work::NoJobsYet;
 
 /// Starts the app and blocks until it exits.
 ///
@@ -55,6 +60,9 @@ pub fn run() {
     let result = tauri::Builder::default()
         .plugin(tauri_plugin_log::Builder::new().level(log::LevelFilter::Info).build())
         .plugin(tauri_plugin_opener::init())
+        // The folder and save pickers, opened from Rust only. The window's
+        // capability grants no dialog permission.
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             // One data folder for the desktop and the command line (DB-4,
@@ -69,14 +77,9 @@ pub fn run() {
             for note in notes {
                 log::warn!("{note}");
             }
-            // No job runner exists yet (milestone M2), so nothing is ever
-            // busy and no locks are held. See `work`.
-            app.manage(AppState::new(
-                engine,
-                settings,
-                Arc::new(NoJobsYet),
-                Arc::new(NoJobsYet),
-            ));
+            // The runner knows which backups this window runs; the updater
+            // asks it before installing (see `work`).
+            app.manage(AppState::new(engine, settings, Runner::new()));
             update::start(app.handle().clone());
             Ok(())
         })
@@ -98,6 +101,20 @@ pub fn run() {
             commands::inspect_certificate,
             commands::pin_certificate,
             commands::diagnose_account,
+            commands::plan_backup,
+            commands::start_backup,
+            commands::resume_job,
+            commands::pause_job,
+            commands::cancel_job,
+            commands::stop_job_now,
+            commands::list_jobs,
+            commands::get_job,
+            commands::get_report,
+            commands::export_report,
+            commands::choose_folder,
+            commands::list_archives,
+            commands::inspect_archive,
+            commands::verify_archive,
         ])
         .run(tauri::generate_context!());
     if let Err(error) = result {

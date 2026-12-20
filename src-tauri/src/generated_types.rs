@@ -28,11 +28,24 @@
 use ts_rs::{Config, TS};
 
 use mailsave_core::accounts::{AccountSummary, LastTestSummary};
+use mailsave_core::backup::inspect::{
+    AccountSummary as ArchivedAccountSummary, ArchiveSummary, FolderSummary as ArchivedFolderSummary, RunSummary,
+    VerifyFinding, VerifySummary,
+};
+use mailsave_core::backup::report::{
+    CommandSent, CommandsUsed, ConnectionStats, QuirkSeen, ReportError, VerificationProblem,
+};
+use mailsave_core::backup::{
+    AccountSnapshot, BackupProgress, BackupReport, FolderCounts, FolderReport as BackupFolderReport, KnownArchive,
+    MessageCounts, MessageNote, PlanEstimate, PlanFolderSummary, PlanSummary, PlanWarning, SecurityUsed, SkippedFolder,
+    VerificationReport,
+};
 use mailsave_core::connection::{
     AccountRef, CertificateInspection, CertificateReport, CommandCount, CommandReport, ConnectionTestReport,
     FailureReport, FolderInventoryReport, FolderListReport, FolderReport, InventoryProgress, InventoryTotals,
     LegacyDiagnosisReport, PhaseReport, QuirkCount, SecurityReport, SuggestionReport,
 };
+use mailsave_core::jobs::{JobFolderSummary, JobState, JobSummary};
 use mailsave_core::persistence::{Settings, Theme};
 
 use crate::accounts::{
@@ -40,6 +53,11 @@ use crate::accounts::{
     ProfileOption, RemovedAccount, SavedAccount, SecurityChoice,
 };
 use crate::app_info::AppInfo;
+use crate::backup::{
+    ArchiveChoice, BackupForm, ExportedReport, JobDetailView, JobFinishedEvent, JobProgressEvent, JobStateEvent,
+    PlanFailure, PlanOutcome, ReportFormat, StopOutcome, VerifyProgressEvent,
+};
+use crate::commands::FolderPurpose;
 use crate::error::{AppError, ErrorCode};
 use crate::settings::SettingsChange;
 use crate::update::{AvailableUpdate, InstallOutcome, InstallRoute, UpdateAvailableEvent, UpdateStatus};
@@ -62,7 +80,8 @@ fn declare<T: TS + ?Sized>(cfg: &Config, out: &mut String) {
 }
 
 /// Every declaration, in a fixed order: settings and errors, updates and
-/// the About box, accounts, connection reports, folders.
+/// the About box, accounts, connection reports, folders, then backups,
+/// jobs, reports and archives.
 fn generate() -> String {
     let cfg = Config::new().with_large_int("number");
     let mut out = HEADER.to_owned();
@@ -110,6 +129,49 @@ fn generate() -> String {
         FoldersOutcome,
         InventoryProgress,
         InventoryProgressEvent,
+        ArchiveChoice,
+        BackupForm,
+        FolderPurpose,
+        AccountSnapshot,
+        SecurityUsed,
+        SkippedFolder,
+        PlanEstimate,
+        PlanWarning,
+        PlanFolderSummary,
+        PlanSummary,
+        PlanFailure,
+        PlanOutcome,
+        JobState,
+        JobSummary,
+        JobFolderSummary,
+        JobDetailView,
+        StopOutcome,
+        MessageCounts,
+        BackupProgress,
+        JobStateEvent,
+        JobProgressEvent,
+        JobFinishedEvent,
+        FolderCounts,
+        BackupFolderReport,
+        MessageNote,
+        QuirkSeen,
+        CommandSent,
+        CommandsUsed,
+        ConnectionStats,
+        VerificationProblem,
+        VerificationReport,
+        ReportError,
+        BackupReport,
+        ReportFormat,
+        ExportedReport,
+        RunSummary,
+        ArchivedFolderSummary,
+        ArchivedAccountSummary,
+        ArchiveSummary,
+        KnownArchive,
+        VerifyFinding,
+        VerifySummary,
+        VerifyProgressEvent,
     );
     out
 }

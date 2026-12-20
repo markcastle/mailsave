@@ -1,0 +1,1180 @@
+{
+  "archiveList": [
+    {
+      "path": "/home/ada/Mail/Ada.mailarc",
+      "problem": null,
+      "summary": {
+        "accounts": [
+          {
+            "complete": true,
+            "folders": [
+              {
+                "bytes": 297,
+                "depth": 0,
+                "displayName": "INBOX",
+                "goneFromServer": 0,
+                "lastScan": "completed",
+                "messages": 3,
+                "onServer": 3,
+                "specialUse": null,
+                "wireNameHex": "494e424f58"
+              },
+              {
+                "bytes": 95,
+                "depth": 0,
+                "displayName": "Sent",
+                "goneFromServer": 0,
+                "lastScan": "completed",
+                "messages": 1,
+                "onServer": 1,
+                "specialUse": null,
+                "wireNameHex": "53656e74"
+              },
+              {
+                "bytes": 0,
+                "depth": 0,
+                "displayName": "Projects",
+                "goneFromServer": 0,
+                "lastScan": "completed",
+                "messages": 0,
+                "onServer": 0,
+                "specialUse": null,
+                "wireNameHex": "50726f6a65637473"
+              }
+            ],
+            "id": "00000000-0000-4000-8000-000000000001",
+            "label": "Ada at home",
+            "lastRun": {
+              "bytesStored": 392,
+              "finishedAt": "2026-12-19T10:00:00Z",
+              "id": "00000000-0000-4000-8000-000000000002",
+              "inventoryComplete": true,
+              "messagesFailed": 0,
+              "messagesStored": 4,
+              "securityProfile": "plaintext",
+              "sequence": 1,
+              "startedAt": "2026-12-19T10:00:00Z",
+              "status": "completed",
+              "warnings": []
+            },
+            "runs": 1,
+            "server": "127.0.0.1:11143",
+            "username": "ada"
+          }
+        ],
+        "archiveId": "00000000-0000-4000-8000-000000000003",
+        "complete": true,
+        "createdAt": "2026-12-19T10:00:00Z",
+        "formatVersion": 1,
+        "path": "/home/ada/Mail/Ada.mailarc",
+        "storedBytes": 392,
+        "storedMessages": 4
+      }
+    }
+  ],
+  "archiveSummary": {
+    "accounts": [
+      {
+        "complete": true,
+        "folders": [
+          {
+            "bytes": 297,
+            "depth": 0,
+            "displayName": "INBOX",
+            "goneFromServer": 0,
+            "lastScan": "completed",
+            "messages": 3,
+            "onServer": 3,
+            "specialUse": null,
+            "wireNameHex": "494e424f58"
+          },
+          {
+            "bytes": 95,
+            "depth": 0,
+            "displayName": "Sent",
+            "goneFromServer": 0,
+            "lastScan": "completed",
+            "messages": 1,
+            "onServer": 1,
+            "specialUse": null,
+            "wireNameHex": "53656e74"
+          },
+          {
+            "bytes": 0,
+            "depth": 0,
+            "displayName": "Projects",
+            "goneFromServer": 0,
+            "lastScan": "completed",
+            "messages": 0,
+            "onServer": 0,
+            "specialUse": null,
+            "wireNameHex": "50726f6a65637473"
+          }
+        ],
+        "id": "00000000-0000-4000-8000-000000000001",
+        "label": "Ada at home",
+        "lastRun": {
+          "bytesStored": 392,
+          "finishedAt": "2026-12-19T10:00:00Z",
+          "id": "00000000-0000-4000-8000-000000000002",
+          "inventoryComplete": true,
+          "messagesFailed": 0,
+          "messagesStored": 4,
+          "securityProfile": "plaintext",
+          "sequence": 1,
+          "startedAt": "2026-12-19T10:00:00Z",
+          "status": "completed",
+          "warnings": []
+        },
+        "runs": 1,
+        "server": "127.0.0.1:11143",
+        "username": "ada"
+      }
+    ],
+    "archiveId": "00000000-0000-4000-8000-000000000003",
+    "complete": true,
+    "createdAt": "2026-12-19T10:00:00Z",
+    "formatVersion": 1,
+    "path": "/home/ada/Mail/Ada.mailarc",
+    "storedBytes": 392,
+    "storedMessages": 4
+  },
+  "cancelPaused": {
+    "immediate": true,
+    "job": {
+      "accountId": "00000000-0000-4000-8000-000000000004",
+      "accountName": "Ada at home",
+      "archivePath": "/home/ada/Mail/Third.mailarc",
+      "createdAt": "2026-12-19T10:00:00Z",
+      "errorCode": null,
+      "errorMessage": null,
+      "finishedAt": "2026-12-19T10:00:00Z",
+      "id": "00000000-0000-4000-8000-000000000005",
+      "kind": "backup",
+      "queuePosition": null,
+      "requested": null,
+      "resumable": false,
+      "startedAt": "2026-12-19T10:00:00Z",
+      "state": "cancelled"
+    }
+  },
+  "cancelRequested": {
+    "immediate": false,
+    "job": {
+      "accountId": "00000000-0000-4000-8000-000000000004",
+      "accountName": "Ada at home",
+      "archivePath": "/home/ada/Mail/Second.mailarc",
+      "createdAt": "2026-12-19T10:00:00Z",
+      "errorCode": null,
+      "errorMessage": null,
+      "finishedAt": null,
+      "id": "00000000-0000-4000-8000-000000000006",
+      "kind": "backup",
+      "queuePosition": 1,
+      "requested": "cancel",
+      "resumable": false,
+      "startedAt": null,
+      "state": "queued"
+    }
+  },
+  "errorFileExists": {
+    "code": "fileExists",
+    "correlationId": "00000000-0000-4000-8000-000000000007",
+    "message": "/home/ada/Mail/report.json already exists, so the report was not written.",
+    "retryable": false,
+    "suggestedAction": "Choose another file name. MailSave never replaces an existing file."
+  },
+  "errorJobStateConflict": {
+    "code": "jobStateConflict",
+    "correlationId": "00000000-0000-4000-8000-000000000008",
+    "message": "Job 00000000-0000-4000-8000-000000000013 is completed: it is finished; there is nothing to stop.",
+    "retryable": false,
+    "suggestedAction": null
+  },
+  "errorNotAnArchive": {
+    "code": "archiveFailed",
+    "correlationId": "00000000-0000-4000-8000-000000000009",
+    "message": "/home/ada/Mail is not a MailSave archive: it has no manifest.json.",
+    "retryable": true,
+    "suggestedAction": "Check that the archive folder is reachable, not read-only and has free space, then try again."
+  },
+  "errorPauseQueued": {
+    "code": "jobStateConflict",
+    "correlationId": "00000000-0000-4000-8000-000000000010",
+    "message": "Job 00000000-0000-4000-8000-000000000006 is queued: it has not started, so there is nothing to pause. Cancel it, or let it run.",
+    "retryable": false,
+    "suggestedAction": null
+  },
+  "errorPlanExpired": {
+    "code": "planExpired",
+    "correlationId": "00000000-0000-4000-8000-000000000011",
+    "message": "This plan is no longer available: it was already started, or MailSave was restarted since.",
+    "retryable": false,
+    "suggestedAction": "Make a new plan; it shows what the backup will do now."
+  },
+  "errorStopNowNotHere": {
+    "code": "jobStateConflict",
+    "correlationId": "00000000-0000-4000-8000-000000000012",
+    "message": "This window is not running that job, so it cannot stop it at once. Pause or cancel it instead.",
+    "retryable": false,
+    "suggestedAction": null
+  },
+  "eventFinished": {
+    "hasReport": true,
+    "job": {
+      "accountId": "00000000-0000-4000-8000-000000000001",
+      "accountName": "Ada at home",
+      "archivePath": "/home/ada/Mail/Ada.mailarc",
+      "createdAt": "2026-12-19T10:00:00Z",
+      "errorCode": null,
+      "errorMessage": null,
+      "finishedAt": "2026-12-19T10:00:00Z",
+      "id": "00000000-0000-4000-8000-000000000013",
+      "kind": "backup",
+      "queuePosition": null,
+      "requested": null,
+      "resumable": false,
+      "startedAt": "2026-12-19T10:00:00Z",
+      "state": "completed"
+    },
+    "problem": null,
+    "revision": 1
+  },
+  "eventFinishedCancelledQueued": {
+    "hasReport": false,
+    "job": {
+      "accountId": "00000000-0000-4000-8000-000000000004",
+      "accountName": "Ada at home",
+      "archivePath": "/home/ada/Mail/Second.mailarc",
+      "createdAt": "2026-12-19T10:00:00Z",
+      "errorCode": null,
+      "errorMessage": null,
+      "finishedAt": "2026-12-19T10:00:00Z",
+      "id": "00000000-0000-4000-8000-000000000006",
+      "kind": "backup",
+      "queuePosition": null,
+      "requested": null,
+      "resumable": false,
+      "startedAt": null,
+      "state": "cancelled"
+    },
+    "problem": null,
+    "revision": 1
+  },
+  "eventProgressFinished": {
+    "progress": {
+      "bytesExpected": 392,
+      "bytesPerSecond": null,
+      "bytesStored": 392,
+      "currentFolder": null,
+      "foldersDone": 3,
+      "foldersTotal": 3,
+      "jobId": "00000000-0000-4000-8000-000000000013",
+      "messages": {
+        "alreadyPresent": 0,
+        "discovered": 4,
+        "failed": 0,
+        "flagsUpdated": 0,
+        "rebound": 0,
+        "skipped": 0,
+        "stored": 4,
+        "vanished": 0
+      },
+      "messagesPending": 0,
+      "phase": "finished",
+      "revision": 1,
+      "secondsElapsed": 1,
+      "secondsRemaining": null,
+      "totalsAreEstimates": true
+    },
+    "revision": 1
+  },
+  "eventStateRunning": {
+    "job": {
+      "accountId": "00000000-0000-4000-8000-000000000001",
+      "accountName": "Ada at home",
+      "archivePath": "/home/ada/Mail/Ada.mailarc",
+      "createdAt": "2026-12-19T10:00:00Z",
+      "errorCode": null,
+      "errorMessage": null,
+      "finishedAt": null,
+      "id": "00000000-0000-4000-8000-000000000013",
+      "kind": "backup",
+      "queuePosition": null,
+      "requested": null,
+      "resumable": false,
+      "startedAt": "2026-12-19T10:00:00Z",
+      "state": "running"
+    },
+    "revision": 1,
+    "waitingBehind": null
+  },
+  "eventStateWaiting": {
+    "job": {
+      "accountId": "00000000-0000-4000-8000-000000000004",
+      "accountName": "Ada at home",
+      "archivePath": "/home/ada/Mail/Second.mailarc",
+      "createdAt": "2026-12-19T10:00:00Z",
+      "errorCode": null,
+      "errorMessage": null,
+      "finishedAt": null,
+      "id": "00000000-0000-4000-8000-000000000006",
+      "kind": "backup",
+      "queuePosition": 1,
+      "requested": null,
+      "resumable": false,
+      "startedAt": null,
+      "state": "queued"
+    },
+    "revision": 1,
+    "waitingBehind": 0
+  },
+  "exportedJson": {
+    "bytes": 2545,
+    "format": "json",
+    "path": "/home/ada/Mail/report.json"
+  },
+  "jobDetailCompleted": {
+    "folders": [
+      {
+        "alreadyPresent": 0,
+        "bytesStored": 297,
+        "discovered": 3,
+        "displayName": "INBOX",
+        "error": null,
+        "failed": 0,
+        "flagsUpdated": 0,
+        "skipped": 0,
+        "state": "completed",
+        "stored": 3,
+        "vanished": 0
+      },
+      {
+        "alreadyPresent": 0,
+        "bytesStored": 95,
+        "discovered": 1,
+        "displayName": "Sent",
+        "error": null,
+        "failed": 0,
+        "flagsUpdated": 0,
+        "skipped": 0,
+        "state": "completed",
+        "stored": 1,
+        "vanished": 0
+      },
+      {
+        "alreadyPresent": 0,
+        "bytesStored": 0,
+        "discovered": 0,
+        "displayName": "Projects",
+        "error": null,
+        "failed": 0,
+        "flagsUpdated": 0,
+        "skipped": 0,
+        "state": "completed",
+        "stored": 0,
+        "vanished": 0
+      }
+    ],
+    "job": {
+      "accountId": "00000000-0000-4000-8000-000000000001",
+      "accountName": "Ada at home",
+      "archivePath": "/home/ada/Mail/Ada.mailarc",
+      "createdAt": "2026-12-19T10:00:00Z",
+      "errorCode": null,
+      "errorMessage": null,
+      "finishedAt": "2026-12-19T10:00:00Z",
+      "id": "00000000-0000-4000-8000-000000000013",
+      "kind": "backup",
+      "queuePosition": null,
+      "requested": null,
+      "resumable": false,
+      "startedAt": "2026-12-19T10:00:00Z",
+      "state": "completed"
+    },
+    "plan": {
+      "account": {
+        "host": "127.0.0.1",
+        "id": "00000000-0000-4000-8000-000000000001",
+        "name": "Ada at home",
+        "port": 11143,
+        "securityProfile": "plaintext",
+        "username": "ada"
+      },
+      "archiveExists": false,
+      "archivePath": "/home/ada/Mail/Ada.mailarc",
+      "createdAt": "2026-12-19T10:00:00Z",
+      "estimate": {
+        "bytesToFetch": 392,
+        "diskSpace": "ok",
+        "freeDiskBytes": 500000000000,
+        "isEstimate": true,
+        "messagesAlreadyArchived": 0,
+        "messagesOnServer": 4,
+        "messagesOverLimit": 0,
+        "messagesToFetch": 4,
+        "messagesWithoutSize": 0
+      },
+      "folders": [
+        {
+          "alreadyArchived": 0,
+          "bytesToFetch": 297,
+          "displayName": "INBOX",
+          "messagesOnServer": 3,
+          "messagesOverLimit": 0,
+          "messagesToFetch": 3,
+          "messagesWithoutSize": 0,
+          "readOnlyConfirmed": true,
+          "specialUse": null
+        },
+        {
+          "alreadyArchived": 0,
+          "bytesToFetch": 95,
+          "displayName": "Sent",
+          "messagesOnServer": 1,
+          "messagesOverLimit": 0,
+          "messagesToFetch": 1,
+          "messagesWithoutSize": 0,
+          "readOnlyConfirmed": true,
+          "specialUse": null
+        },
+        {
+          "alreadyArchived": 0,
+          "bytesToFetch": 0,
+          "displayName": "Projects",
+          "messagesOnServer": 0,
+          "messagesOverLimit": 0,
+          "messagesToFetch": 0,
+          "messagesWithoutSize": 0,
+          "readOnlyConfirmed": true,
+          "specialUse": null
+        }
+      ],
+      "maxMessageBytes": 67108864,
+      "planId": "00000000-0000-4000-8000-000000000014",
+      "security": {
+        "cipherSuite": null,
+        "encrypted": false,
+        "profile": "plaintext",
+        "tlsVersion": null,
+        "transport": "plaintext"
+      },
+      "skippedFolders": [],
+      "warnings": [
+        {
+          "code": "weak_security",
+          "message": "This account uses the Plaintext profile. This connection is not encrypted. Your password and all of your mail cross the network in a form that anyone on the path can read. Use it only for a server with no working encryption, and change the account's password afterwards."
+        }
+      ],
+      "weakSecurity": true
+    },
+    "runningHere": false
+  },
+  "jobDetailPaused": {
+    "folders": [
+      {
+        "alreadyPresent": 0,
+        "bytesStored": 600,
+        "discovered": 12,
+        "displayName": "INBOX",
+        "error": "The run was stopped before this folder was finished. The next run continues it.",
+        "failed": 0,
+        "flagsUpdated": 0,
+        "skipped": 0,
+        "state": "stopped",
+        "stored": 1,
+        "vanished": 0
+      }
+    ],
+    "job": {
+      "accountId": "00000000-0000-4000-8000-000000000004",
+      "accountName": "Ada at home",
+      "archivePath": "/home/ada/Mail/Slow.mailarc",
+      "createdAt": "2026-12-19T10:00:00Z",
+      "errorCode": null,
+      "errorMessage": null,
+      "finishedAt": null,
+      "id": "00000000-0000-4000-8000-000000000015",
+      "kind": "backup",
+      "queuePosition": null,
+      "requested": null,
+      "resumable": true,
+      "startedAt": "2026-12-19T10:00:00Z",
+      "state": "paused"
+    },
+    "plan": {
+      "account": {
+        "host": "127.0.0.1",
+        "id": "00000000-0000-4000-8000-000000000004",
+        "name": "Ada at home",
+        "port": 11144,
+        "securityProfile": "plaintext",
+        "username": "ada"
+      },
+      "archiveExists": false,
+      "archivePath": "/home/ada/Mail/Slow.mailarc",
+      "createdAt": "2026-12-19T10:00:00Z",
+      "estimate": {
+        "bytesToFetch": 7200,
+        "diskSpace": "ok",
+        "freeDiskBytes": 500000000000,
+        "isEstimate": true,
+        "messagesAlreadyArchived": 0,
+        "messagesOnServer": 12,
+        "messagesOverLimit": 0,
+        "messagesToFetch": 12,
+        "messagesWithoutSize": 0
+      },
+      "folders": [
+        {
+          "alreadyArchived": 0,
+          "bytesToFetch": 7200,
+          "displayName": "INBOX",
+          "messagesOnServer": 12,
+          "messagesOverLimit": 0,
+          "messagesToFetch": 12,
+          "messagesWithoutSize": 0,
+          "readOnlyConfirmed": true,
+          "specialUse": null
+        }
+      ],
+      "maxMessageBytes": 67108864,
+      "planId": "00000000-0000-4000-8000-000000000016",
+      "security": {
+        "cipherSuite": null,
+        "encrypted": false,
+        "profile": "plaintext",
+        "tlsVersion": null,
+        "transport": "plaintext"
+      },
+      "skippedFolders": [],
+      "warnings": [
+        {
+          "code": "weak_security",
+          "message": "This account uses the Plaintext profile. This connection is not encrypted. Your password and all of your mail cross the network in a form that anyone on the path can read. Use it only for a server with no working encryption, and change the account's password afterwards."
+        }
+      ],
+      "weakSecurity": true
+    },
+    "runningHere": false
+  },
+  "jobList": [
+    {
+      "accountId": "00000000-0000-4000-8000-000000000004",
+      "accountName": "Ada at home",
+      "archivePath": "/home/ada/Mail/Second.mailarc",
+      "createdAt": "2026-12-19T10:00:00Z",
+      "errorCode": null,
+      "errorMessage": null,
+      "finishedAt": "2026-12-19T10:00:00Z",
+      "id": "00000000-0000-4000-8000-000000000006",
+      "kind": "backup",
+      "queuePosition": null,
+      "requested": null,
+      "resumable": false,
+      "startedAt": null,
+      "state": "cancelled"
+    },
+    {
+      "accountId": "00000000-0000-4000-8000-000000000004",
+      "accountName": "Ada at home",
+      "archivePath": "/home/ada/Mail/Slow.mailarc",
+      "createdAt": "2026-12-19T10:00:00Z",
+      "errorCode": null,
+      "errorMessage": null,
+      "finishedAt": null,
+      "id": "00000000-0000-4000-8000-000000000015",
+      "kind": "backup",
+      "queuePosition": null,
+      "requested": null,
+      "resumable": true,
+      "startedAt": "2026-12-19T10:00:00Z",
+      "state": "paused"
+    },
+    {
+      "accountId": "00000000-0000-4000-8000-000000000001",
+      "accountName": "Ada at home",
+      "archivePath": "/home/ada/Mail/Ada.mailarc",
+      "createdAt": "2026-12-19T10:00:00Z",
+      "errorCode": null,
+      "errorMessage": null,
+      "finishedAt": "2026-12-19T10:00:00Z",
+      "id": "00000000-0000-4000-8000-000000000013",
+      "kind": "backup",
+      "queuePosition": null,
+      "requested": null,
+      "resumable": false,
+      "startedAt": "2026-12-19T10:00:00Z",
+      "state": "completed"
+    }
+  ],
+  "jobStarted": {
+    "accountId": "00000000-0000-4000-8000-000000000001",
+    "accountName": "Ada at home",
+    "archivePath": "/home/ada/Mail/Ada.mailarc",
+    "createdAt": "2026-12-19T10:00:00Z",
+    "errorCode": null,
+    "errorMessage": null,
+    "finishedAt": null,
+    "id": "00000000-0000-4000-8000-000000000013",
+    "kind": "backup",
+    "queuePosition": null,
+    "requested": null,
+    "resumable": false,
+    "startedAt": null,
+    "state": "planning"
+  },
+  "pauseRequested": {
+    "immediate": false,
+    "job": {
+      "accountId": "00000000-0000-4000-8000-000000000004",
+      "accountName": "Ada at home",
+      "archivePath": "/home/ada/Mail/Slow.mailarc",
+      "createdAt": "2026-12-19T10:00:00Z",
+      "errorCode": null,
+      "errorMessage": null,
+      "finishedAt": null,
+      "id": "00000000-0000-4000-8000-000000000015",
+      "kind": "backup",
+      "queuePosition": null,
+      "requested": "pause",
+      "resumable": false,
+      "startedAt": "2026-12-19T10:00:00Z",
+      "state": "running"
+    }
+  },
+  "planExisting": {
+    "commands": {
+      "readOnly": true,
+      "sent": [
+        {
+          "command": "LOGIN",
+          "count": 1
+        },
+        {
+          "command": "LIST",
+          "count": 1
+        },
+        {
+          "command": "EXAMINE",
+          "count": 3
+        },
+        {
+          "command": "UID FETCH",
+          "count": 2
+        },
+        {
+          "command": "LOGOUT",
+          "count": 1
+        }
+      ],
+      "violations": []
+    },
+    "outcome": "planned",
+    "plan": {
+      "account": {
+        "host": "127.0.0.1",
+        "id": "00000000-0000-4000-8000-000000000001",
+        "name": "Ada at home",
+        "port": 11143,
+        "securityProfile": "plaintext",
+        "username": "ada"
+      },
+      "archiveExists": true,
+      "archivePath": "/home/ada/Mail/Ada.mailarc",
+      "createdAt": "2026-12-19T10:00:00Z",
+      "estimate": {
+        "bytesToFetch": 0,
+        "diskSpace": "ok",
+        "freeDiskBytes": 500000000000,
+        "isEstimate": true,
+        "messagesAlreadyArchived": 4,
+        "messagesOnServer": 4,
+        "messagesOverLimit": 0,
+        "messagesToFetch": 0,
+        "messagesWithoutSize": 0
+      },
+      "folders": [
+        {
+          "alreadyArchived": 3,
+          "bytesToFetch": 0,
+          "displayName": "INBOX",
+          "messagesOnServer": 3,
+          "messagesOverLimit": 0,
+          "messagesToFetch": 0,
+          "messagesWithoutSize": 0,
+          "readOnlyConfirmed": true,
+          "specialUse": null
+        },
+        {
+          "alreadyArchived": 1,
+          "bytesToFetch": 0,
+          "displayName": "Sent",
+          "messagesOnServer": 1,
+          "messagesOverLimit": 0,
+          "messagesToFetch": 0,
+          "messagesWithoutSize": 0,
+          "readOnlyConfirmed": true,
+          "specialUse": null
+        },
+        {
+          "alreadyArchived": 0,
+          "bytesToFetch": 0,
+          "displayName": "Projects",
+          "messagesOnServer": 0,
+          "messagesOverLimit": 0,
+          "messagesToFetch": 0,
+          "messagesWithoutSize": 0,
+          "readOnlyConfirmed": true,
+          "specialUse": null
+        }
+      ],
+      "maxMessageBytes": 67108864,
+      "planId": "00000000-0000-4000-8000-000000000017",
+      "security": {
+        "cipherSuite": null,
+        "encrypted": false,
+        "profile": "plaintext",
+        "tlsVersion": null,
+        "transport": "plaintext"
+      },
+      "skippedFolders": [],
+      "warnings": [
+        {
+          "code": "weak_security",
+          "message": "This account uses the Plaintext profile. This connection is not encrypted. Your password and all of your mail cross the network in a form that anyone on the path can read. Use it only for a server with no working encryption, and change the account's password afterwards."
+        }
+      ],
+      "weakSecurity": true
+    }
+  },
+  "planFoldersNotFound": {
+    "failure": {
+      "class": "request",
+      "code": "folders_not_found",
+      "message": "The account has no folder named Nowhere.",
+      "needsYou": true,
+      "remedy": "Choose the folders again from the list."
+    },
+    "outcome": "failed"
+  },
+  "planNew": {
+    "commands": {
+      "readOnly": true,
+      "sent": [
+        {
+          "command": "LOGIN",
+          "count": 1
+        },
+        {
+          "command": "LIST",
+          "count": 1
+        },
+        {
+          "command": "EXAMINE",
+          "count": 3
+        },
+        {
+          "command": "UID FETCH",
+          "count": 4
+        },
+        {
+          "command": "LOGOUT",
+          "count": 1
+        }
+      ],
+      "violations": []
+    },
+    "outcome": "planned",
+    "plan": {
+      "account": {
+        "host": "127.0.0.1",
+        "id": "00000000-0000-4000-8000-000000000001",
+        "name": "Ada at home",
+        "port": 11143,
+        "securityProfile": "plaintext",
+        "username": "ada"
+      },
+      "archiveExists": false,
+      "archivePath": "/home/ada/Mail/Ada.mailarc",
+      "createdAt": "2026-12-19T10:00:00Z",
+      "estimate": {
+        "bytesToFetch": 392,
+        "diskSpace": "ok",
+        "freeDiskBytes": 500000000000,
+        "isEstimate": true,
+        "messagesAlreadyArchived": 0,
+        "messagesOnServer": 4,
+        "messagesOverLimit": 0,
+        "messagesToFetch": 4,
+        "messagesWithoutSize": 0
+      },
+      "folders": [
+        {
+          "alreadyArchived": 0,
+          "bytesToFetch": 297,
+          "displayName": "INBOX",
+          "messagesOnServer": 3,
+          "messagesOverLimit": 0,
+          "messagesToFetch": 3,
+          "messagesWithoutSize": 0,
+          "readOnlyConfirmed": true,
+          "specialUse": null
+        },
+        {
+          "alreadyArchived": 0,
+          "bytesToFetch": 95,
+          "displayName": "Sent",
+          "messagesOnServer": 1,
+          "messagesOverLimit": 0,
+          "messagesToFetch": 1,
+          "messagesWithoutSize": 0,
+          "readOnlyConfirmed": true,
+          "specialUse": null
+        },
+        {
+          "alreadyArchived": 0,
+          "bytesToFetch": 0,
+          "displayName": "Projects",
+          "messagesOnServer": 0,
+          "messagesOverLimit": 0,
+          "messagesToFetch": 0,
+          "messagesWithoutSize": 0,
+          "readOnlyConfirmed": true,
+          "specialUse": null
+        }
+      ],
+      "maxMessageBytes": 67108864,
+      "planId": "00000000-0000-4000-8000-000000000014",
+      "security": {
+        "cipherSuite": null,
+        "encrypted": false,
+        "profile": "plaintext",
+        "tlsVersion": null,
+        "transport": "plaintext"
+      },
+      "skippedFolders": [],
+      "warnings": [
+        {
+          "code": "weak_security",
+          "message": "This account uses the Plaintext profile. This connection is not encrypted. Your password and all of your mail cross the network in a form that anyone on the path can read. Use it only for a server with no working encryption, and change the account's password afterwards."
+        }
+      ],
+      "weakSecurity": true
+    }
+  },
+  "reportCompleted": {
+    "account": {
+      "host": "127.0.0.1",
+      "id": "00000000-0000-4000-8000-000000000001",
+      "name": "Ada at home",
+      "port": 11143,
+      "securityProfile": "plaintext",
+      "username": "ada"
+    },
+    "archiveComplete": true,
+    "archiveId": "00000000-0000-4000-8000-000000000003",
+    "archivePath": "/home/ada/Mail/Ada.mailarc",
+    "archiveRunId": "00000000-0000-4000-8000-000000000002",
+    "commands": {
+      "readOnly": true,
+      "sent": [
+        {
+          "command": "LOGIN",
+          "count": 2
+        },
+        {
+          "command": "LIST",
+          "count": 1
+        },
+        {
+          "command": "EXAMINE",
+          "count": 6
+        },
+        {
+          "command": "UID FETCH",
+          "count": 14
+        },
+        {
+          "command": "LOGOUT",
+          "count": 2
+        }
+      ],
+      "violations": []
+    },
+    "connection": {
+      "connections": 1,
+      "keepalives": 0,
+      "retries": 0,
+      "throttled": 0
+    },
+    "error": null,
+    "failures": [],
+    "failuresNotListed": 0,
+    "finishedAt": "2026-12-19T10:00:00Z",
+    "folders": [
+      {
+        "archivedButGoneFromServer": 0,
+        "arrivedAfterPlan": 0,
+        "counts": {
+          "alreadyPresent": 0,
+          "bytesStored": 297,
+          "discovered": 3,
+          "failed": 0,
+          "flagsUpdated": 0,
+          "rebound": 0,
+          "skipped": 0,
+          "stored": 3,
+          "vanished": 0
+        },
+        "displayName": "INBOX",
+        "epoch": 7,
+        "epochChanged": false,
+        "error": null,
+        "readStateCheck": "passed",
+        "state": "completed",
+        "wireNameHex": "494e424f58"
+      },
+      {
+        "archivedButGoneFromServer": 0,
+        "arrivedAfterPlan": 0,
+        "counts": {
+          "alreadyPresent": 0,
+          "bytesStored": 95,
+          "discovered": 1,
+          "failed": 0,
+          "flagsUpdated": 0,
+          "rebound": 0,
+          "skipped": 0,
+          "stored": 1,
+          "vanished": 0
+        },
+        "displayName": "Sent",
+        "epoch": 7,
+        "epochChanged": false,
+        "error": null,
+        "readStateCheck": "not_checked",
+        "state": "completed",
+        "wireNameHex": "53656e74"
+      },
+      {
+        "archivedButGoneFromServer": 0,
+        "arrivedAfterPlan": 0,
+        "counts": {
+          "alreadyPresent": 0,
+          "bytesStored": 0,
+          "discovered": 0,
+          "failed": 0,
+          "flagsUpdated": 0,
+          "rebound": 0,
+          "skipped": 0,
+          "stored": 0,
+          "vanished": 0
+        },
+        "displayName": "Projects",
+        "epoch": 7,
+        "epochChanged": false,
+        "error": null,
+        "readStateCheck": "not_checked",
+        "state": "completed",
+        "wireNameHex": "50726f6a65637473"
+      }
+    ],
+    "jobId": "00000000-0000-4000-8000-000000000013",
+    "outcome": "completed",
+    "quirks": [],
+    "recommendations": [
+      "This backup ran over a connection that does not protect the password well (Legacy TLS or Plaintext). Change this account's password when you no longer need the old server."
+    ],
+    "reportVersion": 1,
+    "secondsElapsed": 1,
+    "security": {
+      "cipherSuite": null,
+      "encrypted": false,
+      "profile": "plaintext",
+      "tlsVersion": null,
+      "transport": "plaintext"
+    },
+    "securityProfile": "plaintext",
+    "startedAt": "2026-12-19T10:00:00Z",
+    "totals": {
+      "alreadyPresent": 0,
+      "bytesStored": 392,
+      "discovered": 4,
+      "failed": 0,
+      "flagsUpdated": 0,
+      "rebound": 0,
+      "skipped": 0,
+      "stored": 4,
+      "vanished": 0
+    },
+    "vanished": [],
+    "vanishedNotListed": 0,
+    "verification": {
+      "inventoryComplete": true,
+      "level": "exact",
+      "messagesChecked": 4,
+      "messagesIntact": 4,
+      "problems": [],
+      "scope": "this_run"
+    },
+    "warnings": [],
+    "weakSecurity": true
+  },
+  "reportPaused": {
+    "account": {
+      "host": "127.0.0.1",
+      "id": "00000000-0000-4000-8000-000000000004",
+      "name": "Ada at home",
+      "port": 11144,
+      "securityProfile": "plaintext",
+      "username": "ada"
+    },
+    "archiveComplete": false,
+    "archiveId": "00000000-0000-4000-8000-000000000018",
+    "archivePath": "/home/ada/Mail/Slow.mailarc",
+    "archiveRunId": "00000000-0000-4000-8000-000000000019",
+    "commands": {
+      "readOnly": true,
+      "sent": [
+        {
+          "command": "LOGIN",
+          "count": 2
+        },
+        {
+          "command": "LIST",
+          "count": 1
+        },
+        {
+          "command": "EXAMINE",
+          "count": 2
+        },
+        {
+          "command": "UID FETCH",
+          "count": 6
+        },
+        {
+          "command": "LOGOUT",
+          "count": 2
+        }
+      ],
+      "violations": []
+    },
+    "connection": {
+      "connections": 1,
+      "keepalives": 0,
+      "retries": 0,
+      "throttled": 0
+    },
+    "error": null,
+    "failures": [],
+    "failuresNotListed": 0,
+    "finishedAt": "2026-12-19T10:00:00Z",
+    "folders": [
+      {
+        "archivedButGoneFromServer": null,
+        "arrivedAfterPlan": 0,
+        "counts": {
+          "alreadyPresent": 0,
+          "bytesStored": 600,
+          "discovered": 12,
+          "failed": 0,
+          "flagsUpdated": 0,
+          "rebound": 0,
+          "skipped": 0,
+          "stored": 1,
+          "vanished": 0
+        },
+        "displayName": "INBOX",
+        "epoch": 7,
+        "epochChanged": false,
+        "error": "The run was stopped before this folder was finished. The next run continues it.",
+        "readStateCheck": "passed",
+        "state": "stopped",
+        "wireNameHex": "494e424f58"
+      }
+    ],
+    "jobId": "00000000-0000-4000-8000-000000000015",
+    "outcome": "paused",
+    "quirks": [],
+    "recommendations": [
+      "This backup ran over a connection that does not protect the password well (Legacy TLS or Plaintext). Change this account's password when you no longer need the old server."
+    ],
+    "reportVersion": 1,
+    "secondsElapsed": 1,
+    "security": {
+      "cipherSuite": null,
+      "encrypted": false,
+      "profile": "plaintext",
+      "tlsVersion": null,
+      "transport": "plaintext"
+    },
+    "securityProfile": "plaintext",
+    "startedAt": "2026-12-19T10:00:00Z",
+    "totals": {
+      "alreadyPresent": 0,
+      "bytesStored": 600,
+      "discovered": 12,
+      "failed": 0,
+      "flagsUpdated": 0,
+      "rebound": 0,
+      "skipped": 0,
+      "stored": 1,
+      "vanished": 0
+    },
+    "vanished": [],
+    "vanishedNotListed": 0,
+    "verification": null,
+    "warnings": [],
+    "weakSecurity": true
+  },
+  "verifyClean": {
+    "clean": true,
+    "corrupt": 0,
+    "foreignFiles": [],
+    "indexProblems": [],
+    "level": "exact",
+    "messagesAffected": 0,
+    "messagesChecked": 4,
+    "messagesIntact": 4,
+    "missing": 0,
+    "orphans": [],
+    "problems": [],
+    "unreadable": 0
+  },
+  "verifyDamaged": {
+    "clean": false,
+    "corrupt": 1,
+    "foreignFiles": [],
+    "indexProblems": [],
+    "level": "exact",
+    "messagesAffected": 2,
+    "messagesChecked": 4,
+    "messagesIntact": 2,
+    "missing": 1,
+    "orphans": [],
+    "problems": [
+      {
+        "detail": "its 52 bytes hash to 73541da19dad47ab93ff2b85d1046deb40bd9b91f2bf770126594a8ae9149313",
+        "messagesAffected": 1,
+        "objectHash": "7ce205af0d2d147c95e202bb1b626c79935b6005efc3bfb066a6bde275f9679e",
+        "path": "objects/7c/7ce205af0d2d147c95e202bb1b626c79935b6005efc3bfb066a6bde275f9679e.eml",
+        "problem": "corrupt"
+      },
+      {
+        "detail": null,
+        "messagesAffected": 1,
+        "objectHash": "8c9f04cda8ed8886a74126846953a34197ceb199f90170bd51de7f3d102c6297",
+        "path": "objects/8c/8c9f04cda8ed8886a74126846953a34197ceb199f90170bd51de7f3d102c6297.eml",
+        "problem": "missing"
+      }
+    ],
+    "unreadable": 0
+  },
+  "verifyProgressDone": {
+    "messagesChecked": 4,
+    "messagesTotal": 4,
+    "operationId": "verify-1",
+    "revision": 1
+  }
+}
