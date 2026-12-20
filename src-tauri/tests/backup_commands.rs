@@ -686,11 +686,24 @@ fn every_backup_command_against_a_real_server_with_a_canary_password() {
         std::fs::write(&path, &fixtures).unwrap();
         return;
     }
+    // The file is written on Linux and compared there. Folder paths and
+    // their separators differ on Windows and macOS, so those systems run
+    // the whole scenario above and stop before the byte-for-byte check.
+    if !cfg!(target_os = "linux") {
+        return;
+    }
     let on_disk = std::fs::read_to_string(&path).unwrap_or_default();
+    let first_difference = on_disk
+        .lines()
+        .zip(fixtures.lines())
+        .enumerate()
+        .find(|(_, (old, new))| old != new)
+        .map(|(line, (old, new))| format!("line {}: on disk `{old}`, now `{new}`", line + 1))
+        .unwrap_or_else(|| "the two differ in length".to_owned());
     assert!(
         on_disk == fixtures,
-        "ui/src/test/fixtures/backup.json is out of date with the engine's output. Regenerate it with:\n  \
-         MAILSAVE_WRITE_FIXTURES=1 cargo test -p mailsave-app --test backup_commands"
+        "ui/src/test/fixtures/backup.json is out of date with the engine's output ({first_difference}). \
+         Regenerate it with:\n  MAILSAVE_WRITE_FIXTURES=1 cargo test -p mailsave-app --test backup_commands"
     );
 }
 
