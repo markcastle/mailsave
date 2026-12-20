@@ -86,6 +86,7 @@ describe('JobMonitor: a job this window runs', () => {
     )
     expect(await screen.findByRole('heading', { name: /The backup is paused/ })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Stop now' })).not.toBeInTheDocument()
+    expect(screen.queryByText(/Stopping now/)).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Resume' }))
     expect(await screen.findByText('Resumed. Only what the archive does not hold yet is fetched.')).toBeInTheDocument()
     expect(status()).toHaveTextContent('Waiting for its turn')

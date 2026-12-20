@@ -71,7 +71,8 @@ export function JobMonitor({ jobId, initial }: JobMonitorProps) {
           setJob(event.job)
           setWaiting(null)
           setRunningHere(false)
-          if (event.problem) setNotice({ tone: 'danger', text: event.problem })
+          // "Pausing..." and "Resumed..." are about a moment that has passed.
+          setNotice((before) => (event.problem ? { tone: 'danger', text: event.problem } : before?.tone === 'info' ? null : before))
           if (event.hasReport) void loadReport()
           else setReport({ state: 'none' })
         }),

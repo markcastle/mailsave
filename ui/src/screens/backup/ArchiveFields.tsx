@@ -58,7 +58,7 @@ export function ArchiveFields({ value, onChange, error }: ArchiveFieldsProps) {
       </div>
       {value.kind === 'new' ? (
         <div className="flex flex-col gap-3">
-          <div className="flex flex-wrap items-end gap-3">
+          <div className="flex flex-wrap items-start gap-3">
             <TextField
               className="min-w-64 flex-1"
               label="Folder to keep it in"
@@ -66,7 +66,9 @@ export function ArchiveFields({ value, onChange, error }: ArchiveFieldsProps) {
               onChange={(parent) => onChange({ ...value, parent })}
               hint="The full path of a folder on this computer."
             />
-            <Button onClick={() => void pick('new_archive_parent')}>Choose folder</Button>
+            <Button className="mt-6" onClick={() => void pick('new_archive_parent')}>
+              Choose folder
+            </Button>
           </div>
           <TextField
             className="max-w-sm"
@@ -77,7 +79,7 @@ export function ArchiveFields({ value, onChange, error }: ArchiveFieldsProps) {
           />
         </div>
       ) : (
-        <div className="flex flex-wrap items-end gap-3">
+        <div className="flex flex-wrap items-start gap-3">
           <TextField
             className="min-w-64 flex-1"
             label="Archive folder"
@@ -85,7 +87,9 @@ export function ArchiveFields({ value, onChange, error }: ArchiveFieldsProps) {
             onChange={(path) => onChange({ kind: 'existing', path })}
             hint="The folder whose name ends in .mailarc."
           />
-          <Button onClick={() => void pick('existing_archive')}>Choose folder</Button>
+          <Button className="mt-6" onClick={() => void pick('existing_archive')}>
+            Choose folder
+          </Button>
         </div>
       )}
       {(error ?? pickError) && (
