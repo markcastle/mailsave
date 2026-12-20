@@ -662,6 +662,12 @@ fn a_job_paused_from_another_terminal_stops_cleanly_and_resume_finishes_it() {
         resume_running.stderr
     );
 
+    // Pause only once something is stored: a second body on its way means
+    // the first is in the archive (one message at a time).
+    let deadline = std::time::Instant::now() + Duration::from_secs(30);
+    while setup.server.bodies_sent() < 2 && std::time::Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(20));
+    }
     let paused = setup.mailsave.run(&["jobs", "pause", &job[..8]]);
     assert_eq!(paused.code, 0, "{paused:?}");
     assert!(paused.stdout.contains("Asked job"), "{}", paused.stdout);

@@ -83,6 +83,7 @@ use crate::accounts::Account;
 use crate::archive::{
     ArchiveError, ArchiveReader, DIRECTORY_SUFFIX, FsArchiveReader, FsArchiveWriter, RunStatus, ScanStatus,
 };
+use crate::archive::{LOCK_FILE, MANIFEST_FILE, OBJECTS_DIR};
 use crate::clock::{Clock, SystemClock, Timestamp};
 use crate::ids::{JobId, RunId};
 use crate::jobs::{JobError, JobFolderCounts, JobFolderRecord, JobKind, JobRecord, JobState, NewJob, RequestedAction};
@@ -105,6 +106,11 @@ use super::source::SourceConnector;
 const ALIVE_WINDOW_SECONDS: i64 = 15;
 /// How often a planning job says it is alive.
 const HEARTBEAT: Duration = Duration::from_secs(2);
+/// How long a backup waits for another program to finish creating the
+/// archive it is about to read.
+const CREATION_GRACE: Duration = Duration::from_secs(5);
+/// How often it looks during that wait.
+const CREATION_POLL: Duration = Duration::from_millis(25);
 
 /// What to back up.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -351,7 +357,27 @@ impl<'a> BackupService<'a> {
         if empty_dir {
             return Ok(None);
         }
+        Self::wait_while_being_created(path);
         FsArchiveReader::open(path).map(Some)
+    }
+
+    /// Gives another program a moment to finish creating the archive at
+    /// `path`.
+    ///
+    /// An archive's manifest is written last, so for a short time a new
+    /// archive is a folder with its first pieces and no manifest. A second
+    /// backup into the same new archive, started in that moment, would
+    /// otherwise be told the folder is not an archive. A folder that never
+    /// gets its manifest is still refused, after the wait.
+    fn wait_while_being_created(path: &Path) {
+        let manifest = path.join(MANIFEST_FILE);
+        let lock = path.join(LOCK_FILE);
+        let objects = path.join(OBJECTS_DIR);
+        let mut waited = Duration::ZERO;
+        while waited < CREATION_GRACE && !manifest.exists() && (lock.exists() || objects.exists()) {
+            std::thread::sleep(CREATION_POLL);
+            waited += CREATION_POLL;
+        }
     }
 
     /// Makes a plan and stores nothing: the dry run (PL-2). No job is
@@ -1118,6 +1144,39 @@ impl<E: JobEvents> RunObserver for JobObserver<'_, E> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_archive_another_program_is_still_creating_is_waited_for() {
+        let dir = tempfile::tempdir().unwrap();
+        let finished = dir.path().join("Done.mailarc");
+        drop(FsArchiveWriter::create(&finished, Box::new(SystemClock)).unwrap());
+
+        // Half made: the first pieces are there, the manifest is not.
+        let half = dir.path().join("Half.mailarc");
+        std::fs::create_dir(&half).unwrap();
+        std::fs::create_dir(half.join(OBJECTS_DIR)).unwrap();
+        std::fs::create_dir(half.join("journal")).unwrap();
+        let rest = {
+            let (from, to) = (finished.clone(), half.clone());
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(150));
+                for file in ["index.sqlite", MANIFEST_FILE] {
+                    std::fs::copy(from.join(file), to.join(file)).unwrap();
+                }
+            })
+        };
+        let opened = BackupService::existing_archive(&half);
+        rest.join().unwrap();
+        assert!(matches!(opened, Ok(Some(_))), "{:?}", opened.err());
+
+        // A folder that is not an archive in the making is refused at once.
+        let other = dir.path().join("Other.mailarc");
+        std::fs::create_dir(&other).unwrap();
+        std::fs::write(other.join("notes.txt"), "x").unwrap();
+        let started = std::time::Instant::now();
+        assert!(BackupService::existing_archive(&other).is_err());
+        assert!(started.elapsed() < CREATION_GRACE);
+    }
 
     #[test]
     fn every_settling_path_is_made_of_allowed_moves_and_ends_where_it_should() {
