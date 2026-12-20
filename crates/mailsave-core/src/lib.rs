@@ -9,10 +9,12 @@
 //!
 //! # What is here today
 //!
-//! Milestone M1 (accounts and inventory) and the engine of M2 (backup) are
-//! in place: an account can be saved, its connection tested phase by
-//! phase, its folders listed and counted, and its mail copied into an
-//! archive, incrementally, without changing anything on the server.
+//! Milestones M1 (accounts and inventory), M2 (backup) and the engine of
+//! M3 (restore, and migration through an archive) are in place: an account
+//! can be saved, its connection tested phase by phase, its folders listed
+//! and counted, its mail copied into an archive, incrementally, without
+//! changing anything on the server, and an archive put into another
+//! account without deleting or changing anything that is there.
 //!
 //! | Module | Job |
 //! |---|---|
@@ -23,15 +25,16 @@
 //! | [`credentials`] | Where passwords and tokens live: the operating system's store, or memory for this run only. |
 //! | [`persistence`] | The application database (accounts, settings, jobs), its migrations, its lock and where it lives. |
 //! | [`tls`] | Turns a network connection into the stream a security profile asks for: rustls, or the vendored OpenSSL for Legacy TLS. |
-//! | [`imap`] | The IMAP adapter: sign-in, folder list, inventory and fetch over any stream, read-only. |
+//! | [`imap`] | The IMAP adapter over any stream: sign-in, folder list, inventory and fetch; for a destination also create folder and append. |
 //! | [`connection`] | The use cases that join the four above: connection test, folder list, inventory, certificate inspection. Start here to connect to an account. |
 //! | [`archive`] | The `mailarc` version 1 archive format: objects, index, journal, verification. |
 //! | [`backup`] | Copying an account into an archive: plan, run, retry, pause, verify, report. Start at [`backup::BackupService`]. |
+//! | [`restore`] | Putting an archive into an account: mapping, plan, safe `APPEND`, verification levels, report. Start at [`restore::RestoreService`]. |
 //! | [`jobs`] | The record of each job and the state machine it moves through. |
 //! | [`error`] | One error type that wraps each module's own error. |
 //!
-//! Restore and migration arrive in later milestones and are deliberately
-//! absent: nothing in this crate can write to a mail server.
+//! Direct migration (without an archive), flag sync and reconciliation
+//! within a run arrive in later milestones.
 //!
 //! # How the modules depend on each other
 //!
@@ -41,10 +44,14 @@
 //!   |                +--------> tls  ------> security
 //!   |                +--------> imap ------> archive (shared value types only)
 //!   +----------> archive (writes), jobs, persistence (the job store and the lock)
+//! restore -----> connection, imap (the destination session), archive (reads),
+//!                jobs, persistence (the job store, the per-message records, the lock)
 //! ```
 //!
 //! `tls`, `imap` and `accounts` do not know each other; only [`connection`]
-//! sees all three. Only [`backup`] sees both a mail server and an archive.
+//! sees all three. Only [`backup`] and [`restore`] see both a mail server
+//! and an archive: one reads the server and writes the archive, the other
+//! reads the archive and adds to the server.
 //!
 //! # Rules this crate keeps
 //!
@@ -52,6 +59,9 @@
 //! - A source mailbox is only ever read. The IMAP adapter refuses to send a
 //!   command that could change one, and each use case checks afterwards
 //!   that none was sent.
+//! - A destination mailbox is only read, given folders and given messages.
+//!   Nothing there is deleted, expunged or changed, and an `APPEND` whose
+//!   outcome is unknown is never sent again on a guess.
 //! - A connection is made with the security profile the person chose, once.
 //!   A failure names the profile that would work; nothing weaker is ever
 //!   tried automatically.
@@ -83,6 +93,7 @@ pub mod ids;
 pub mod imap;
 pub mod jobs;
 pub mod persistence;
+pub mod restore;
 pub mod security;
 pub mod tls;
 

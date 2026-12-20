@@ -180,6 +180,14 @@ pub enum ImapError {
         /// The command name.
         verb: &'static str,
     },
+    /// A command that could delete or change mail that is already there
+    /// was about to be sent on a destination session (specification
+    /// IM-11). It was not sent.
+    #[error("{verb} is not allowed on a destination mailbox and was not sent.")]
+    ForbiddenOnDestination {
+        /// The command name.
+        verb: &'static str,
+    },
     /// The server answered a command with `NO` or `BAD`.
     #[error("The mail server refused {verb}: {text}")]
     CommandRefused {
@@ -251,7 +259,8 @@ impl ImapError {
             Self::InvalidParameter { .. }
             | Self::NotAuthenticated
             | Self::NoFolderExamined
-            | Self::ForbiddenOnSource { .. } => FailureScope::Request,
+            | Self::ForbiddenOnSource { .. }
+            | Self::ForbiddenOnDestination { .. } => FailureScope::Request,
             Self::Io { .. }
             | Self::ConnectionClosed { .. }
             | Self::ServerBye { .. }

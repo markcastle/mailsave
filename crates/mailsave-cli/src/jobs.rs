@@ -10,7 +10,7 @@ use mailsave_core::archive::{ArchiveError, FsArchiveReader, rebuild_index};
 use mailsave_core::backup::inspect::VerifySummary;
 use mailsave_core::backup::{BackupService, ServiceError, StopAnswer};
 use mailsave_core::clock::SystemClock;
-use mailsave_core::jobs::{JobFolderSummary, JobSummary, RequestedAction};
+use mailsave_core::jobs::{JobFolderSummary, JobKind, JobSummary, RequestedAction};
 
 use crate::app::Storage;
 use crate::cli::{ReportArgs, ReportFormat, VerifyArgs};
@@ -51,6 +51,13 @@ pub fn show_job(storage: &Storage, reference: &str) -> Reply {
             if let Some(plan) = &detail.plan {
                 reply = reply.with("plan", show::PlanView::of(plan));
             }
+            // A restore's plan is kept with its job too.
+            if detail.job.kind == JobKind::Restore
+                && let Ok(Some(plan)) = storage.restores().plan_of(reference)
+            {
+                reply.text = format!("{}\n\n{}", reply.text, crate::restore::plan_text(&plan, false));
+                reply = reply.with("plan", &plan);
+            }
             reply
         }
         Err(error) => failed(&error),
@@ -89,21 +96,37 @@ pub fn stop(storage: &Storage, reference: &str, action: RequestedAction) -> Repl
 
 /// `mailsave report`.
 pub fn report(storage: &Storage, args: &ReportArgs, output: &mut Output<'_>) -> Reply {
-    let report = match storage.jobs().report(&args.job) {
-        Ok(report) => report,
+    let kind = match storage.jobs().job(&args.job) {
+        Ok(detail) => detail.job.kind,
         Err(error) => return failed(&error),
     };
+    // (words, CSV, JSON) of the report, whichever kind of job it is.
+    let (words, csv, json) = match kind {
+        JobKind::Backup => match storage.jobs().report(&args.job) {
+            Ok(report) => (show::report(&report), report.to_csv(), serde_json::to_value(&report)),
+            Err(error) => return failed(&error),
+        },
+        JobKind::Restore => match storage.restores().report(&args.job) {
+            Ok(report) => (
+                crate::restore::report_text(&report),
+                report.to_csv(),
+                serde_json::to_value(&report),
+            ),
+            Err(error) => return failed(&error),
+        },
+    };
+    let json = json.unwrap_or_default();
     let text = match args.format {
-        None => show::report(&report),
+        None => words,
         // With --json the standard object carries the report anyway.
         Some(_) if output.is_json() => String::new(),
-        Some(ReportFormat::Csv) => report.to_csv().trim_end().to_owned(),
-        Some(ReportFormat::Json) => serde_json::to_string_pretty(&report).unwrap_or_default(),
+        Some(ReportFormat::Csv) => csv.trim_end().to_owned(),
+        Some(ReportFormat::Json) => serde_json::to_string_pretty(&json).unwrap_or_default(),
     };
     let reply = Reply::new(Exit::Success, text);
     match args.format {
-        Some(ReportFormat::Csv) => reply.with("csv", report.to_csv()),
-        _ => reply.with("report", &report),
+        Some(ReportFormat::Csv) => reply.with("csv", csv),
+        _ => reply.with("report", json),
     }
 }
 

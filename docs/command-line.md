@@ -2,7 +2,7 @@
 
 `mailsave` is MailSave without the window. It is built on the same engine as the desktop app.
 
-This page covers what works today: saving accounts, testing their connection, looking at their folders, and backing an account up into an archive. All of it only reads from the mail server. Restore and migration are not built yet; [STATUS.md](STATUS.md) says where things stand.
+This page covers what works today: saving accounts, testing their connection, looking at their folders, backing an account up into an archive, restoring an archive into an account, and migrating one account into another through an archive. Everything up to and including backup only reads from the mail server. Restore and migrate write to the destination account, and there they only create folders and add messages. [STATUS.md](STATUS.md) says where things stand.
 
 The examples below were run against a throwaway test server on the same computer, with a made-up user. Your host, port and names will differ.
 
@@ -22,6 +22,14 @@ mailsave folders "Work" --inventory
 
 ```sh
 mailsave backup "Work" --archive ~/Mail/Work.mailarc
+```
+
+```sh
+mailsave restore ~/Mail/Work.mailarc --to "New work" --dry-run
+```
+
+```sh
+mailsave migrate "Work" "New work" --archive ~/Mail/Work.mailarc
 ```
 
 ## Passwords
@@ -472,6 +480,155 @@ This works on any archive folder, also one copied from another computer, without
 
 Copy an archive only while no backup is writing to it. [ARCHIVE_FORMAT.md](ARCHIVE_FORMAT.md) describes what is inside.
 
+## Restoring an archive
+
+A restore puts the mail of an archive into an account. Three things are worth knowing before the first one:
+
+- **The archive is only read, and the account it came from is not contacted.** An archive copied to another computer restores there, with the old server switched off.
+- **At the destination MailSave only reads, creates folders and adds messages.** Nothing is deleted, moved, re-flagged or marked as read, ever. The program cannot send those commands to a destination.
+- **What is already there is not added again.** MailSave recognises a message by its content, not by its name or number. Run a restore twice and the second run adds nothing. If the archive holds the same message three times in a folder, the folder ends up with three.
+
+```mermaid
+flowchart LR
+    A[(Archive<br/>read only)] --> P[Plan<br/>--dry-run stops here]
+    D[(Destination<br/>account)] -. folders and counts .-> P
+    P --> Q{Already there?<br/>compared by content}
+    Q -- yes --> M[Recorded as found,<br/>left exactly as it is]
+    Q -- no --> W[Note the intent,<br/>add it once]
+    W --> V[Fetch it back<br/>and compare]
+    V --> R[Report:<br/>exact or equivalent]
+```
+
+### Look first: a dry run
+
+```sh
+mailsave restore /tmp/Ivan.mailarc --to "Judy" --root "From Ivan" --dry-run
+```
+
+```text
+A restore of "Ivan" (ivan on 127.0.0.1) from /tmp/Ivan.mailarc into "Judy".
+Estimate: 5 messages in 4 folders, about 367 bytes. Already restored there by MailSave: 0. At most 5 will be added; messages found at the destination by their content are not added again.
+  Sent -> From Ivan/Sent (by root): 0 messages (will be created)
+  Drafts -> From Ivan/Drafts (by root): 0 messages (will be created)
+  Projects -> From Ivan/Projects (by root): 1 message (will be created)
+  INBOX -> From Ivan/INBOX (by root): 4 messages (will be created)
+  Not included: Junk with 0 messages (it is the Junk folder; add --include-junk to restore it)
+  Not included: Trash with 0 messages (it is the Trash; add --include-trash to restore it)
+Note: The connection to the destination does not protect the password well.
+Verification: Every added message is fetched back and compared: exact (the same bytes) where the server keeps them, otherwise equivalent (signature v1).
+This was a dry run: the destination was only read. Nothing was created or added.
+```
+
+The numbers are an estimate: "at most 5" becomes fewer when messages turn out to be there already, which is only known by comparing them.
+
+### The restore
+
+The same command without `--dry-run` prints the plan, then does it:
+
+```text
+Job aca98bdf-4e7f-41dc-891e-3fe318bb7a09 is running.
+Restoring: 4 of 4 folders done, 5 added (367 bytes), of about 5
+The restore completed.
+From /tmp/Ivan.mailarc into "Judy", in 0 s.
+5 messages in scope: 5 added (367 bytes), 0 already restored earlier, 0 found already there and left as they are, 0 not restored, 0 with an unknown outcome.
+  From Ivan/Sent (created): 0 in scope, 0 added, 0 already there, 0 not restored
+  From Ivan/Drafts (created): 0 in scope, 0 added, 0 already there, 0 not restored
+  From Ivan/Projects (created): 1 in scope, 1 added, 0 already there, 0 not restored
+  From Ivan/INBOX (created): 4 in scope, 4 added, 0 already there, 0 not restored
+Verification: All 5 added messages were fetched back and are exact copies (V4).
+At the destination MailSave only read, created folders and added messages. Nothing was deleted or changed.
+Note: the connection to the destination does not protect the password well.
+```
+
+### Where folders go
+
+Left alone, each archived folder goes to the folder of the same name, and Sent, Drafts, Trash, Junk and Archive go to whatever the destination calls those. A destination that separates folder levels with `.` instead of `/` gets the names converted.
+
+| Option | What it does |
+|---|---|
+| `--folder <name>` | Restore only this archived folder. May be given several times |
+| `--root <name>` | Put everything under one new top-level folder, for example `--root "Restored Mail"` |
+| `--map "Old=New"` | Send one archived folder (and the folders inside it) somewhere else. May be given several times |
+| `--no-role-mapping` | Keep the names of Sent, Drafts and so on instead of using the destination's own folders for those roles |
+| `--include-trash`, `--include-junk` | Also restore Trash, Junk. Left out by default |
+| `--include-deleted` | Also restore messages that were marked as deleted when they were backed up. They arrive without that mark: MailSave never marks anything as deleted at a destination |
+| `--only-present` | Restore only what was still on the source at the last backup, not everything the archive preserved |
+| `--account <name>` | Which account of the archive to restore, for an archive that holds more than one |
+| `--max-message-size <size>` | The largest message to handle (default 64M). A larger one is reported, never cut short |
+
+Sometimes MailSave cannot decide where a folder goes, and it does not guess: two folders that would become one (`Work` and `work` on a server that ignores case, or names that look the same and are spelled with different Unicode characters), a name that contains the destination's separator, a folder whose parent cannot hold folders there. The restore then stops **before creating or adding anything**, exits with code 3, and names each problem with the `--map` that settles it. Giving two folders the same destination on purpose, with two `--map` rules, is a decision and is accepted.
+
+### How well it was checked
+
+After each message is added, MailSave fetches it back from the destination and compares it with the archive. The report says what that comparison found, per message, and never rounds up:
+
+| The report says | It means |
+|---|---|
+| exact (V4) | The server returned the same bytes |
+| equivalent (signature v1, V3) | The server changed the bytes. The headers that identify the message and every attachment's content are the same. Equivalent is not exact |
+| checked by date and flags only (V2) | The message is there with the date and flags that were sent, and its content could not be compared |
+| only acknowledged (V1) | The server said it took the message. Nothing more is known |
+
+Some servers change what they are given. Dovecot, for example, keeps ordinary mail byte for byte and stores a different byte where a message contains a NUL; such a message comes back as "equivalent" and the report says so. "Fully verified" is only said when every added message reached exact or equivalent, nothing failed, nothing is uncertain and the flags and dates came back as they were sent.
+
+### What can happen, and what MailSave does
+
+| What happens | What MailSave does |
+|---|---|
+| The message is already in the destination folder | Recognises it by content, records that, and leaves it exactly as it is, including its flags |
+| The destination refuses one message (too large, or it cannot take that message) | Reports that message with the reason and goes on. Exit code 1 |
+| The destination is full | Stops: every further message would fail the same way. Exit code 3. Nothing that was added is removed |
+| The connection drops while a message is being added | **Does not send it again.** The message may or may not have arrived. The job ends as "needs attention" (exit code 3) and says to run the restore again. The next run looks first, finds the message if it arrived, and adds it only if it did not |
+| The server does not say where it put a new message | Looks at what arrived in the folder and compares by content. Exactly one match is taken; none or several is reported as uncertain, not guessed |
+| A message file in the archive is damaged or missing | That message is reported as not restored. `mailsave verify` shows the same |
+| Ctrl-C | Stops after the message being added. Run the restore again to finish; it adds nothing twice |
+
+`mailsave jobs resume` is for backups. A restore that stopped is finished by running the same `mailsave restore` again.
+
+## Migrating one account into another
+
+```sh
+mailsave migrate "Old" "New" --archive ~/Mail/Old.mailarc
+```
+
+A migration is a backup of the source into the archive, then a restore of that archive into the destination. The source is only read. The archive is kept: it is your backup of the source, and it is why a migration that stops half way loses nothing.
+
+`--archive` is required. MailSave does not choose a place for a copy of your whole mailbox; put it on a disk with room for it. Migrating without an archive (`--direct`) is not built yet.
+
+Passwords: at the keyboard you are asked for each. With `--password-stdin`, the source's password is the first line of standard input and the destination's the second.
+
+This run moved a synthetic mailbox of 1,023 messages in 12 folders (with Unicode folder names, nested folders and messages up to 5 MiB) between two accounts on a local test server:
+
+```text
+Step 1 of 2: backing up the source into the archive.
+Backing up "Frank" into /tmp/Frank.mailarc (a new archive).
+Estimate: 1023 messages to fetch, about 10.1 MB, in 12 folders. Already in the archive: 0 messages.
+...
+The backup completed.
+Checked: the 1023 messages this run stored read back exactly (SHA-256).
+The archive is complete as of this run.
+Step 2 of 2: restoring the archive into the destination.
+Restoring "Frank" (frank on 127.0.0.1) from /tmp/Frank.mailarc into "Grace".
+Estimate: 1023 messages in 12 folders, about 10.1 MB. Already restored there by MailSave: 0. At most 1023 will be added; messages found at the destination by their content are not added again.
+...
+The restore completed.
+From /tmp/Frank.mailarc into "Grace", in 5 s.
+1023 messages in scope: 1023 added (10.1 MB), 0 already restored earlier, 0 found already there and left as they are, 0 not restored, 0 with an unknown outcome.
+  Archiv/Ärzte & Co (created): 30 in scope, 30 added, 0 already there, 0 not restored
+  日本語 (created): 30 in scope, 30 added, 0 already there, 0 not restored
+  Projects/2026/Q4 (created): 60 in scope, 60 added, 0 already there, 0 not restored
+  INBOX: 611 in scope, 611 added, 0 already there, 0 not restored
+  ...
+Verification: All 1023 added messages were fetched back and are exact copies (V4).
+At the destination MailSave only read, created folders and added messages. Nothing was deleted or changed.
+
+The archive /tmp/Frank.mailarc is kept: it is your backup of "Frank". MailSave changed no DNS or MX record; mail that arrives at the source later is copied by running this command again.
+```
+
+`migrate` takes the same options as `restore` for choosing and mapping folders, and `--dry-run` shows the backup's plan and, when the archive already exists, the restore's plan too.
+
+Mail keeps arriving at the old address until you point your domain at the new server. MailSave does not do that. Run the same `migrate` again afterwards: it fetches what is new and adds only that.
+
 ## The other account commands
 
 ```sh
@@ -540,6 +697,8 @@ When a test fails, `report.failure` says where and why:
 
 `mailsave --json folders <account> --inventory` puts the same `account`, `security` and `commands` in its `report`, plus `folders` (each with `displayName`, `wireNameHex`, `delimiter`, `attributes`, `selectable`, `role`, `roleSource` and, with `--inventory`, an `inventory` of `messages`, `announcedBytes`, `uidValidity` and `state`), `totals` and `complete`.
 
+`mailsave --json restore` prints one object with `job`, `plan` and `report`. The report's `totals` count `inScope`, `added`, `alreadyRestored` (by MailSave's own record of an earlier run), `matchedExisting` (found there by content), `failed`, `unresolved`, and how the added ones were checked: `verifiedExact`, `verifiedEquivalent`, `verifiedMetadata`, `acknowledgedOnly`. `verification` carries `lowestLevel`, `bytePreserving`, `fullyVerified` and a `summary`; `commands.withinDestinationRule` is true when only reading, `CREATE` and `APPEND` were sent. `mailsave --json migrate` puts the two halves under `backup` and `restore`.
+
 `mailsave --json backup` prints nothing while it works and then one object with three parts: `job` (its `id`, `state` and, when it stopped, `errorCode` and `errorMessage`), `plan` (the estimate, the folders and the warnings) and `report` (described under "Jobs and reports" above). With `--dry-run` the object has `dryRun: true`, the `plan` and the `commands` the planning session sent. `verify` puts its findings under `verification` (`clean`, `missing`, `corrupt`, `messagesAffected`, and `problems` with each file's `path`), `jobs list` under `jobs`, `archives show` under `archive`.
 
 Exit codes are the same for every command:
@@ -549,7 +708,7 @@ Exit codes are the same for every command:
 | 0 | It worked |
 | 1 | It finished, with warnings worth reading (for example a folder that could not be counted, a message that could not be backed up, an archive that is incomplete) |
 | 2 | It failed |
-| 3 | It needs you: a password to enter, a certificate to look at, a security profile to choose, a paused or cancelled job to continue or leave |
+| 3 | It needs you: a password to enter, a certificate to look at, a security profile to choose, a paused or cancelled job to continue or leave, a folder mapping to decide, a restore to run again because one message's outcome is unknown |
 
 ## Where MailSave keeps its data
 

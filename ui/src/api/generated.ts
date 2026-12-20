@@ -1328,7 +1328,7 @@ export type JobSummary = {
  */
 id: string, 
 /**
- * `backup`.
+ * `backup` or `restore`.
  */
 kind: string, 
 /**

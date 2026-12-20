@@ -135,6 +135,28 @@ Not observed here: TLS of any kind against Dovecot (the TLS paths of the program
 
 Not observed here: TLS of any kind against Dovecot, a UIDVALIDITY change made by Dovecot itself (the tests change it on the in-memory account only), throttling (Dovecot sent none), quota, a mailbox larger than about 10 MB, Windows or macOS.
 
+### Restore and migration, 2026-12-20
+
+- **Date:** 2026-12-20
+- **Version and configuration:** the same instance (Dovecot 2.3.21 from `tests/servers/dovecot/`, port 11143, no TLS listener), with six more synthetic users.
+- **Client:** the `mailsave restore` and `mailsave migrate` commands, debug build, on the Plaintext profile.
+- **Mail:** the synthetic A02 corpus (1,023 messages in 12 folders), and two small hand-made mailboxes. What each account held before and after was read by raw IMAP that shares no code with MailSave.
+- **Rerun:** `sudo tests/servers/dovecot/start.sh`, then `MAILSAVE_TEST_DOVECOT=127.0.0.1:11143 cargo test -p mailsave-cli --test cli_restore_dovecot -- --ignored`. Three tests passed.
+
+| Area | What was run | What happened |
+|---|---|---|
+| Whole mailbox into an empty account | `mailsave migrate` of the corpus from one user to another, with Trash, Junk and messages marked as deleted included | 1,023 messages added in about 5 seconds, 0 failed. In every folder the destination holds the same number of messages with the same SHA-256, the same flags (without `\Deleted`, which MailSave never sets at a destination) and the same internal date as the source. All 1,023 came back byte for byte (V4) |
+| `APPENDUID` | Capability `UIDPLUS` | Every `APPEND` was answered with `APPENDUID`, so each new message's UID was known without looking for it |
+| Folder creation | Nested folders and modified UTF-7 names created with `CREATE` | `Archiv/Ärzte & Co` was created in one `CREATE`; Dovecot made the parent `Archiv` itself, as a folder that only groups. Names listed back identically |
+| Internal dates and flags | Set in `APPEND`, read back raw | Kept exactly, keywords (`$Label1`, `$Forwarded`, `NonJunk`) included |
+| Rerun | The same migration again | 0 added; 1,023 recognised from MailSave's record and confirmed present |
+| An archive moved elsewhere | The archive directory copied, then verified and restored into a third user by a MailSave with its own data folder that had never seen the source account | Restored in full, same comparison as above. Dovecot's session log directory for the source user gained no session |
+| A partly filled account | Source: one message twice, two others, a second folder. Destination before: one copy of the repeated message, one of the others under different flags, mail and a folder of its own | 3 added, 2 recognised by content. The destination's earlier messages kept their UIDs, flags, dates and bytes; the message with different flags was left as it was and reported. Two copies of the repeated message afterwards, not one and not three |
+| A NUL byte in a message | An archive made from the tests' own server (Dovecot stores no NUL), restored into Dovecot | Sent as a binary literal (`~{n}`, capability `BINARY`) and accepted. Dovecot stored `0x80` in place of the NUL, as it does on delivery. MailSave reported that message as equivalent (V3) and the other as exact (V4), and a rerun recognised both |
+| Commands at the destination | Dovecot's own session logs for exactly the sessions MailSave opened | After sign-in only `NAMESPACE`, `LIST`, `STATUS`, `EXAMINE`, `UID FETCH`, `CREATE`, `APPEND` and `LOGOUT`. No `SELECT`, `STORE`, `EXPUNGE`, `DELETE`, `COPY` or `MOVE` |
+
+Not observed here: a destination without `UIDPLUS` (only on the tests' own server), a quota, an `APPENDLIMIT`, a server that drops keywords or changes dates, a destination with `.` as its separator (the mapping is tested without a server), a lost answer to an `APPEND` on a real server (only on the tests' own server), TLS, Microsoft 365, Gmail, Windows or macOS.
+
 ## In-process test servers (not a server product)
 
 The TLS behaviour of the engine and of the `mailsave` program is tested against servers the test suite starts itself on 127.0.0.1 (`crates/mailsave-core/tests/tls_support`): rustls for TLS 1.2 and 1.3, the vendored OpenSSL 3.5 for TLS 1.0, 1.1 and old cipher suites, with certificates made at test time. They prove MailSave's side of each case (old protocol, self-signed, expired, wrong name, changed certificate, STARTTLS not offered, no TLS). They say nothing about how a real old server product behaves, and are listed here only so that nobody reads those tests as compatibility with one.

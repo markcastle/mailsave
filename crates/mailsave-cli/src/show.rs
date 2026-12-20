@@ -9,7 +9,7 @@ use mailsave_core::backup::{
     BackupPlan, BackupProgress, BackupReport, FolderCounts, JobDetail, KnownArchive, PlanEstimate, PlannedFolder,
     SkippedFolder,
 };
-use mailsave_core::jobs::{JobRecord, JobState};
+use mailsave_core::jobs::{JobKind, JobRecord, JobState};
 use serde::Serialize;
 
 /// A byte count for people: `512 bytes`, `1.5 KB`, `12.3 MB`, `4.20 GB`.
@@ -37,7 +37,7 @@ pub fn duration(seconds: u64) -> String {
     }
 }
 
-fn plural(count: u64, one: &str, many: &str) -> String {
+pub fn plural(count: u64, one: &str, many: &str) -> String {
     if count == 1 {
         format!("1 {one}")
     } else {
@@ -45,7 +45,7 @@ fn plural(count: u64, one: &str, many: &str) -> String {
     }
 }
 
-fn messages(count: u64) -> String {
+pub fn messages(count: u64) -> String {
     plural(count, "message", "messages")
 }
 
@@ -368,8 +368,14 @@ pub fn jobs(jobs: &[JobRecord]) -> String {
     let mut lines = Vec::new();
     for job in jobs {
         let id = job.id.to_string();
+        // A backup copies an account into an archive; a restore goes
+        // the other way.
+        let (kind, arrow) = match job.kind {
+            JobKind::Backup => ("backup ", "->"),
+            JobKind::Restore => ("restore", "<-"),
+        };
         lines.push(format!(
-            "{}  {:<23}  {}  {} -> {}",
+            "{}  {kind}  {:<23}  {}  {} {arrow} {}",
             &id[..8],
             job.state.label(),
             when(job),
@@ -377,7 +383,12 @@ pub fn jobs(jobs: &[JobRecord]) -> String {
             job.archive_path
         ));
         if job.state.is_resumable() {
-            lines.push(format!("          continue it with: mailsave jobs resume {}", &id[..8]));
+            lines.push(match job.kind {
+                JobKind::Backup => format!("          continue it with: mailsave jobs resume {}", &id[..8]),
+                JobKind::Restore => {
+                    "          finish it by running the restore again; it adds nothing twice".to_owned()
+                }
+            });
         }
     }
     lines.join("\n")
@@ -389,7 +400,10 @@ pub fn job(detail: &JobDetail) -> String {
     let mut lines = vec![
         format!("Job {}", job.id),
         format!("State: {}", job.state.label()),
-        format!("Backup of \"{}\" into {}", job.account_name, job.archive_path),
+        match job.kind {
+            JobKind::Backup => format!("Backup of \"{}\" into {}", job.account_name, job.archive_path),
+            JobKind::Restore => format!("Restore of {} into \"{}\"", job.archive_path, job.account_name),
+        },
         format!("Created: {}", job.created_at.to_rfc3339()),
     ];
     if let Some(at) = job.started_at {
@@ -417,8 +431,12 @@ pub fn job(detail: &JobDetail) -> String {
     }
     for folder in &detail.folders {
         let counts = &folder.counts;
+        let (found, moved) = match job.kind {
+            JobKind::Backup => ("on the server", "stored"),
+            JobKind::Restore => ("in the archive", "added"),
+        };
         lines.push(format!(
-            "  {} [{}]: {} on the server, {} stored ({}), {} already there, {} failed",
+            "  {} [{}]: {} {found}, {} {moved} ({}), {} already there, {} failed",
             folder.display_name,
             folder.state.replace('_', " "),
             counts.discovered,
@@ -428,12 +446,19 @@ pub fn job(detail: &JobDetail) -> String {
             counts.failed
         ));
     }
-    match job.state {
-        JobState::Paused | JobState::Interrupted | JobState::NeedsAttention => {
+    match (job.state, job.kind) {
+        (JobState::Paused | JobState::Interrupted | JobState::NeedsAttention, JobKind::Backup) => {
             lines.push(format!(
                 "Continue it with: mailsave jobs resume {}",
                 &job.id.to_string()[..8]
             ));
+        }
+        (JobState::Paused | JobState::Interrupted | JobState::NeedsAttention, JobKind::Restore) => {
+            lines.push(
+                "Finish it by running the restore again. It looks for each message at the destination first and \
+                 adds nothing twice."
+                    .to_owned(),
+            );
         }
         _ => {}
     }

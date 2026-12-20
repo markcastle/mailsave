@@ -392,12 +392,15 @@ fn a_database_from_before_jobs_is_copied_aside_and_upgraded_without_losing_anyth
     let file = dir.path().join(mailsave_core::persistence::DATABASE_FILE);
     {
         let raw = rusqlite::Connection::open(&file).unwrap();
-        raw.execute_batch("DROP TABLE job_folders; DROP TABLE jobs; PRAGMA user_version = 2;")
-            .unwrap();
+        raw.execute_batch(
+            "DROP TABLE transfer_mappings; DROP TABLE job_items; DROP TABLE job_folders; DROP TABLE jobs; \
+             PRAGMA user_version = 2;",
+        )
+        .unwrap();
     }
     let db = AppDatabase::open(dir.path(), Box::new(clock.clone())).unwrap();
     assert_eq!(db.schema_version().unwrap(), LATEST_SCHEMA_VERSION);
-    assert_eq!(LATEST_SCHEMA_VERSION, 3);
+    assert_eq!(LATEST_SCHEMA_VERSION, 4);
     assert!(
         !db.settings().is_unsaved().unwrap(),
         "the settings survived the upgrade"

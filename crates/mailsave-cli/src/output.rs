@@ -142,6 +142,39 @@ impl Reply {
         }
         self
     }
+
+    /// How the command ended.
+    pub fn exit(&self) -> Exit {
+        self.exit
+    }
+
+    /// The text for a person.
+    pub fn text(&self) -> String {
+        self.text.clone()
+    }
+
+    /// The same fields, with another ending and other words. For a command
+    /// made of several steps, which has to sum them up.
+    pub fn retitled(mut self, exit: Exit, text: impl Into<String>) -> Self {
+        self.exit = exit;
+        self.text = text.into();
+        self
+    }
+
+    /// Moves every field under one field called `name`, so that the fields
+    /// of two steps of one command cannot collide.
+    pub fn nested_under(mut self, name: &str) -> Self {
+        let fields = std::mem::take(&mut self.fields);
+        self.fields.insert(name.to_owned(), Value::Object(fields));
+        self
+    }
+
+    /// Adds the fields of `other`. The ending and the text stay this
+    /// reply's own.
+    pub fn merged(mut self, other: Reply) -> Self {
+        self.fields.extend(other.fields);
+        self
+    }
 }
 
 #[cfg(test)]
@@ -188,6 +221,25 @@ mod tests {
         output.finish("backup", Exit::Success, "Done.", Map::new());
         assert!(err.is_empty());
         assert_eq!(String::from_utf8(out).unwrap().lines().count(), 1);
+    }
+
+    #[test]
+    fn the_steps_of_one_command_keep_their_fields_apart() {
+        let backup = Reply::new(Exit::Warnings, "Backed up.").with("job", 1);
+        let restore = Reply::new(Exit::Success, "Restored.").with("job", 2);
+        assert_eq!(
+            (backup.exit(), backup.text()),
+            (Exit::Warnings, "Backed up.".to_owned())
+        );
+        let both = restore
+            .retitled(Exit::Warnings, "Migrated.")
+            .nested_under("restore")
+            .merged(backup.nested_under("backup"));
+        assert_eq!((both.exit(), both.text()), (Exit::Warnings, "Migrated.".to_owned()));
+        assert_eq!(
+            Value::Object(both.fields),
+            serde_json::json!({"restore": {"job": 2}, "backup": {"job": 1}})
+        );
     }
 
     #[test]

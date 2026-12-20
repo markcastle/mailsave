@@ -101,7 +101,7 @@ pub mod engine;
 pub mod hint;
 pub mod hooks;
 pub mod inspect;
-mod link;
+pub(crate) mod link;
 pub mod plan;
 pub mod planner;
 pub mod progress;
@@ -132,5 +132,7 @@ pub use service::{
     BackupOutcome, BackupRequest, BackupService, JobDetail, JobEvents, KnownArchive, NoEvents, Runtime, ServiceError,
     StopAnswer,
 };
-pub use source::{AccountConnector, ConnectProblem, SourceConnection, SourceConnector, SourceSession};
+pub use source::{
+    AccountConnector, ConnectProblem, DestinationAccountConnector, SourceConnection, SourceConnector, SourceSession,
+};
 pub use uids::UidSet;

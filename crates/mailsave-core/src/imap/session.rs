@@ -38,6 +38,7 @@ use super::auth::{
     AuthMechanism, Credentials, MechanismChoice, SaslResponder, check_sasl_values, check_sendable, choose_mechanism,
 };
 use super::capability::Capabilities;
+use super::destination::DestinationSession;
 use super::driver::{CompletionKind, Driver, Exchange, ImapStream, RawCommand, Wait};
 use super::error::{ImapError, MessageProblem};
 use super::folders::{
@@ -277,6 +278,26 @@ impl ImapConnection {
         })
     }
 
+    /// Turns the signed-in connection into a session for a destination
+    /// mailbox: one that can read, create folders and append messages, and
+    /// nothing else (IM-11).
+    ///
+    /// # Errors
+    ///
+    /// [`ImapError::NotAuthenticated`] if [`ImapConnection::authenticate`]
+    /// has not succeeded.
+    pub fn into_destination_session(mut self) -> Result<DestinationSession, ImapError> {
+        if !self.authenticated {
+            return Err(ImapError::NotAuthenticated);
+        }
+        self.driver.restrict_to_destination_commands();
+        Ok(DestinationSession::new(ReadOnlySession {
+            driver: self.driver,
+            capabilities: self.capabilities,
+            examined: None,
+        }))
+    }
+
     /// Says goodbye (`LOGOUT`) and closes the connection. For a connection
     /// that will not be used, for example after a failed sign-in.
     ///
@@ -288,7 +309,7 @@ impl ImapConnection {
     }
 }
 
-const UNSENDABLE: &str = "it contains a character IMAP does not allow there";
+pub(super) const UNSENDABLE: &str = "it contains a character IMAP does not allow there";
 
 /// A signed-in session on a source mailbox. It can only read.
 ///
@@ -297,8 +318,8 @@ const UNSENDABLE: &str = "it contains a character IMAP does not allow there";
 /// transcript and the idle time.
 #[derive(Debug)]
 pub struct ReadOnlySession {
-    driver: Driver,
-    capabilities: Capabilities,
+    pub(super) driver: Driver,
+    pub(super) capabilities: Capabilities,
     /// The folder that is open: its display name, and the message count
     /// the server reported when it was opened.
     examined: Option<(String, Option<u32>)>,
@@ -927,7 +948,7 @@ fn require_ok(verb: &'static str, exchange: &Exchange) -> Result<(), ImapError> 
 }
 
 /// Records a quirk for a rejected response that nothing could use.
-fn record_unusable(driver: &mut Driver, verb: &'static str, raw: &[u8]) {
+pub(super) fn record_unusable(driver: &mut Driver, verb: &'static str, raw: &[u8]) {
     let excerpt = excerpt(raw);
     let mut words = raw.split(|&b| b == b' ').filter(|word| !word.is_empty()).skip(1);
     let (second, third) = (words.next().unwrap_or_default(), words.next().unwrap_or_default());
@@ -946,7 +967,7 @@ fn record_unusable(driver: &mut Driver, verb: &'static str, raw: &[u8]) {
 /// CR, LF and NUL are refused before the library sees the name. The library
 /// then sends the bytes as an atom or a quoted string when they allow it and
 /// as a literal otherwise, so a Latin-1 name goes out byte for byte.
-fn mailbox_argument(folder: &FolderWireName) -> Result<Mailbox<'static>, ImapError> {
+pub(super) fn mailbox_argument(folder: &FolderWireName) -> Result<Mailbox<'static>, ImapError> {
     check_sendable("folder name", folder.as_bytes())?;
     Mailbox::try_from(folder.as_bytes().to_vec()).map_err(|_| ImapError::InvalidParameter {
         what: "folder name",

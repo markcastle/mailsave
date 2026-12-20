@@ -579,6 +579,17 @@ impl<'db> JobStore<'db> {
                 rusqlite::params![id.to_string(), now],
             )
             .map_err(write())?;
+            // An APPEND whose answer the dead program never heard may or
+            // may not have added its message. It is never sent again
+            // blindly (DB-2, AP-1).
+            tx.execute(
+                "UPDATE job_items SET state = 'needs_reconciliation', error_code = 'interrupted',
+                     error_message = 'MailSave ended before the mail server answered. The message may or may not \
+                     have been added.', updated_at = ?2
+                 WHERE job_id = ?1 AND state = 'append_intent'",
+                rusqlite::params![id.to_string(), now],
+            )
+            .map_err(write())?;
         }
         tx.commit().map_err(write())?;
         Ok(found)

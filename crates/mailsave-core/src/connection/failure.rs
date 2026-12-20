@@ -170,6 +170,7 @@ fn imap_code(error: &ImapError) -> &'static str {
         | ImapError::NotAuthenticated
         | ImapError::NoFolderExamined
         | ImapError::ForbiddenOnSource { .. }
+        | ImapError::ForbiddenOnDestination { .. }
         | ImapError::MessageUnavailable { .. }
         | ImapError::MessageRefused { .. }
         | ImapError::MessageTooLarge { .. } => "imap_failed",

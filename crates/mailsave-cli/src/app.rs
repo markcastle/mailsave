@@ -13,6 +13,7 @@ use mailsave_core::clock::SystemClock;
 use mailsave_core::connection::{ConnectOptions, ConnectionService, Connector, SecretSource, SystemNetwork};
 use mailsave_core::credentials::{Secret, SessionCredentialStore};
 use mailsave_core::persistence::{AppDatabase, resolve_data_dir};
+use mailsave_core::restore::RestoreService;
 use mailsave_core::tls::TlsBackends;
 
 use crate::World;
@@ -48,6 +49,12 @@ impl Storage {
     /// connects to a mail server.
     pub fn jobs(&self) -> BackupService<'_> {
         BackupService::new(&self.database, &self.data_dir, &SystemClock)
+    }
+
+    /// The restore use case. It shares the job list and the queue with
+    /// [`Storage::jobs`].
+    pub fn restores(&self) -> RestoreService<'_> {
+        RestoreService::new(&self.database, &self.data_dir, &SystemClock)
     }
 
     /// Runs `work`, a backup or a resume, to completion on a runtime

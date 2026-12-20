@@ -19,11 +19,12 @@ use std::cell::RefCell;
 use std::future::Future;
 
 use crate::accounts::Account;
+use crate::accounts::AccountServiceError;
 use crate::connection::{
-    CommandCount, CommandReport, ConnectionFailure, Connector, Network, SecretSource, SecurityReport,
+    CommandCount, CommandReport, ConnectionFailure, Connector, Network, SecretSource, SecurityReport, SignedIn,
 };
 use crate::credentials::Secret;
-use crate::imap::{MailboxReader, ReadOnlySession};
+use crate::imap::{DestinationSession, MailboxReader, ReadOnlySession};
 
 use super::plan::SecurityUsed;
 use super::retry::{FailureClass, classify_connection_code};
@@ -46,6 +47,27 @@ impl SourceSession for ReadOnlySession {
 
     async fn logout(&mut self) {
         let _ = ReadOnlySession::logout(self).await;
+    }
+}
+
+/// For a destination session the record is judged by the destination's
+/// rule: reading, `CREATE` and `APPEND` are allowed and nothing else.
+/// [`CommandReport::read_only`] then means "kept that rule".
+impl SourceSession for DestinationSession {
+    fn commands(&self) -> CommandReport {
+        let audit = self.audit();
+        let mut report = CommandReport::from(audit);
+        report.violations = audit
+            .destination_violations()
+            .iter()
+            .map(|entry| entry.verb().to_owned())
+            .collect();
+        report.read_only = report.violations.is_empty();
+        report
+    }
+
+    async fn logout(&mut self) {
+        let _ = DestinationSession::logout(self).await;
     }
 }
 
@@ -142,24 +164,21 @@ impl<'a, N: Network> AccountConnector<'a, N> {
     }
 }
 
-impl<N: Network> SourceConnector for AccountConnector<'_, N> {
-    type Session = ReadOnlySession;
+impl<N> AccountConnector<'_, N> {
+    /// The password: the remembered one, or a fresh one from the source.
+    fn secret(&self) -> Result<Secret, AccountServiceError> {
+        if let Some(secret) = self.remembered.borrow().as_ref() {
+            return Ok(Secret::new(secret.expose().to_owned()));
+        }
+        let secret = self.secrets.secret_for(&self.account)?;
+        *self.remembered.borrow_mut() = Some(Secret::new(secret.expose().to_owned()));
+        Ok(secret)
+    }
 
-    async fn connect(&mut self) -> Result<SourceConnection<ReadOnlySession>, ConnectProblem> {
-        let account = &self.account;
-        let remembered = &self.remembered;
-        let secrets = self.secrets;
-        let signed_in = self
-            .connector
-            .sign_in(account, || {
-                if let Some(secret) = remembered.borrow().as_ref() {
-                    return Ok(Secret::new(secret.expose().to_owned()));
-                }
-                let secret = secrets.secret_for(account)?;
-                *remembered.borrow_mut() = Some(Secret::new(secret.expose().to_owned()));
-                Ok(secret)
-            })
-            .await;
+    fn connection<S>(
+        &self,
+        signed_in: Result<SignedIn<S>, ConnectionFailure>,
+    ) -> Result<SourceConnection<S>, ConnectProblem> {
         match signed_in {
             Ok(signed_in) => Ok(SourceConnection {
                 session: signed_in.session,
@@ -174,6 +193,45 @@ impl<N: Network> SourceConnector for AccountConnector<'_, N> {
                 Err(problem)
             }
         }
+    }
+}
+
+impl<N: Network> SourceConnector for AccountConnector<'_, N> {
+    type Session = ReadOnlySession;
+
+    async fn connect(&mut self) -> Result<SourceConnection<ReadOnlySession>, ConnectProblem> {
+        let signed_in = self.connector.sign_in(&self.account, || self.secret()).await;
+        self.connection(signed_in)
+    }
+}
+
+/// The connector for the destination of a restore: the same pipeline and
+/// the same password handling as [`AccountConnector`], but the session it
+/// opens may also create folders and append messages
+/// ([`DestinationSession`]). It is a separate type so that a source can
+/// never be opened for writing by passing the wrong value.
+#[derive(Debug)]
+pub struct DestinationAccountConnector<'a, N>(AccountConnector<'a, N>);
+
+impl<'a, N: Network> DestinationAccountConnector<'a, N> {
+    /// A connector for the destination `account` over `connector`, taking
+    /// the password from `secrets`.
+    #[must_use]
+    pub fn new(connector: &'a Connector<'a, N>, account: Account, secrets: &'a dyn SecretSource) -> Self {
+        Self(AccountConnector::new(connector, account, secrets))
+    }
+}
+
+impl<N: Network> SourceConnector for DestinationAccountConnector<'_, N> {
+    type Session = DestinationSession;
+
+    async fn connect(&mut self) -> Result<SourceConnection<DestinationSession>, ConnectProblem> {
+        let inner = &self.0;
+        let signed_in = inner
+            .connector
+            .sign_in_destination(&inner.account, || inner.secret())
+            .await;
+        inner.connection(signed_in)
     }
 }
 

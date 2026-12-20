@@ -78,7 +78,7 @@ fn mailbox(messages: u32) -> Mailbox {
             inbox,
             MemFolder::new("Sent").with(vec![MemMessage::new(b"Subject: sent\r\n\r\ns", &["\\Seen"])]),
         ],
-        ignores_peek: false,
+        ..Mailbox::default()
     }
 }
 
