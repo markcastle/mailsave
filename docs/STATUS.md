@@ -9,8 +9,8 @@ What is really built and tested, as of 20 December 2026. The [specification](SPE
 | Milestone | State | Notes |
 |---|---|---|
 | M0 Foundation and spikes | Mostly done | Open items below |
-| M1 Accounts and inventory | Engine, command line and desktop done on Linux | See "M1 in detail" below. The "CLI and UI" gate has evidence on Linux only; Windows and macOS are open |
-| M2 Backup | Engine, command line and desktop done on Linux | See "M2 in detail" below. The gate (A02, A07, A23, A30) has evidence on Linux only |
+| M1 Accounts and inventory | Engine, command line and desktop done. Automated tests pass on Linux, Windows and macOS; the real window has run on Linux only | See "M1 in detail" below. The window itself and the operating system's credential store are still unproven on Windows and macOS |
+| M2 Backup | Engine, command line and desktop done. Automated tests pass on Linux, Windows and macOS; the real window, Dovecot and the kill tests have run on Linux only | See "M2 in detail" below. The gate (A02, A07, A23, A30) has evidence on all three systems from the tests that use their own server, and against Dovecot on Linux only |
 | M3 Restore and migration via archive | Not started | |
 | M4 Resilience and reruns | Not started | |
 | M5 Direct mode, full UI, OAuth | Not started | |
@@ -18,11 +18,11 @@ What is really built and tested, as of 20 December 2026. The [specification](SPE
 
 ## What exists
 
-| Part | State | Evidence (Linux x64 only) |
+| Part | State | Evidence (on Linux x64 unless it says otherwise; "CI on three systems" below says what also ran on Windows and macOS) |
 |---|---|---|
 | `mailsave-core`: typed IDs, errors, clock, security profiles, account model | Built | Unit tests |
 | `mailsave-core::persistence`, `credentials`, `accounts`: application database, credential stores, account service | Built | Unit and integration tests on a real SQLite file. The operating system's credential store ran against a headless GNOME Keyring on Linux only |
-| `mailsave-core::tls`: Strict and Pinned on rustls, Legacy TLS on vendored OpenSSL 3.5, required STARTTLS | Built | In-process servers for TLS 1.0 to 1.3, old ciphers and every certificate problem. Linux. The first CI run failed some of these on macOS because of its 825-day rule; the tests and the certificate inspection were changed for it. This page records no macOS result since |
+| `mailsave-core::tls`: Strict and Pinned on rustls, Legacy TLS on vendored OpenSSL 3.5, required STARTTLS | Built | In-process servers for TLS 1.0 to 1.3, old ciphers and every certificate problem. Linux. The first CI run failed some of these on macOS because of its 825-day rule; the tests and the certificate inspection were changed for it. They pass on macOS and Windows in CI now (20 December 2026) |
 | `mailsave-core::imap`: read-only IMAP adapter | Built | Scripted fake server, a 33-case quirks corpus, and a local Dovecot 2.3.21 |
 | `mailsave-core::connection`: the phase pipeline and the use cases (connection test, folder list, inventory, certificate inspection, Legacy TLS diagnostic) | Built | 37 tests with a fake network, the scripted server and the in-process TLS servers |
 | `mailsave-core::archive`: the `mailarc` v1 format, durable writes, journal, rebuild, verify, export, writer lock | Built | 179 tests, including crash-boundary and hostile-archive tests |
@@ -35,11 +35,11 @@ What is really built and tested, as of 20 December 2026. The [specification](SPE
 | `xtask`: changelog, version, release, licences, `latest.json` | Built | 42 tests. A release cut was rehearsed in a throwaway copy |
 | Desktop shell: Tauri window, navigation, settings, themes, update policy | Built | Ran as a real window under Xvfb |
 | Desktop accounts: Accounts screen, the account and folder commands, one data folder with the command line | Built | 44 Rust unit tests and 3 command tests against in-process servers (with a canary password); 109 UI tests on fixtures written from real engine output; the real window driven under Xvfb against a local Dovecot (below) |
-| CI, release and rollback workflows, install scripts | CI runs on every push; release and rollback written | Release and rollback have **never run**. The new `mail-server` CI job (Dovecot and keyring tests) was written on 19 December 2026 and has not run on GitHub yet |
+| CI, release and rollback workflows, install scripts | CI runs on every push; release and rollback written | Release and rollback have **never run**. CI passed in full on the M2 pull request on 20 December 2026, the `mail-server` job (Dovecot, kill and keyring tests) included; see "CI on three systems" |
 | IMAP client library choice | Decided | [ADR 0001](adr/0001-imap-client-library.md), from experiments against Dovecot 2.3.21 |
 | TLS backends and security profiles | Decided | [ADR 0002](adr/0002-tls-backends-and-security-profiles.md), from about 50 connection cases on Linux |
 
-Whole workspace on Linux, 20 December 2026: `cargo fmt`, `cargo clippy -D warnings` and all tests pass. The numbers are in "Check results" at the end.
+Whole workspace on Linux, 20 December 2026: `cargo fmt`, `cargo clippy -D warnings` and all tests pass. `cargo test --workspace` also passes on Windows and macOS in CI. The numbers are in "Check results" at the end.
 
 ## M1 in detail
 
@@ -65,7 +65,7 @@ Open in M1:
 - [x] **The application lock.** The account and folder commands do not take it, because CLI-3 and DB-4 are about running jobs. Backup jobs take it (M2).
 - [ ] **Microsoft 365.** An account can be saved; its connection test stops at sign-in and says that Microsoft sign-in arrives later (M5).
 - [ ] **A13 is partly covered.** Invalid certificate and locked keyring have evidence. Quota, oversize, permission, expired OAuth and disk full belong to later milestones.
-- [ ] **Windows and macOS.** Nothing of M1 has run there except what the first CI run covered (the TLS and account tests). The command-line tests and everything of the desktop half are new and unproven there: the real window, the operating system's credential store from the desktop, WebView2 and WKWebView rendering, and the engine thread per command.
+- [ ] **Windows and macOS.** `cargo test --workspace` passes on both in CI (20 December 2026; "CI on three systems" below), which covers the engine, the command-line tests and the desktop's command tests and unit tests, the engine thread per command among them. Still unproven there: the real window, WebView2 and WKWebView rendering, and the operating system's credential store (its tests are `#[ignore]`d and CI runs them on Linux only).
 - [ ] **The desktop with a real credential store.** The window was driven on a machine without a Secret Service, so only the "store unavailable, keep it for this session" path ran there. Saving into a real keyring from the desktop has not been seen.
 - [ ] **The folder list is flat.** Folders are shown in the server's order, indented by depth, not grouped under their parents. A server that lists a child before its parent shows it out of place.
 - [ ] **Ctrl-C during an inventory** is tested at the function that listens for it, not by interrupting the real program.
@@ -115,7 +115,7 @@ Measured on the development machine (Linux x64 virtual machine, debug build, loo
 
 "Peak resident memory" is the kernel's high-water mark for the whole `mailsave` process (`VmHWM`), sampled until exit by `crates/mailsave-cli/tests/cli_backup_memory.rs`.
 
-Checks run on 20 December 2026, Linux x64: see "Check results" at the end of this page.
+Checks run on 20 December 2026, on Linux x64 by hand and on Linux, Windows and macOS in CI: see "Check results" at the end of this page.
 
 Open in M2:
 
@@ -126,7 +126,7 @@ Open in M2:
 - [ ] **Verify cannot be stopped** once started, and has no queue: it reads the archive while a backup may be writing to it, which the archive allows (readers do not block the writer).
 - [ ] **The desktop and the command line running backups at the same moment** has not been tried. Both take the same application lock, and two command-line programs were tested queueing behind each other; the desktop's own queueing (a second job waits and says so, and can be cancelled while it waits) is tested at the command layer.
 - [ ] **A job's report after a kill shows "found 0"** for the folder that was being read, because the archive's scan of that folder never ended. The stored count is right. This is the engine's report-from-the-archive (ADR 0005), shown as it is.
-- [ ] **Windows and macOS.** Nothing of M2 has run there. What needs proving is listed below.
+- [ ] **Windows and macOS.** `cargo test --workspace` passes on both in CI (20 December 2026, commit `b59e642`): the engine, the `mailsave` program against the tests' own server, and the desktop's backup commands. The real window, a real mail server product and a killed process have not run there. What is proven and what is not is listed below.
 - [ ] **A damaged or missing message file is not healed by a later backup.** The index says the message is archived, so it is not fetched again. `mailsave verify` reports it and says so. A repair command does not exist.
 - [ ] **A message over the size limit is downloaded and thrown away on every run**, because the announced size cannot be trusted enough to skip the fetch (LG-4). The memory is bounded; the traffic is wasted.
 - [ ] **Throughput is one message at a time, with three durable writes per message.** Fine for correctness, slow for a first backup of a very large mailbox on a slow disk. Batching index commits is a later optimisation.
@@ -138,17 +138,26 @@ Open in M2:
 - [ ] **Not run against any server but Dovecot 2.3.21** and the tests' own servers. No real old server, no Gmail, no Microsoft 365.
 - [ ] **The 100,000-message backup** is an `#[ignore]`d test run by hand once, not in CI.
 
-What needs proving on Windows and macOS for M2:
+What CI proved on Windows and macOS for M2 (20 December 2026, commit `b59e642`, [the pull request's run](https://github.com/markcastle/mailsave/actions/runs/50564720321); the counts are in "Check results"):
 
-- The whole of `cargo test --workspace`: the new tests use a TCP server inside the test process and temporary directories, and are expected to run, but have not.
-- `fs4::available_space` for the free disk space of the plan (it wraps `GetDiskFreeSpaceEx` and `statvfs`).
-- The archive thread and the application lock while a second `mailsave` waits in the queue (`LockFileEx` on Windows).
-- Ctrl-C: the pause on the first press and the hard stop on the second are tested by sending `SIGINT` on unix only. Windows console control events go through the same `tokio::signal::ctrl_c`, untested.
-- The kill tests (A10) use `SIGKILL` and are unix only. `TerminateProcess` on Windows has not been tried.
-- The memory test reads `/proc` and is Linux only.
-- `std::path::absolute` for the archive path stored with a job, with Windows drive letters and UNC paths.
+- The whole of `cargo test --workspace` passes on Windows Server 2025 (x64) and macOS 26 (arm64). The tests use a TCP server inside the test process and temporary directories. The Dovecot and keyring tests are `#[ignore]`d there, as on any machine without them.
+- The gate tests that need no real server product: A02 and A07 through the real `mailsave` program against the tests' own server (a first backup compared byte for byte, a connection cut in the middle of a message) and through the engine; A23 (`mailsave verify` on a damaged and a missing message); A30 (the quirks corpus through the adapter and the backup engine).
+- `fs4::available_space` and `std::path::absolute`: every plan asks for the free space of a temporary directory, and every job stores its archive's absolute path, so both ran with Windows drive-letter paths. Nothing checks the number the system returns, and UNC paths were not tried.
+- The application lock with a second `mailsave` waiting in the queue (`LockFileEx` on Windows): `a_second_backup_started_while_one_runs_waits_its_turn` (two real processes) and the engine's queue tests pass on both.
+- A pause asked from a second `mailsave` process, and the resume after it, pass on both.
+- The desktop's backup commands (`backup_commands`, three tests, below the window) and the shell's unit tests pass on both, the job thread per backup included. On Windows and macOS the scenario runs with all its checks; the byte-for-byte comparison with the UI fixture file is made on Linux only, because folder paths differ.
+
+What still needs proving on Windows and macOS for M2:
+
+- Ctrl-C: the pause on the first press and the hard stop on the second are tested by sending `SIGINT`, on unix only. That test passes on macOS. Windows console control events go through the same `tokio::signal::ctrl_c`, untested.
+- The kill tests (A10) use `SIGKILL`, are unix only and need the test-hooks build; CI runs them on Linux only. Not run on macOS. `TerminateProcess` on Windows has not been tried.
+- The memory tests read `/proc` and are Linux only.
+- Sixteen more tests are unix only (owner-only permissions, symbolic links, `SIGINT`) and do not exist on Windows. What the archive does about links and permissions on Windows is untested.
+- `std::path::absolute` with UNC paths.
 - Live progress on one line uses a carriage return and an ANSI "erase line" on standard error; untested in the Windows console.
-- The desktop backup: the job thread per backup, the system folder and save dialogs (`rfd`: the Windows and macOS dialogs are different code), WebView2 and WKWebView rendering of the new screens, and a window killed mid-backup.
+- The desktop backup in a real window: the system folder and save dialogs (`rfd`: the Windows and macOS dialogs are different code), WebView2 and WKWebView rendering of the new screens, and a window killed mid-backup.
+- A real mail server product. Dovecot runs in CI on Linux only.
+- An installer of this commit. The installer jobs do not run on pull requests. They built all three installers at an earlier commit of this branch (`10fe3c4`, before the desktop backup was merged in); nobody has installed or opened one.
 
 Where the specification is wrong or underspecified, and what was built (the conservative reading each time):
 
@@ -179,7 +188,7 @@ Where the specification is wrong or underspecified, and what was built (the cons
 - [x] Create the GitHub repository and push. CI runs on every push. Release and rollback are still unproven.
 - [ ] Generate the updater signing key and put the public half in `src-tauri/tauri.conf.json` and `crates/mailsave-update/src/signature.rs` (steps in [developing.md](developing.md)). Until then nothing can be released and `mailsave update` refuses to install.
 - [ ] First pre-release, then a second one that the first finds and installs (acceptance test A32).
-- [ ] Run the test suite on Windows and macOS. macOS passed on the first CI run (19 Dec 2026). Windows found a real bug in the journal writer, now fixed; a full green Windows run is still to come. Everything added for M1 since then is untested on both.
+- [x] Run the test suite on Windows and macOS. macOS passed on the first CI run (19 Dec 2026). Windows found a real bug in the journal writer, now fixed. `cargo test --workspace` has since passed on both, with everything of M1 and M2 in it (20 December 2026, commit `b59e642`). The tests that are unix only or `#[ignore]`d there are listed under "CI on three systems".
 - [ ] Prove the vendored OpenSSL build on Windows (static C runtime) and macOS (universal). The CI job is in `spikes/legacy-tls/ci/`.
 - [ ] Spike 3, rewrite behaviour against Microsoft 365: needs a test mailbox and an Entra app registration.
 - [x] Spike 4, keyring backends: [ADR 0003](adr/0003-credential-storage.md). Linux measured; Windows and macOS still to be run in CI.
@@ -189,6 +198,7 @@ Where the specification is wrong or underspecified, and what was built (the cons
 
 ## Decisions waiting for the owner
 
+- **Is M2's gate met on Windows and macOS?** A02, A07, A23 and A30 pass there in CI through the engine and the real program, against the tests' own server. Against Dovecot they have run on Linux only, and the real window has not been opened on Windows or macOS. *Recommendation:* count the gate as met for the engine and the command line, and keep "the real window on Windows and macOS" as an open item for M6's release candidate.
 - **Name checks.** UKIPO, EUIPO and domain checks for "MailSave" have not been done (N-3).
 - **Which rustls crypto provider replaces `ring`?** rustls has deprecated the `ring` provider that [ADR 0002](adr/0002-tls-backends-and-security-profiles.md) chose. The upstream default, `aws-lc-rs`, needs extra build tools on Windows and changes the licence list. *Recommendation:* stay on `ring` until the Windows build of the legacy backend is proven in CI, then decide both at once.
 - **OpenSSL 4.** `openssl-sys` 0.9.119 and later move the vendored build to OpenSSL 4 without saying so. The workspace pins the last releases that build OpenSSL 3.5 (ADR 0002). *Recommendation:* keep the pin; treat OpenSSL 4 as a new decision that needs the whole old-server matrix run again.
@@ -209,13 +219,13 @@ Decided on 19 December 2026:
 
 ## Acceptance tests
 
-None of A01 to A34 has been run on all three platforms, and none that involves restore or migration has been run at all. What has evidence today, all on Linux x64:
+None of A01 to A34 has been run in full on all three platforms, and none that involves restore or migration has been run at all. What has evidence today is below. The evidence is from Linux x64. The parts that are ordinary tests (the engine, the real program against the tests' own servers, the desktop commands) also pass on Windows and macOS in CI; everything against Dovecot, the kill tests, the memory measurements and the real window are Linux only.
 
 | Test | Evidence | Layer | Not covered |
 |---|---|---|---|
 | A01 Two accounts on one server | Passed against Dovecot 2.3.21 | IMAP adapter, and the real `mailsave` program | Desktop with two accounts on one server: not run |
-| A02 Back up 1,000+ synthetic messages | Passed against Dovecot 2.3.21: 1,023 messages in 12 folders (nested, empty, Unicode names), repeated Message-IDs, identical bytes in one folder and across folders, attachments, flags and keywords, bare LF, NUL, 8-bit headers, no final newline, a 5,000-character line, messages of 1 to 5 MiB. Every occurrence, exact bytes (SHA-256 and byte for byte, read from the `.eml` files), flags, internal dates, folder names and multiplicity match what a raw IMAP fetch returns. Dovecot itself rewrites two of them on delivery (bare LF, NUL); for those the expected bytes are what the server returns | Engine and real program against Dovecot. Also the engine against an in-memory account, and the real program against the tests' own server | Any other server product. Windows and macOS |
-| A07 Drop the network mid-FETCH | Passed: a proxy in front of Dovecot cut one connection in the middle of a message, stalled the next and ended the third early. All 30 messages were stored with the right bytes, and every message's `\Seen` on the server was as before | Engine against Dovecot through a fault-injecting proxy; the real program against the tests' own server cutting a connection mid-message; engine against an in-memory account | A real flaky network. Windows and macOS |
+| A02 Back up 1,000+ synthetic messages | Passed against Dovecot 2.3.21: 1,023 messages in 12 folders (nested, empty, Unicode names), repeated Message-IDs, identical bytes in one folder and across folders, attachments, flags and keywords, bare LF, NUL, 8-bit headers, no final newline, a 5,000-character line, messages of 1 to 5 MiB. Every occurrence, exact bytes (SHA-256 and byte for byte, read from the `.eml` files), flags, internal dates, folder names and multiplicity match what a raw IMAP fetch returns. Dovecot itself rewrites two of them on delivery (bare LF, NUL); for those the expected bytes are what the server returns | Engine and real program against Dovecot. Also the engine against an in-memory account, and the real program against the tests' own server; those two also on Windows and macOS in CI | Any other server product. Dovecot on Windows and macOS |
+| A07 Drop the network mid-FETCH | Passed: a proxy in front of Dovecot cut one connection in the middle of a message, stalled the next and ended the third early. All 30 messages were stored with the right bytes, and every message's `\Seen` on the server was as before | Engine against Dovecot through a fault-injecting proxy; the real program against the tests' own server cutting a connection mid-message; engine against an in-memory account | A real flaky network. The Dovecot proxy run on Windows and macOS (the other two layers pass there in CI) |
 | A10 Kill the process (backup part) | Passed: the real program killed with `SIGKILL` after an object write, after an index commit, in the middle of a folder, and twice in a row. Each time the archive opened and verified, the job showed as interrupted with a report built from the archive, and the next run or a resume completed it with every message stored exactly once. The desktop app killed with `SIGKILL` mid-backup: interrupted after the restart, resumed, every message once | Real program, unix; the real window once, by hand | "After intent, after server OK": there is no `APPEND` yet. Windows |
 | A13 Clear errors (subset) | Invalid certificate: passed. Locked or missing keyring: passed, the account falls back to asking each time and says why | Engine with fake and in-process servers; real program for certificates; headless GNOME Keyring for the store | Quota, oversize, permission, expired OAuth, disk full |
 | A15 Queue and one runner (part) | A second `mailsave backup` started while one runs waits and then runs; two jobs started together in one program run one after the other in start order; a job cannot be resumed while another program runs jobs. In the desktop commands a second backup waits, says so (`waitingBehind`), refuses Pause while it waits and can be cancelled | Real program (two processes), engine, desktop commands | Desktop and command line together. Connection limits |
@@ -232,9 +242,9 @@ None of A01 to A34 has been run on all three platforms, and none that involves r
 | A29 CLI alone (part) | Exit codes, JSON shape, no secret in arguments or output, for the account and folder commands, and for `backup`, `verify`, `jobs`, `report` and `archives` (0 completed, 1 with warnings, 2 failed, 3 paused or needs attention) | Real program | Restore, migrate |
 | A30 Quirks corpus | 33 recorded cases handled as section 8.2 says. 28 of them are also met by a real backup or plan writing into a real archive, and none fails the job: a bad message fails alone and the next folder is still backed up. The other five are answers to `APPEND` and XOAUTH2 sign-in, which a backup never meets | IMAP adapter; backup engine with the scripted server | Real servers that misbehave in these ways |
 
-M1's gate is "A01, A25 to A27, A13 subset, source audit". Each has evidence at the engine and command-line layers as listed, and the desktop now offers the same on Linux. The gate is not met in full until the tests have run on Windows and macOS.
+M1's gate is "A01, A25 to A27, A13 subset, source audit". Each has evidence at the engine and command-line layers as listed, and the desktop now offers the same on Linux. The tests have now run on Windows and macOS in CI, except A01 and the credential store part of A13, which need Dovecot and a real keyring and ran on Linux only. The real window has not been opened on either.
 
-M2's gate is "A02, A07, A23, A30". Each has evidence at the engine and command-line layers on Linux, against Dovecot where a real server matters. A25 and A26 say "backup succeeds" on a TLS 1.0 server and on a server without encryption. Both now have evidence: every Dovecot backup above ran on the Plaintext profile, and the real program completed a backup over TLS 1.0 after opting in to Legacy TLS, with the profile, the negotiated version and the password advice in its report (against the tests' own TLS 1.0 server, whose one folder is empty, so that run proves the journey and not volume). The gate is not met in full until the tests have run on Windows and macOS.
+M2's gate is "A02, A07, A23, A30". Each has evidence at the engine and command-line layers on Linux, against Dovecot where a real server matters. A25 and A26 say "backup succeeds" on a TLS 1.0 server and on a server without encryption. Both now have evidence: every Dovecot backup above ran on the Plaintext profile, and the real program completed a backup over TLS 1.0 after opting in to Legacy TLS, with the profile, the negotiated version and the password advice in its report (against the tests' own TLS 1.0 server, whose one folder is empty, so that run proves the journey and not volume). The tests have now run on Windows and macOS in CI at the same layers, with the tests' own server in place of Dovecot; the Dovecot runs are Linux only. Whether that meets the gate, or whether a real server product on each system is wanted first, is in "Decisions waiting for the owner".
 
 ## Check results
 
@@ -256,12 +266,27 @@ Results of 20 December 2026 at the end of M2's engine and command-line work, kep
 
 Files under 90% line coverage then: `mailsave-cli/src/backup.rs` (82%: the Ctrl-C paths run in a child process that is then interrupted, so their coverage is not recorded), `mailsave-cli/src/show.rs` (88%), `mailsave-core/src/backup/engine.rs` (89%: the remaining lines are archive failures in the middle of a run that the tests cannot yet provoke), and three from before M2 (`mailsave-cli/src/accounts.rs`, `mailsave-cli/src/terminal.rs`, `mailsave-update/src/install.rs`).
 
-The new CI steps (the Dovecot backup tests and the kill tests in the `mail-server` job) have not run on GitHub yet.
+### CI on three systems
+
+GitHub Actions, 20 December 2026, commit `b59e642`, [the M2 pull request's run](https://github.com/markcastle/mailsave/actions/runs/50564720321). Every job passed. The numbers are read from the job logs.
+
+| Job | Result |
+|---|---|
+| `test` on Ubuntu 22.04 (x64): `cargo test --workspace --locked` | 858 passed, 0 failed, 16 ignored |
+| `test` on macOS 26 (arm64): the same command | 856 passed, 0 failed, 15 ignored |
+| `test` on Windows Server 2025 (x64): the same command | 840 passed, 0 failed, 15 ignored |
+| `mail-server` on Ubuntu 22.04: the `#[ignore]`d tests against Dovecot and a headless keyring, and the kill tests | Dovecot 8, 2, 2 and 1 passed (`imap_dovecot`, `cli_dovecot`, `backup_dovecot`, `cli_backup_dovecot`); kill tests 4 passed; keyring 2 passed |
+| `lint`, `release tooling tests`, `screens`, `dependency audit`, `coverage` (all on Ubuntu) | Passed |
+| `installer` (three systems) | Did not run: it is skipped on pull requests |
+
+Why the numbers differ. macOS lacks the two memory tests, which read `/proc`. Windows lacks those two and 16 more that are unix only: owner-only permissions, symbolic links in an archive, and the two Ctrl-C tests. The 15 tests ignored on Windows and macOS are the 13 Dovecot tests and the 2 keyring tests; Linux also ignores the 100,000-message backup.
+
+What this run does not show: a real window, a real credential store or a real mail server product on Windows or macOS, and any installer. A run of the same commit started by hand, which would have built the installers, did not start: GitHub refused its jobs for a billing reason. So did the run on `main` later that day.
 
 ## Platforms
 
-| Platform | Built | Run |
-|---|---|---|
-| Linux x64 | Yes (debug, unbundled) | Yes |
-| Windows x64 | No | No |
-| macOS | No | No |
+| Platform | Built | Tests | The app itself |
+|---|---|---|---|
+| Linux x64 | Yes (debug, unbundled) | Pass, by hand and in CI | Ran as a real window under Xvfb, and from the command line |
+| Windows x64 | Test build in CI. An installer built in CI at an earlier commit (`10fe3c4`), not at this one | Pass in CI | Never opened; no installer was ever installed |
+| macOS (arm64 in CI) | Test build in CI. A universal installer built in CI at an earlier commit (`10fe3c4`), not at this one | Pass in CI | Never opened; no installer was ever installed |
