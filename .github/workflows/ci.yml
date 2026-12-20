@@ -69,6 +69,7 @@ jobs:
       # its test fixtures from real engine output; both fail here if stale.
       - run: cargo test --locked -p mailsave-app --lib generated_types
       - run: cargo test --locked -p mailsave-app --test accounts_commands
+      - run: cargo test --locked -p mailsave-app --test backup_commands
       # The open source licences the app shows are made from the lock files,
       # and must be made again when a dependency changes.
       - run: cargo xtask licences --check

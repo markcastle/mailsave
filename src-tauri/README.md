@@ -1,6 +1,6 @@
 # MailSave desktop shell
 
-This folder is the Tauri 2 shell around the React screens in `../ui`. It owns the window, the commands the screens may call, the person's settings and the in-app updater. It holds no mail logic; that lives in `crates/mailsave-core` and is connected in later milestones.
+This folder is the Tauri 2 shell around the React screens in `../ui`. It owns the window, the commands the screens may call, the person's settings and the in-app updater. It holds no mail logic; that lives in `crates/mailsave-core`, whose use cases the commands call.
 
 ## Layout
 
@@ -8,9 +8,13 @@ This folder is the Tauri 2 shell around the React screens in `../ui`. It owns th
 |---|---|
 | `src/lib.rs` | Starts Tauri, loads settings, registers the commands and the update timer. |
 | `src/commands.rs` | The commands the window may call. Thin: validate, delegate, return a DTO or an `AppError`. |
-| `src/settings.rs` | The settings type and `settings.json` in the app config folder. Moves to the SQLite `settings` table in M1. |
+| `src/engine.rs` | How engine work runs: one OS thread per command, with its own database handle and, for connections, a current-thread runtime. Read this first. |
+| `src/accounts.rs` | The account and folder commands, without Tauri (M1). |
+| `src/backup.rs` | The backup, job and archive commands, without Tauri (M2). |
+| `src/runner.rs` | Reviewed backup plans, the jobs this window runs, and the event revision counter. |
+| `src/settings.rs` | The settings change, and the one-time import of an old `settings.json` into the application database. |
 | `src/update.rs` | Update policy (pure, unit tested) and its glue to `tauri-plugin-updater`. |
-| `src/work.rs` | The "is a job running?" and "release your locks" hooks the updater uses. Wired to `NoJobsYet` until the job runner exists (M2). |
+| `src/work.rs` | The "is a job running?" and "release your locks" hooks the updater uses, implemented by the runner. |
 | `src/state.rs` | What the commands share while the app runs. |
 | `src/error.rs` | The one error type: code, message, retryable, suggested action, correlation ID. |
 | `src/app_info.rs` | Version, licence and commit for the About section. |
@@ -28,15 +32,25 @@ This folder is the Tauri 2 shell around the React screens in `../ui`. It owns th
 | `check_update` | `UpdateStatus` | Asks the feed now. Refused with `updatesTurnedOff` when checks are off. |
 | `install_update` | `InstallOutcome` | `{ pauseFirst }`. Installs now, or answers `waitingForJob` while a job runs. |
 | `open_release_notes` | nothing | Takes `{ version }`. Opens the GitHub release page for that version in the system browser. The address is built in Rust, so the page cannot open any other link. |
+| `plan_backup` | `PlanOutcome` | Takes `{ form }`: account, archive (new or existing) and folders. The dry run; writes nothing. The plan is kept in Rust under its ID for 30 minutes and one use. |
+| `start_backup` | `JobSummary` | Takes `{ planId }`. Runs that plan on a job thread and returns once the job exists. |
+| `resume_job`, `pause_job`, `cancel_job` | `JobSummary`, `StopOutcome` | Take `{ jobId }`. Pause and cancel act at the next safe boundary, or at once on a job nobody runs. |
+| `stop_job_now` | nothing | Takes `{ jobId }`. Only for a job this window runs. |
+| `list_jobs`, `get_job`, `get_report` | `JobSummary[]`, `JobDetailView`, `BackupReport` | Snapshots; the truth when an event was missed. |
+| `export_report` | `ExportedReport` or nothing | Takes `{ jobId, format }`. Opens the system save dialog from Rust; never replaces a file. |
+| `choose_folder` | path or nothing | Takes `{ purpose }`. Opens the system folder picker from Rust. |
+| `list_archives`, `inspect_archive`, `verify_archive` | `KnownArchive[]`, `ArchiveSummary`, `VerifySummary` | `verify_archive` takes `{ path, operationId }` and reads every stored message. |
 
-Events: `update_available`, carrying `id` (the release version), an increasing `revision`, the current version, the install route and the release.
+The account and folder commands of M1 are listed in `build.rs`; their types are in `ui/src/api/generated.ts`.
+
+Events, each with an increasing `revision`: `update_available` (the release version as `id`, the current version, the install route and the release), `inventory_progress`, `job_state_changed` (with `waitingBehind` while queued), `job_progress`, `job_finished` and `verify_progress`.
 
 Adding a command means adding it in three places: `generate_handler!` in `src/lib.rs`, `COMMANDS` in `build.rs`, and an `allow-...` line in `capabilities/default.json`. A command missing from the capability cannot be called.
 
 ## Security
 
 - The content security policy in `tauri.conf.json` allows only the app's own files and Tauri's IPC. No remote scripts, styles, fonts, images or frames (SE-7).
-- No shell, file system, dialog or opener permissions are given to the page. The opener plugin is used from Rust only.
+- No shell, file system, dialog or opener permissions are given to the page. The opener and dialog plugins are used from Rust only: the page asks `choose_folder` or `export_report`, and Rust opens the system dialog and uses what the person chose.
 - Devtools are available in debug builds only, as Tauri does by default.
 - The settings folder is made owner-only (0700) and the file owner read/write (0600) on Unix (SE-4).
 
@@ -47,7 +61,7 @@ The policy is spec section 14.3, implemented in `src/update.rs`:
 - First check 20 seconds after start, then hourly, while "Check for updates" is on.
 - Default is to offer: the window shows "MailSave X.Y.Z is available" with Install, What's new and Not now.
 - "Install updates automatically" (off by default) installs only when the app can update itself and no job is running.
-- Install never cuts a job short. With jobs running it waits, or pauses the job at a safe point if the person chose that. Until the job runner exists nothing is ever busy.
+- Install never cuts a job short. With jobs running it waits, or pauses the job at a safe point if the person chose that. The runner (`src/runner.rs`) says which backups this window runs.
 - Held locks are released just before the installer runs.
 - Only a strictly higher version is ever installed.
 - Every check writes one log line: up to date, update available, skipped, or why it failed, with a correlation ID on failures.
