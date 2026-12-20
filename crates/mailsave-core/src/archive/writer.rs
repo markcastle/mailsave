@@ -55,7 +55,7 @@ use super::journal::{
     AccountEntry, Entry, FlagsEntry, FolderEntry, JOURNAL_VERSION, JournalWriter, MessageEntry, OUTCOME_REBOUND,
     OUTCOME_STORED, RunBegin, RunEnd, ScanBegin, ScanEnd,
 };
-use super::layout::{DIRECTORY_SUFFIX, EntryKind, Layout, inspect, inspect_as};
+use super::layout::{DIRECTORY_SUFFIX, EntryKind, Layout, MANIFEST_FILE, inspect, inspect_as};
 use super::lock::WriterLock;
 use super::manifest::Manifest;
 use super::model::{
@@ -177,7 +177,7 @@ impl FsArchiveWriter {
         let index = Index::create(&layout.index(), &manifest)?;
         // The manifest is written last. Its presence is what makes a
         // directory an archive, so it must not exist until the rest does.
-        manifest.write_new(&layout.manifest())?;
+        manifest.write_new(&layout.tmp_dir().join(MANIFEST_FILE), &layout.manifest())?;
         fsio::sync_dir(root).map_err(io_error("save the directory", root))?;
         let store = ObjectStore::new(layout.clone());
         Ok(Self {

@@ -1160,9 +1160,11 @@ mod tests {
             let (from, to) = (finished.clone(), half.clone());
             std::thread::spawn(move || {
                 std::thread::sleep(Duration::from_millis(150));
-                for file in ["index.sqlite", MANIFEST_FILE] {
-                    std::fs::copy(from.join(file), to.join(file)).unwrap();
-                }
+                std::fs::copy(from.join("index.sqlite"), to.join("index.sqlite")).unwrap();
+                // As the writer does: the manifest appears whole, in one step.
+                let part = to.join("journal").join("manifest.part");
+                std::fs::copy(from.join(MANIFEST_FILE), &part).unwrap();
+                std::fs::rename(&part, to.join(MANIFEST_FILE)).unwrap();
             })
         };
         let opened = BackupService::existing_archive(&half);

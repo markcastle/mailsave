@@ -164,13 +164,30 @@ impl Manifest {
         Self::parse(&bytes)
     }
 
-    /// Writes the manifest of a new archive and syncs it. Fails if the file
-    /// exists: a manifest is never replaced.
-    pub(crate) fn write_new(&self, path: &Path) -> Result<(), ArchiveError> {
-        let mut file = fsio::create_new_file(path).map_err(io_error("create", path))?;
+    /// Writes the manifest of a new archive: the whole text goes to `temp`
+    /// first and is then given its final name in one step, so another
+    /// program never sees a manifest that is half written. An existing
+    /// manifest is never replaced.
+    ///
+    /// `temp` must be on the same volume as `path` and must not exist.
+    ///
+    /// # Errors
+    ///
+    /// [`ArchiveError::Io`] if either file cannot be written or `path`
+    /// already exists.
+    pub(crate) fn write_new(&self, temp: &Path, path: &Path) -> Result<(), ArchiveError> {
+        let mut file = fsio::create_new_file(temp).map_err(io_error("create", temp))?;
         file.write_all(self.to_json().as_bytes())
-            .map_err(io_error("write", path))?;
-        file.sync_all().map_err(io_error("save", path))
+            .map_err(io_error("write", temp))?;
+        file.sync_all().map_err(io_error("save", temp))?;
+        drop(file);
+        match fsio::publish_no_overwrite(temp, path).map_err(io_error("create", path))? {
+            fsio::Published::Created => Ok(()),
+            fsio::Published::AlreadyExists => {
+                let _ = std::fs::remove_file(temp);
+                Err(io_error("create", path)(std::io::ErrorKind::AlreadyExists.into()))
+            }
+        }
     }
 }
 
@@ -249,9 +266,12 @@ mod tests {
     fn file_round_trip_never_overwrites_and_caps_size() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("manifest.json");
-        sample().write_new(&path).unwrap();
+        let temp = dir.path().join("manifest.part");
+        sample().write_new(&temp, &path).unwrap();
         assert_eq!(Manifest::read(&path).unwrap(), sample());
-        assert!(matches!(sample().write_new(&path), Err(ArchiveError::Io { .. })));
+        assert!(!temp.exists(), "the temporary name is gone");
+        assert!(matches!(sample().write_new(&temp, &path), Err(ArchiveError::Io { .. })));
+        assert!(!temp.exists(), "a refused write leaves no clutter");
 
         let big = dir.path().join("big.json");
         std::fs::write(&big, vec![b' '; (MAX_MANIFEST_BYTES + 1) as usize]).unwrap();
