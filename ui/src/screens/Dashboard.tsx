@@ -1,62 +1,92 @@
 import { useEffect, useState } from 'react'
-import { describeError, toMailSaveError, useApi, type AccountSummary, type MailSaveError } from '../api'
+import { describeError, toMailSaveError, useApi, type AccountSummary, type JobSummary, type MailSaveError } from '../api'
 import { Button } from '../components/Button'
 import { EmptyState } from '../components/EmptyState'
 import { Notice } from '../components/Notice'
 import { PageHeader } from '../components/PageHeader'
 import { Section } from '../components/Section'
-
-const ACTIONS = ['Back up', 'Migrate', 'Restore'] as const
+import { StateBadge } from './jobs/StateBadge'
+import { archiveName, whenText } from './jobs/jobText'
 
 interface DashboardProps {
   /** Go to the Accounts screen with the Add account form open. */
   onAddAccount(): void
   /** Go to the Accounts screen. */
   onOpenAccounts(): void
+  /** Go to the Accounts screen to choose the account to back up. */
+  onBackUp(): void
+  /** Go to the Jobs screen. */
+  onOpenJobs(): void
 }
 
-type Loaded = { state: 'loading' } | { state: 'ready'; accounts: AccountSummary[] } | { state: 'failed'; error: MailSaveError }
+type Loaded<T> = { state: 'loading' } | { state: 'ready'; value: T } | { state: 'failed'; error: MailSaveError }
 
-function Actions() {
+function Actions({ onBackUp, canBackUp }: { onBackUp(): void; canBackUp: boolean }) {
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap gap-3">
-        {ACTIONS.map((action) => (
+        <Button
+          variant="primary"
+          unavailable={!canBackUp}
+          aria-describedby={canBackUp ? undefined : 'backup-needs-account'}
+          onClick={onBackUp}
+        >
+          Back up
+        </Button>
+        {['Migrate', 'Restore'].map((action) => (
           <Button key={action} variant="primary" unavailable aria-describedby="actions-not-built">
             {action}
           </Button>
         ))}
       </div>
+      {!canBackUp && (
+        <p id="backup-needs-account" className="text-sm text-muted-fg">
+          Add an account first to back it up.
+        </p>
+      )}
       <p id="actions-not-built" className="text-sm text-muted-fg">
-        Not built yet. Back up, Migrate and Restore arrive in a later version.
+        Not built yet. Migrate and Restore arrive in a later version.
       </p>
     </div>
   )
 }
 
-/**
- * The first screen: the real account count, or with no accounts a calm
- * empty state that leads to adding one. Back up, Migrate and Restore are
- * shown so people can see what MailSave will do, but they are marked
- * unavailable and explain why.
- */
-export function Dashboard({ onAddAccount, onOpenAccounts }: DashboardProps) {
-  const api = useApi()
-  const [loaded, setLoaded] = useState<Loaded>({ state: 'loading' })
+/** Jobs that need the person: interrupted, paused, failed or waiting for a decision. */
+function needsYou(jobs: JobSummary[]): JobSummary[] {
+  return jobs.filter((job) => ['interrupted', 'needs_attention', 'failed'].includes(job.state))
+}
 
+function useLoad<T>(load: () => Promise<T>): Loaded<T> {
+  const [loaded, setLoaded] = useState<Loaded<T>>({ state: 'loading' })
   useEffect(() => {
     let live = true
-    api.listAccounts().then(
-      (accounts) => live && setLoaded({ state: 'ready', accounts }),
+    load().then(
+      (value) => live && setLoaded({ state: 'ready', value }),
       (reason: unknown) => live && setLoaded({ state: 'failed', error: toMailSaveError(reason) }),
     )
     return () => {
       live = false
     }
-  }, [api])
+  }, [load])
+  return loaded
+}
 
-  const accounts = loaded.state === 'ready' ? loaded.accounts : []
+/**
+ * The first screen: the real account count and the latest jobs, a banner
+ * for jobs that need the person, and Back up. With no accounts, a calm
+ * empty state leads to adding one. Migrate and Restore are shown so people
+ * can see what MailSave will do, but are marked unavailable with the reason.
+ */
+export function Dashboard({ onAddAccount, onOpenAccounts, onBackUp, onOpenJobs }: DashboardProps) {
+  const api = useApi()
+  const [loaders] = useState(() => ({ accounts: () => api.listAccounts(), jobs: () => api.listJobs() }))
+  const loaded = useLoad<AccountSummary[]>(loaders.accounts)
+  const jobsLoaded = useLoad<JobSummary[]>(loaders.jobs)
+
+  const accounts = loaded.state === 'ready' ? loaded.value : []
+  const jobs = jobsLoaded.state === 'ready' ? jobsLoaded.value : []
   const weak = accounts.filter((account) => account.weakSecurity).length
+  const attention = needsYou(jobs)
 
   return (
     <>
@@ -65,6 +95,21 @@ export function Dashboard({ onAddAccount, onOpenAccounts }: DashboardProps) {
         <Notice tone="danger" role="alert" title="The accounts could not be loaded">
           <p>{describeError(loaded.error)}</p>
         </Notice>
+      )}
+      {jobsLoaded.state === 'failed' && (
+        <Notice tone="danger" role="alert" title="The jobs could not be loaded">
+          <p>{describeError(jobsLoaded.error)}</p>
+        </Notice>
+      )}
+      {attention.length > 0 && (
+        <div className="mb-4">
+          <Notice tone="warning" role="status" title={`${attention.length} ${attention.length === 1 ? 'job needs' : 'jobs need'} you`}>
+            <p>Interrupted jobs are never resumed by themselves. Open Jobs to resume them or read why they stopped.</p>
+            <div>
+              <Button onClick={onOpenJobs}>Open Jobs</Button>
+            </div>
+          </Notice>
+        </div>
       )}
       {loaded.state === 'ready' && accounts.length === 0 && (
         <EmptyState
@@ -76,7 +121,7 @@ export function Dashboard({ onAddAccount, onOpenAccounts }: DashboardProps) {
                   Add account
                 </Button>
               </div>
-              <Actions />
+              <Actions onBackUp={onBackUp} canBackUp={false} />
             </div>
           }
         >
@@ -98,7 +143,27 @@ export function Dashboard({ onAddAccount, onOpenAccounts }: DashboardProps) {
               <Button onClick={onOpenAccounts}>Open Accounts</Button>
             </div>
           </Section>
-          <Actions />
+          <Section title="Recent jobs">
+            {jobs.length === 0 ? (
+              <p className="text-sm text-fg">No backups yet.</p>
+            ) : (
+              <ul aria-label="Recent jobs" className="flex flex-col gap-2 text-sm">
+                {jobs.slice(0, 3).map((job) => (
+                  <li key={job.id} className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-fg">
+                      {job.accountName} into {archiveName(job.archivePath)}.{' '}
+                      <span className="text-muted-fg">{whenText(job)}.</span>
+                    </span>
+                    <StateBadge state={job.state} />
+                  </li>
+                ))}
+              </ul>
+            )}
+            <div className="mt-3">
+              <Button onClick={onOpenJobs}>Open Jobs</Button>
+            </div>
+          </Section>
+          <Actions onBackUp={onBackUp} canBackUp />
         </div>
       )}
     </>

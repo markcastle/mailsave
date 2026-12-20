@@ -48,8 +48,10 @@
 //!    effect between two messages; `stop_now` does not wait for the
 //!    message in flight.
 //! 3. Call [`BackupService::plan`] to show the estimate (the dry run), then
-//!    [`BackupService::backup`], or [`BackupService::resume`] for a paused
-//!    or interrupted job, on a current-thread runtime.
+//!    [`BackupService::backup_planned`] with that plan once the person has
+//!    confirmed it (or [`BackupService::backup`], which plans and runs in
+//!    one go, as the command line does), or [`BackupService::resume`] for
+//!    a paused or interrupted job, on a current-thread runtime.
 //! 4. Implement [`JobEvents`] to forward state changes and progress
 //!    snapshots to the window. Snapshots arrive about four times a second
 //!    and are already complete: drop late ones by `revision`.
@@ -190,6 +192,7 @@ pub struct JobDetail {
 /// An archive MailSave has used, for `mailsave archives list`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct KnownArchive {
     /// The archive directory.
     pub path: String,
@@ -229,6 +232,9 @@ pub enum ServiceError {
         /// The job.
         id: JobId,
     },
+    /// A reviewed plan was handed in with an account it was not made for.
+    #[error("this plan was made for another account; review a new plan for this account first")]
+    PlanForAnotherAccount,
     /// The job has no report: it never ran.
     #[error("job {id} has no report because it never started running")]
     NoReport {
@@ -496,18 +502,87 @@ impl<'a> BackupService<'a> {
                 });
             }
         };
+        self.store_plan_and_run(
+            job.id,
+            account,
+            plan,
+            planning_commands,
+            Runtime { connector, time, stop },
+            events,
+        )
+        .await
+    }
+
+    /// Backs an account up with a plan the person has already reviewed:
+    /// the plan of an earlier [`BackupService::plan`] call (the dry run).
+    /// Nothing is planned again, so the run fetches exactly the captured
+    /// inventory the person saw (RR-1); mail that arrived since belongs to
+    /// the next run. The run still checks the plan is fresh and the
+    /// account unchanged before it reads anything (PL-4).
+    ///
+    /// The job passes through `planning` at once, because its plan was
+    /// made before the job existed.
+    ///
+    /// # Errors
+    ///
+    /// [`ServiceError::PlanForAnotherAccount`] if `planned` was made for
+    /// another account, or a storage error. A job that fails, is paused or
+    /// needs attention is an `Ok` outcome.
+    pub async fn backup_planned<C, T, E>(
+        &self,
+        account: &Account,
+        planned: Planned,
+        runtime: Runtime<'_, C, T>,
+        events: &mut E,
+    ) -> Result<BackupOutcome, ServiceError>
+    where
+        C: SourceConnector,
+        T: TimeSource,
+        E: JobEvents,
+    {
+        if planned.plan.account.id != account.id().to_string() {
+            return Err(ServiceError::PlanForAnotherAccount);
+        }
+        let store = self.store();
+        let job = store.create(&NewJob {
+            kind: JobKind::Backup,
+            account_id: account.id(),
+            account_name: account.display_name().to_owned(),
+            archive_path: planned.plan.archive_path.clone(),
+        })?;
+        let job = store.transition(job.id, JobState::Planning)?;
+        events.state(&job);
+        self.store_plan_and_run(job.id, account, planned.plan, planned.commands, runtime, events)
+            .await
+    }
+
+    /// Stores the plan of a job in `planning`, makes it ready, runs it, and
+    /// adds the planning session's commands to its report.
+    async fn store_plan_and_run<C, T, E>(
+        &self,
+        id: JobId,
+        account: &Account,
+        plan: BackupPlan,
+        planning_commands: crate::connection::CommandReport,
+        runtime: Runtime<'_, C, T>,
+        events: &mut E,
+    ) -> Result<BackupOutcome, ServiceError>
+    where
+        C: SourceConnector,
+        T: TimeSource,
+        E: JobEvents,
+    {
+        let store = self.store();
         let json = plan.to_json().map_err(|error| ServiceError::Unreadable {
-            id: job.id,
+            id,
             what: "plan",
             reason: error.to_string(),
         })?;
-        store.set_plan(job.id, &json)?;
-        let job = store.transition(job.id, JobState::Ready)?;
+        store.set_plan(id, &json)?;
+        let job = store.transition(id, JobState::Ready)?;
         events.planned(&job, &plan);
         events.state(&job);
-        let mut outcome = self
-            .queue_and_run(job.id, account, plan, Runtime { connector, time, stop }, events)
-            .await?;
+        let mut outcome = self.queue_and_run(id, account, plan, runtime, events).await?;
         // The report lists every command the job sent, the planning
         // session's included (A22).
         if let Some(report) = &mut outcome.report {
@@ -515,11 +590,11 @@ impl<'a> BackupService<'a> {
             super::source::merge_commands(&mut all, commands_of(&report.commands));
             report.commands = CommandsUsed::from(&all);
             let json = report.to_json().map_err(|error| ServiceError::Unreadable {
-                id: job.id,
+                id,
                 what: "report",
                 reason: error.to_string(),
             })?;
-            store.set_summary(job.id, &json)?;
+            store.set_summary(id, &json)?;
         }
         Ok(outcome)
     }

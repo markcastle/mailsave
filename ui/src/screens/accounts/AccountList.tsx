@@ -4,7 +4,7 @@ import { ProfileBadge } from './ProfileBadge'
 import { lastTestText } from './format'
 
 /** What a person can do with one account from the list. */
-export type AccountAction = 'test' | 'folders' | 'edit' | 'remove'
+export type AccountAction = 'backup' | 'test' | 'folders' | 'edit' | 'remove'
 
 interface AccountListProps {
   accounts: AccountSummary[]
@@ -52,6 +52,13 @@ export function AccountList({ accounts, onAction }: AccountListProps) {
                 <dd className="text-fg">{lastTestText(account.lastTest)}</dd>
               </dl>
               <div className="mt-4 flex flex-wrap gap-2">
+                <Button
+                  variant="primary"
+                  aria-label={`Back up ${account.displayName}`}
+                  onClick={() => onAction('backup', account)}
+                >
+                  Back up
+                </Button>
                 <Button aria-label={`Test ${account.displayName}`} onClick={() => onAction('test', account)}>
                   Test
                 </Button>

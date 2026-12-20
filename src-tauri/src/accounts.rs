@@ -253,7 +253,7 @@ pub struct InventoryProgressEvent {
 pub type ProgressSink = Arc<dyn Fn(InventoryProgressEvent) + Send + Sync>;
 
 /// The account service's error as the window sees it.
-fn service_error(error: &AccountServiceError) -> AppError {
+pub(crate) fn service_error(error: &AccountServiceError) -> AppError {
     let code = match error {
         AccountServiceError::Invalid(_) => ErrorCode::InvalidAccount,
         AccountServiceError::Storage(PersistenceError::AccountNotFound { .. })
@@ -270,7 +270,7 @@ fn service_error(error: &AccountServiceError) -> AppError {
     AppError::new(code, sentence(&error.to_string()))
 }
 
-fn account_id(text: &str) -> Result<AccountId, AppError> {
+pub(crate) fn account_id(text: &str) -> Result<AccountId, AppError> {
     AccountId::parse(text.trim())
         .map_err(|_| AppError::new(ErrorCode::InvalidRequest, "That is not the ID of an account."))
 }

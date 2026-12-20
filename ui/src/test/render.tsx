@@ -22,9 +22,9 @@ type Handlers = Parameters<typeof fakeTransport>[0]
 
 /**
  * Renders `ui` with an API over a fake transport. `get_settings`,
- * `update_settings`, `app_info`, `list_accounts` (none) and
- * `list_security_profiles` (the engine's) answer sensibly unless
- * overridden.
+ * `update_settings`, `app_info`, `list_accounts`, `list_jobs` and
+ * `list_archives` (none) and `list_security_profiles` (the engine's)
+ * answer sensibly unless overridden.
  */
 export function renderWithShell(ui: ReactElement, handlers: Handlers = {}, initial: Settings = DEFAULT_SETTINGS) {
   let settings = { ...initial }
@@ -37,6 +37,8 @@ export function renderWithShell(ui: ReactElement, handlers: Handlers = {}, initi
     app_info: () => TEST_INFO,
     list_accounts: () => [],
     list_security_profiles: () => engine.profileOptions,
+    list_jobs: () => [],
+    list_archives: () => [],
     ...handlers,
   })
   const result = render(

@@ -24,6 +24,7 @@ use serde::Serialize;
 /// The state of a job (specification section 11).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub enum JobState {
     /// Created, nothing decided yet.
     Draft,

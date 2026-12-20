@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { fakeTransport, shellError } from '../test/fakeTransport'
+import { backup } from '../test/backupFixtures'
 import { engine } from '../test/engineFixtures'
-import { createApi, INVENTORY_PROGRESS, UPDATE_AVAILABLE } from './client'
+import { createApi, INVENTORY_PROGRESS, JOB_FINISHED, JOB_PROGRESS, JOB_STATE, UPDATE_AVAILABLE, VERIFY_PROGRESS } from './client'
 import { MailSaveError, describeError, toMailSaveError } from './errors'
 import type { InventoryProgressEvent, UpdateAvailableEvent } from './types'
 
@@ -189,3 +190,100 @@ function engineForm() {
     passwordStorage: 'credential_store' as const,
   }
 }
+
+describe('createApi: backups, jobs and archives', () => {
+  it('calls the backup commands by their exact names with camelCase arguments', async () => {
+    const commands = [
+      'plan_backup',
+      'start_backup',
+      'resume_job',
+      'pause_job',
+      'cancel_job',
+      'stop_job_now',
+      'list_jobs',
+      'get_job',
+      'get_report',
+      'export_report',
+      'choose_folder',
+      'list_archives',
+      'inspect_archive',
+      'verify_archive',
+    ]
+    const fake = fakeTransport(Object.fromEntries(commands.map((command) => [command, () => ({})])))
+    const api = createApi(fake.transport)
+    const form = { accountId: 'a-1', archive: { kind: 'existing' as const, path: '/a.mailarc' }, folders: null }
+    await api.planBackup(form)
+    await api.startBackup('p-1')
+    await api.resumeJob('j-1')
+    await api.pauseJob('j-1')
+    await api.cancelJob('j-1')
+    await api.stopJobNow('j-1')
+    await api.listJobs()
+    await api.getJob('j-1')
+    await api.getReport('j-1')
+    await api.exportReport('j-1', 'csv')
+    await api.chooseFolder('new_archive_parent')
+    await api.listArchives()
+    await api.inspectArchive('/a.mailarc')
+    await api.verifyArchive('/a.mailarc', 'verify-1')
+    expect(fake.calls).toEqual([
+      { command: 'plan_backup', args: { form } },
+      { command: 'start_backup', args: { planId: 'p-1' } },
+      { command: 'resume_job', args: { jobId: 'j-1' } },
+      { command: 'pause_job', args: { jobId: 'j-1' } },
+      { command: 'cancel_job', args: { jobId: 'j-1' } },
+      { command: 'stop_job_now', args: { jobId: 'j-1' } },
+      { command: 'list_jobs', args: undefined },
+      { command: 'get_job', args: { jobId: 'j-1' } },
+      { command: 'get_report', args: { jobId: 'j-1' } },
+      { command: 'export_report', args: { jobId: 'j-1', format: 'csv' } },
+      { command: 'choose_folder', args: { purpose: 'new_archive_parent' } },
+      { command: 'list_archives', args: undefined },
+      { command: 'inspect_archive', args: { path: '/a.mailarc' } },
+      { command: 'verify_archive', args: { path: '/a.mailarc', operationId: 'verify-1' } },
+    ])
+  })
+
+  it('passes on job and verification events that match the contract and drops the rest', async () => {
+    const fake = fakeTransport()
+    const api = createApi(fake.transport)
+    const state = vi.fn<(event: unknown) => void>()
+    const progress = vi.fn<(event: unknown) => void>()
+    const finished = vi.fn<(event: unknown) => void>()
+    const verify = vi.fn<(event: unknown) => void>()
+    const stops = [
+      await api.onJobState(state),
+      await api.onJobProgress(progress),
+      await api.onJobFinished(finished),
+      await api.onVerifyProgress(verify),
+    ]
+    for (const bad of [null, 'x', { revision: 1 }, { revision: 1, job: { id: 1 } }]) {
+      for (const event of [JOB_STATE, JOB_PROGRESS, JOB_FINISHED, VERIFY_PROGRESS]) fake.emit(event, bad)
+    }
+    fake.emit(JOB_STATE, { ...backup.eventStateRunning, waitingBehind: 'soon' })
+    fake.emit(JOB_PROGRESS, { revision: 1, progress: { jobId: 'x', revision: 1, phase: 'copying' } })
+    fake.emit(JOB_STATE, backup.eventStateWaiting)
+    fake.emit(JOB_PROGRESS, backup.eventProgressFinished)
+    fake.emit(JOB_FINISHED, backup.eventFinished)
+    fake.emit(VERIFY_PROGRESS, backup.verifyProgressDone)
+    expect(state.mock.calls).toEqual([[backup.eventStateWaiting]])
+    expect(progress.mock.calls).toEqual([[backup.eventProgressFinished]])
+    expect(finished.mock.calls).toEqual([[backup.eventFinished]])
+    expect(verify.mock.calls).toEqual([[backup.verifyProgressDone]])
+    stops.forEach((stop) => stop())
+    for (const event of [JOB_STATE, JOB_PROGRESS, JOB_FINISHED, VERIFY_PROGRESS]) expect(fake.listening(event)).toBe(0)
+  })
+
+  it('knows every error code the backup commands send', () => {
+    for (const error of [
+      backup.errorFileExists,
+      backup.errorJobStateConflict,
+      backup.errorPauseQueued,
+      backup.errorPlanExpired,
+      backup.errorNotAnArchive,
+      backup.errorStopNowNotHere,
+    ]) {
+      expect(toMailSaveError(error).code).toBe(error.code)
+    }
+  })
+})

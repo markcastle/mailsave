@@ -26,6 +26,7 @@ use crate::ids::FolderId;
 /// One backup run, as a summary shows it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct RunSummary {
     /// The run's ID, also its journal's name.
     pub id: String,
@@ -73,6 +74,7 @@ impl From<&BackupRunRecord> for RunSummary {
 /// One archived folder.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "ArchivedFolderSummary"))]
 pub struct FolderSummary {
     /// The folder's name for people.
     pub display_name: String,
@@ -98,6 +100,7 @@ pub struct FolderSummary {
 /// One archived account with its folders.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "ArchivedAccountSummary"))]
 pub struct AccountSummary {
     /// The account's ID.
     pub id: String,
@@ -120,6 +123,7 @@ pub struct AccountSummary {
 /// A whole archive.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ArchiveSummary {
     /// The archive directory.
     pub path: String,
@@ -207,6 +211,7 @@ pub fn summarise(archive: &dyn ArchiveReader, path: &Path) -> Result<ArchiveSumm
 /// One archived message that failed verification, ready for JSON.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct VerifyFinding {
     /// The message's hash, which names its file.
     pub object_hash: String,
@@ -223,6 +228,7 @@ pub struct VerifyFinding {
 /// The result of verifying a whole archive, ready for JSON (VF-1, AF-10).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct VerifySummary {
     /// True when every message the index refers to is present and matches
     /// its hash, and the index itself is sound.

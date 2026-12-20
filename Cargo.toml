@@ -54,11 +54,13 @@ self-replace = "1"
 ureq = { version = "3", features = ["platform-verifier"] }
 # The desktop shell (src-tauri). Tauri 2 and the official plugins it uses:
 # logging to a file, opening release notes in the system browser from Rust,
-# and the signed in-app updater.
+# the system's folder and save pickers (opened from Rust only; the window has
+# no dialog permission), and the signed in-app updater.
 log = "0.4"
 semver = "1"
 tauri = { version = "2", features = [] }
 tauri-build = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
 tauri-plugin-log = "2"
 tauri-plugin-opener = "2"
 tauri-plugin-updater = "2"

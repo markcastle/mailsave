@@ -15,18 +15,32 @@ describe('App frame', () => {
     expect(screen.getByRole('button', { name: 'Dashboard' })).toHaveAttribute('aria-current', 'page')
   })
 
-  it('shows Back up, Migrate and Restore as unavailable, reachable and explained', async () => {
+  it('shows Migrate and Restore as unavailable, reachable and explained, and Back up as needing an account', async () => {
     const user = userEvent.setup()
     renderWithShell(<App />)
     await screen.findByRole('heading', { name: 'No accounts yet' })
-    for (const name of ['Back up', 'Migrate', 'Restore']) {
+    for (const name of ['Migrate', 'Restore']) {
       const button = screen.getByRole('button', { name })
       expect(button).toHaveAttribute('aria-disabled', 'true')
       expect(button).toHaveAccessibleDescription(/Not built yet/)
       expect(button).not.toBeDisabled()
       await user.click(button)
     }
+    const backUp = screen.getByRole('button', { name: 'Back up' })
+    expect(backUp).toHaveAttribute('aria-disabled', 'true')
+    expect(backUp).toHaveAccessibleDescription('Add an account first to back it up.')
+    await user.click(backUp)
     expect(screen.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeInTheDocument()
+  })
+
+  it('leads Back up on the Dashboard to choosing an account', async () => {
+    const user = userEvent.setup()
+    renderWithShell(<App />, { list_accounts: () => engine.accountListMixed })
+    await user.click(await screen.findByRole('button', { name: 'Back up' }))
+    expect(screen.getByRole('heading', { level: 1, name: 'Accounts' })).toBeInTheDocument()
+    expect(await screen.findByText('Choose the account to back up, then press its Back up button.')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Back up Old box' }))
+    expect(screen.getByRole('heading', { name: 'Back up Old box' })).toHaveFocus()
   })
 
   it('reaches every screen from the navigation and moves focus to it', async () => {
@@ -61,6 +75,14 @@ describe('App frame', () => {
     expect(await screen.findByRole('list', { name: 'Saved accounts' })).toBeInTheDocument()
   })
 
+  it('opens Jobs from the Dashboard', async () => {
+    const user = userEvent.setup()
+    renderWithShell(<App />, { list_accounts: () => engine.accountListMixed })
+    await user.click(await screen.findByRole('button', { name: 'Open Jobs' }))
+    expect(screen.getByRole('heading', { level: 1, name: 'Jobs' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Jobs' })).toHaveAttribute('aria-current', 'page')
+  })
+
   it('says so when the Dashboard cannot load the accounts', async () => {
     renderWithShell(<App />, {
       list_accounts: () => Promise.reject(shellError('databaseFailed', 'MailSave could not open its database.')),
@@ -68,7 +90,7 @@ describe('App frame', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('MailSave could not open its database.')
   })
 
-  it('says plainly that archives and jobs are not built yet', async () => {
+  it('shows calm empty Archives and Jobs screens that lead to a first backup', async () => {
     const user = userEvent.setup()
     renderWithShell(<App />)
     const nav = within(screen.getByRole('navigation', { name: 'Main' }))
@@ -77,8 +99,8 @@ describe('App frame', () => {
       ['Jobs', 'No jobs yet'],
     ] as const) {
       await user.click(nav.getByRole('button', { name: label }))
-      expect(screen.getByRole('heading', { name: empty })).toBeInTheDocument()
-      expect(screen.getByText('This part of MailSave is not built yet.')).toBeInTheDocument()
+      expect(await screen.findByRole('heading', { name: empty })).toBeInTheDocument()
+      expect(screen.getByText(/from the Accounts screen/)).toBeInTheDocument()
     }
   })
 

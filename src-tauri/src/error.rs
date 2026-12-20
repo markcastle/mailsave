@@ -62,6 +62,22 @@ pub enum ErrorCode {
     /// The server presents a different certificate from the one the person
     /// looked at, so nothing was pinned (SEC-4).
     CertificateChanged,
+    /// No job has this ID.
+    JobNotFound,
+    /// The job is in a state that does not allow what was asked (pausing a
+    /// finished job, resuming one that another program is running).
+    JobStateConflict,
+    /// The plan the person reviewed is too old, or was already used, so a
+    /// fresh one is needed before a backup starts.
+    PlanExpired,
+    /// An archive could not be opened, read or created.
+    ArchiveFailed,
+    /// The job has no report yet: it never started running.
+    ReportUnavailable,
+    /// The report could not be written to the chosen file.
+    ExportFailed,
+    /// The chosen file already exists. MailSave never overwrites one.
+    FileExists,
     /// A bug inside MailSave.
     Unexpected,
 }
@@ -81,7 +97,9 @@ impl ErrorCode {
             | Self::BrowserNotOpened
             | Self::DatabaseFailed
             | Self::CredentialStoreUnavailable
-            | Self::AccountInUse => true,
+            | Self::AccountInUse
+            | Self::ArchiveFailed
+            | Self::ExportFailed => true,
             Self::SettingsUnreadable
             | Self::UpdatesTurnedOff
             | Self::AlreadyUpToDate
@@ -93,6 +111,11 @@ impl ErrorCode {
             | Self::AcknowledgementRequired
             | Self::CredentialStoreFailed
             | Self::CertificateChanged
+            | Self::JobNotFound
+            | Self::JobStateConflict
+            | Self::PlanExpired
+            | Self::ReportUnavailable
+            | Self::FileExists
             | Self::Unexpected => false,
         }
     }
@@ -125,12 +148,21 @@ impl ErrorCode {
             Self::CredentialStoreFailed => Some("Enter the password again to replace the saved one."),
             Self::AccountInUse => Some("Stop or finish the jobs that use this account, then try again."),
             Self::CertificateChanged => Some("Look at the certificate again before you decide."),
+            Self::JobNotFound => Some("The job list has been refreshed; pick the job again."),
+            Self::PlanExpired => Some("Make a new plan; it shows what the backup will do now."),
+            Self::ArchiveFailed => {
+                Some("Check that the archive folder is reachable, not read-only and has free space, then try again.")
+            }
+            Self::ReportUnavailable => Some("Resume the job or start a new backup; a report is written when it runs."),
+            Self::ExportFailed => Some("Choose a folder you can write to, with free space, and try again."),
+            Self::FileExists => Some("Choose another file name. MailSave never replaces an existing file."),
             Self::Unexpected => Some("Try again. If it happens again, please report it with the correlation ID."),
             Self::AlreadyUpToDate
             | Self::InvalidRequest
             | Self::BrowserNotOpened
             | Self::InvalidAccount
-            | Self::AcknowledgementRequired => None,
+            | Self::AcknowledgementRequired
+            | Self::JobStateConflict => None,
         }
     }
 }
@@ -219,6 +251,13 @@ mod tests {
             (ErrorCode::CredentialStoreFailed, "credentialStoreFailed"),
             (ErrorCode::AccountInUse, "accountInUse"),
             (ErrorCode::CertificateChanged, "certificateChanged"),
+            (ErrorCode::JobNotFound, "jobNotFound"),
+            (ErrorCode::JobStateConflict, "jobStateConflict"),
+            (ErrorCode::PlanExpired, "planExpired"),
+            (ErrorCode::ArchiveFailed, "archiveFailed"),
+            (ErrorCode::ReportUnavailable, "reportUnavailable"),
+            (ErrorCode::ExportFailed, "exportFailed"),
+            (ErrorCode::FileExists, "fileExists"),
             (ErrorCode::Unexpected, "unexpected"),
         ] {
             assert_eq!(serde_json::to_value(code).unwrap(), name);

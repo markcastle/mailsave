@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "What the main window may ask for: MailSave's own commands and listening for its events. Nothing else. There is no shell, file system, dialog or opener access from the page; release notes open through the open_release_notes command, which builds the address in Rust.",
+  "description": "What the main window may ask for: MailSave's own commands and listening for its events. Nothing else. There is no shell, file system, dialog or opener access from the page; release notes open through the open_release_notes command, which builds the address in Rust, and the folder and save pickers open through choose_folder and export_report, which open the system dialog from Rust and never let the page name a file to write.",
   "windows": ["main"],
   "permissions": [
     "core:event:allow-listen",
@@ -22,6 +22,20 @@
     "allow-cancel-inventory",
     "allow-inspect-certificate",
     "allow-pin-certificate",
-    "allow-diagnose-account"
+    "allow-diagnose-account",
+    "allow-plan-backup",
+    "allow-start-backup",
+    "allow-resume-job",
+    "allow-pause-job",
+    "allow-cancel-job",
+    "allow-stop-job-now",
+    "allow-list-jobs",
+    "allow-get-job",
+    "allow-get-report",
+    "allow-export-report",
+    "allow-choose-folder",
+    "allow-list-archives",
+    "allow-inspect-archive",
+    "allow-verify-archive"
   ]
 }
