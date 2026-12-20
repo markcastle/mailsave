@@ -11,7 +11,7 @@ What is really built and tested, as of 20 December 2026. The [specification](SPE
 | M0 Foundation and spikes | Mostly done | Open items below |
 | M1 Accounts and inventory | Engine, command line and desktop done on Linux | See "M1 in detail" below. The "CLI and UI" gate has evidence on Linux only; Windows and macOS are open |
 | M2 Backup | Engine, command line and desktop done on Linux | See "M2 in detail" below. The gate (A02, A07, A23, A30) has evidence on Linux only |
-| M3 Restore and migration via archive | Engine and command line done on Linux | See "M3 in detail" below. The gate (A03, A04 on Dovecot, A05, A24, A29) has evidence on Linux only. No desktop screens (they are M5) |
+| M3 Restore and migration via archive | Engine and command line done | See "M3 in detail" below. The tests that need no mail server passed in CI on Linux, Windows and macOS; the Dovecot half of the gate (A03, A04, A05) has evidence on Linux only. No desktop screens (they are M5) |
 | M4 Resilience and reruns | Not started | |
 | M5 Direct mode, full UI, OAuth | Not started | |
 | M6 Release candidate | Not started | |
@@ -208,7 +208,7 @@ Measured on the development machine (Linux x64 virtual machine, debug build, loo
 
 Open in M3:
 
-- [ ] **Windows and macOS.** Nothing of M3 has run there. The tests against the tests' own servers are expected to run on both and have not.
+- [ ] **Windows and macOS: tests only.** CI run [50665855212](https://github.com/markcastle/mailsave/actions/runs/50665855212) on commit `2e56b0f` ran `cargo test --workspace` on `windows-latest` and `macos-latest` with 0 failures. That includes the restore engine and use-case tests and the eight end-to-end tests of `mailsave restore` and `mailsave migrate` against the tests' own IMAP servers (A24, A29, the lost answer, the refused message). Not run there: anything against Dovecot (A03, A04, A05 are Linux only), and the program used by a person at a Windows or macOS terminal.
 - [ ] **One server product.** Dovecot 2.3.21 only. No Microsoft 365 (so A04's second half, V3 on a rewriting server, has evidence only from Dovecot's NUL rewrite and from an in-memory account that rewrites), no Gmail, no real server without `UIDPLUS`, with a quota, with `APPENDLIMIT`, or with `.` as its separator. Those paths are tested against the in-memory account and the tests' own server.
 - [ ] **Equivalence signature v1 is the specification's proposal, implemented.** VF-3 says the final definition comes from spike 3 (Microsoft 365), which is still open. It does not include the body text, so "equivalent" does not prove the body is unchanged; the report says "equivalent is not exact".
 - [ ] **A restore job cannot be continued in place.** `mailsave jobs resume` refuses a restore job and says to run the restore again, which is safe and finds everything by content. Resume, pause as a state of its own, and reconciliation inside the same run are M4.
@@ -242,7 +242,7 @@ Where the specification is underspecified for M3, and what was built:
 - [x] Create the GitHub repository and push. CI runs on every push. Release and rollback are still unproven.
 - [ ] Generate the updater signing key and put the public half in `src-tauri/tauri.conf.json` and `crates/mailsave-update/src/signature.rs` (steps in [developing.md](developing.md)). Until then nothing can be released and `mailsave update` refuses to install.
 - [ ] First pre-release, then a second one that the first finds and installs (acceptance test A32).
-- [ ] Run the test suite on Windows and macOS. macOS passed on the first CI run (19 Dec 2026). Windows found a real bug in the journal writer, now fixed; a full green Windows run is still to come. Everything added for M1 since then is untested on both.
+- [ ] Run the test suite on Windows and macOS. macOS passed on the first CI run (19 Dec 2026). Windows found a real bug in the journal writer, now fixed; the first full green run of `cargo test --workspace` on Windows and macOS recorded on this page is CI run [50665855212](https://github.com/markcastle/mailsave/actions/runs/50665855212) on commit `2e56b0f` (20 Dec 2026). The tests that need a real server, a real keyring or a real window still run on Linux only.
 - [ ] Prove the vendored OpenSSL build on Windows (static C runtime) and macOS (universal). The CI job is in `spikes/legacy-tls/ci/`.
 - [ ] Spike 3, rewrite behaviour against Microsoft 365: needs a test mailbox and an Entra app registration.
 - [x] Spike 4, keyring backends: [ADR 0003](adr/0003-credential-storage.md). Linux measured; Windows and macOS still to be run in CI.
@@ -272,7 +272,7 @@ Decided on 19 December 2026:
 
 ## Acceptance tests
 
-None of A01 to A34 has been run on all three platforms. What has evidence today, all on Linux x64:
+No acceptance test that needs a real mail server has been run on Windows or macOS. What has evidence today, on Linux x64 unless a row says otherwise:
 
 | Test | Evidence | Layer | Not covered |
 |---|---|---|---|
@@ -303,7 +303,7 @@ M1's gate is "A01, A25 to A27, A13 subset, source audit". Each has evidence at t
 
 M2's gate is "A02, A07, A23, A30". Each has evidence at the engine and command-line layers on Linux, against Dovecot where a real server matters. A25 and A26 say "backup succeeds" on a TLS 1.0 server and on a server without encryption. Both now have evidence: every Dovecot backup above ran on the Plaintext profile, and the real program completed a backup over TLS 1.0 after opting in to Legacy TLS, with the profile, the negotiated version and the password advice in its report (against the tests' own TLS 1.0 server, whose one folder is empty, so that run proves the journey and not volume). The gate is not met in full until the tests have run on Windows and macOS.
 
-M3's gate is "A03, A04 (Dovecot), A05, A24, A29". A03, A04 and A05 passed through the real program against Dovecot 2.3.21, with both sides read by raw IMAP and the commands read from the server's logs. A24 passed at the mapping layer and through the real program against the tests' own server. A29 now covers restore and migrate. All of it on Linux x64 only, and against one server product: the gate is not met in full until the tests have run on Windows and macOS.
+M3's gate is "A03, A04 (Dovecot), A05, A24, A29". A03, A04 and A05 passed through the real program against Dovecot 2.3.21, with both sides read by raw IMAP and the commands read from the server's logs. A24 passed at the mapping layer and through the real program against the tests' own server. A29 now covers restore and migrate. A24, A29 and the engine tests also passed in CI on Windows and macOS (CI run [50665855212](https://github.com/markcastle/mailsave/actions/runs/50665855212) on commit `2e56b0f`); A03, A04 and A05 need a real server and have run on Linux only, against one server product.
 
 ## Check results
 
@@ -324,7 +324,7 @@ Run on 20 December 2026, Linux x64, at the end of M3 (debug builds with `CARGO_P
 
 Files under 90% line coverage now: `mailsave-core/src/restore/engine.rs` (81%: what is left is mostly the paths for a destination folder replaced in the middle of a run, a message that comes back as neither exact nor equivalent, and failures of MailSave's own database between two steps), `restore/migration.rs` (84%), `restore/planner.rs` and `restore/service.rs` (89%), `imap/destination.rs` (87%), `mailsave-cli/src/restore.rs` (86%), and from before M3 `mailsave-cli/src/backup.rs`, `show.rs`, `accounts.rs`, `terminal.rs`, `mailsave-core/src/backup/engine.rs` and `mailsave-update/src/install.rs`.
 
-The new CI step (restore and migration against Dovecot in the `mail-server` job) has not run on GitHub yet.
+On GitHub, CI run [50665855212](https://github.com/markcastle/mailsave/actions/runs/50665855212) on commit `2e56b0f` passed every job: lint, `cargo test --workspace` on `ubuntu-22.04`, `windows-latest` and `macos-latest`, coverage, the `mail-server` job (which now includes the restore and migration tests against Dovecot), the screens job, the release tooling tests and the dependency audit. The installer jobs do not run on pull requests and were skipped.
 
 ### At the end of M2's desktop work
 
