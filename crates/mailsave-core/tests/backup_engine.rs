@@ -78,7 +78,7 @@ fn small_mailbox() -> Mailbox {
             MemFolder::new("Projects/2026").with(vec![duplicate.clone(), duplicate]),
             MemFolder::new("Empty"),
         ],
-        ignores_peek: false,
+        ..Mailbox::default()
     }
 }
 

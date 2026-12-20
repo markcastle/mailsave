@@ -136,6 +136,7 @@ pub fn classify_imap(error: &ImapError) -> FailureClass {
         | ImapError::NotAuthenticated
         | ImapError::NoFolderExamined
         | ImapError::ForbiddenOnSource { .. }
+        | ImapError::ForbiddenOnDestination { .. }
         | ImapError::MessageUnavailable { .. }
         | ImapError::MessageTooLarge { .. }
         | ImapError::Protocol { .. } => FailureClass::Protocol,

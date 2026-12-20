@@ -61,7 +61,7 @@ use imap_types::response::{
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::time::Instant;
 
-use super::audit::{CommandAudit, is_source_safe};
+use super::audit::{CommandAudit, is_destination_safe, is_source_safe};
 use super::error::{ImapError, TimeoutKind, server_text};
 use super::options::{GreetingMode, SessionOptions};
 use super::quirk::{Quirk, QuirkLog};
@@ -69,6 +69,9 @@ use super::transcript::{Transcript, excerpt};
 
 /// Size of the buffer one read from the stream fills.
 const READ_BUFFER_BYTES: usize = 64 * 1024;
+
+/// How many bytes are handed to the stream in one write.
+const WRITE_PIECE_BYTES: usize = 64 * 1024;
 
 /// How many bytes of an over-long response are kept to describe it.
 const OVERSIZED_PREFIX_BYTES: usize = 512;
@@ -99,7 +102,8 @@ pub(crate) enum Wait {
     /// For listings whose length grows with the mailbox.
     ListingIdle,
     /// The server may not stay silent for longer than the body idle
-    /// timeout. For fetching a message.
+    /// timeout, and may not take longer than that to accept the next piece
+    /// of an upload. For fetching and for appending a message.
     BodyIdle,
 }
 
@@ -232,6 +236,17 @@ enum Step {
     Oversized(Vec<u8>),
 }
 
+/// What a connection is used for, which decides the commands it may send.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Role {
+    /// Not yet a session: greeting, capabilities, sign-in.
+    Connecting,
+    /// A source mailbox: reading commands only (IM-11).
+    Source,
+    /// A destination mailbox: reading commands, `CREATE` and `APPEND`.
+    Destination,
+}
+
 /// One connection and the state machine that speaks IMAP on it.
 pub(crate) struct Driver {
     stream: Box<dyn ImapStream>,
@@ -242,8 +257,8 @@ pub(crate) struct Driver {
     audit: CommandAudit,
     transcript: Option<Transcript>,
     quirks: QuirkLog,
-    /// True once the session is a source session: only reading commands.
-    source_only: bool,
+    /// Which commands the session may send.
+    role: Role,
     /// True while a sign-in command is being sent: nothing it writes goes
     /// to the transcript.
     mute_sent: bool,
@@ -257,7 +272,7 @@ impl std::fmt::Debug for Driver {
         // state machine may hold a queued sign-in command.
         f.debug_struct("Driver")
             .field("next_tag", &self.next_tag)
-            .field("source_only", &self.source_only)
+            .field("role", &self.role)
             .field("broken", &self.broken)
             .finish_non_exhaustive()
     }
@@ -279,7 +294,7 @@ impl Driver {
             options,
             audit: CommandAudit::default(),
             quirks: QuirkLog::default(),
-            source_only: false,
+            role: Role::Connecting,
             mute_sent: false,
             broken: false,
             last_activity: Instant::now(),
@@ -308,7 +323,13 @@ impl Driver {
 
     /// From now on, refuse every command a source session must not send.
     pub(crate) fn restrict_to_source_commands(&mut self) {
-        self.source_only = true;
+        self.role = Role::Source;
+    }
+
+    /// From now on, refuse every command a destination session must not
+    /// send: everything but reading, `CREATE` and `APPEND`.
+    pub(crate) fn restrict_to_destination_commands(&mut self) {
+        self.role = Role::Destination;
     }
 
     /// Time since the last command finished (or since the connection was
@@ -498,10 +519,16 @@ impl Driver {
         if self.broken {
             return Err(ImapError::SessionUnusable);
         }
-        if self.source_only && (!is_source_safe(verb) || marks_seen) {
-            return Err(ImapError::ForbiddenOnSource { verb });
+        match self.role {
+            Role::Connecting => Ok(()),
+            Role::Source if !is_source_safe(verb) || marks_seen => Err(ImapError::ForbiddenOnSource { verb }),
+            // A fetch that would mark a message as read changes a message
+            // the app may not have created, so a destination refuses it too.
+            Role::Destination if !is_destination_safe(verb) || marks_seen => {
+                Err(ImapError::ForbiddenOnDestination { verb })
+            }
+            Role::Source | Role::Destination => Ok(()),
         }
-        Ok(())
     }
 
     fn new_tag(&mut self) -> String {
@@ -712,27 +739,34 @@ impl Driver {
         {
             transcript.sent(bytes);
         }
-        let Some(allowance) = deadline.allowance() else {
-            self.broken = true;
-            return Err(deadline.timeout_error(during));
-        };
-        let stream = &mut self.stream;
-        let outcome = tokio::time::timeout(allowance, async {
-            stream.write_all(bytes).await?;
-            stream.flush().await
-        })
-        .await;
-        match outcome {
-            Ok(Ok(())) => Ok(()),
-            Ok(Err(source)) => {
+        // Written a piece at a time, each piece under the deadline's
+        // allowance: for an idle deadline that bounds the time the server
+        // may take to accept the next piece, not the whole upload, so a
+        // large message on a slow line is not cut off while it is moving.
+        for piece in bytes.chunks(WRITE_PIECE_BYTES) {
+            let Some(allowance) = deadline.allowance() else {
                 self.broken = true;
-                Err(ImapError::Io { during, source })
-            }
-            Err(_) => {
-                self.broken = true;
-                Err(deadline.timeout_error(during))
+                return Err(deadline.timeout_error(during));
+            };
+            let stream = &mut self.stream;
+            let outcome = tokio::time::timeout(allowance, async {
+                stream.write_all(piece).await?;
+                stream.flush().await
+            })
+            .await;
+            match outcome {
+                Ok(Ok(())) => {}
+                Ok(Err(source)) => {
+                    self.broken = true;
+                    return Err(ImapError::Io { during, source });
+                }
+                Err(_) => {
+                    self.broken = true;
+                    return Err(deadline.timeout_error(during));
+                }
             }
         }
+        Ok(())
     }
 
     async fn read(&mut self, deadline: &Deadline, during: &'static str) -> Result<(), ImapError> {

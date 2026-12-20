@@ -13,7 +13,7 @@ use tokio::time::timeout;
 use crate::accounts::{Account, AccountServiceError, ConnectionPhase};
 use crate::credentials::Secret;
 use crate::imap::{
-    Credentials, GreetingMode, ImapConnection, MechanismChoice, ReadOnlySession, SessionOptions,
+    Credentials, DestinationSession, GreetingMode, ImapConnection, MechanismChoice, ReadOnlySession, SessionOptions,
     session::{Greeting, SignIn},
 };
 use crate::security::{SecurityProfile, TlsWrapping, Transport};
@@ -70,11 +70,13 @@ impl std::fmt::Debug for Secured {
     }
 }
 
-/// A signed-in session that can only read, and how it was reached.
+/// A signed-in session and how it was reached. The session can only read
+/// unless it was asked for as a destination
+/// ([`Connector::sign_in_destination`]).
 #[derive(Debug)]
-pub struct SignedIn {
+pub struct SignedIn<S = ReadOnlySession> {
     /// The session. It refuses every command that could change the mailbox.
-    pub session: ReadOnlySession,
+    pub session: S,
     /// The security the connection uses, for plans and reports (SEC-5).
     pub negotiated: Negotiated,
     /// The address that accepted the connection.
@@ -236,6 +238,43 @@ impl<'a, N: Network> Connector<'a, N> {
     where
         F: FnOnce() -> Result<Secret, AccountServiceError>,
     {
+        self.sign_in_as(account, secret, ImapConnection::into_read_only_session)
+            .await
+    }
+
+    /// Every phase up to and including sign-in, for an account that mail
+    /// is restored or migrated **to**: a session that can read, create
+    /// folders and append messages, and nothing else (IM-11).
+    ///
+    /// Everything else is as [`Connector::sign_in`]: one attempt, with the
+    /// account's own security profile.
+    ///
+    /// # Errors
+    ///
+    /// As [`Connector::sign_in`].
+    pub async fn sign_in_destination<F>(
+        &self,
+        account: &Account,
+        secret: F,
+    ) -> Result<SignedIn<DestinationSession>, ConnectionFailure>
+    where
+        F: FnOnce() -> Result<Secret, AccountServiceError>,
+    {
+        self.sign_in_as(account, secret, ImapConnection::into_destination_session)
+            .await
+    }
+
+    /// The phases up to sign-in, then `into_session` decides what the
+    /// signed-in connection may be used for.
+    async fn sign_in_as<F, S>(
+        &self,
+        account: &Account,
+        secret: F,
+        into_session: fn(ImapConnection) -> Result<S, crate::imap::ImapError>,
+    ) -> Result<SignedIn<S>, ConnectionFailure>
+    where
+        F: FnOnce() -> Result<Secret, AccountServiceError>,
+    {
         let Secured {
             stream,
             negotiated,
@@ -303,9 +342,7 @@ impl<'a, N: Network> Connector<'a, N> {
             }
         };
         drop(secret);
-        let session = connection
-            .into_read_only_session()
-            .map_err(|error| stopped(ConnectionCause::Imap(error)))?;
+        let session = into_session(connection).map_err(|error| stopped(ConnectionCause::Imap(error)))?;
         Ok(SignedIn {
             session,
             negotiated,

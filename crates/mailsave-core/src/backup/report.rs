@@ -422,7 +422,7 @@ impl BackupReport {
 }
 
 /// One text field of a CSV row.
-fn csv_text(text: &str) -> String {
+pub(crate) fn csv_text(text: &str) -> String {
     let guarded = if text.starts_with(['=', '+', '-', '@', '\t', '\r']) {
         format!("'{text}")
     } else {

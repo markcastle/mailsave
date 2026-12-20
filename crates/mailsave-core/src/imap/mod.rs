@@ -5,10 +5,14 @@
 //! folder, a message's metadata, a message's bytes) through the
 //! [`MailboxReader`] trait and never sees the protocol.
 //!
-//! This milestone has the reading side only: sign in, list folders, take a
-//! folder's inventory, fetch a message. Writing to a destination (`CREATE`,
-//! `APPEND`, flag changes) is a later milestone and will be a second trait
-//! and a second session type next to the ones here.
+//! There are two sides. Reading: sign in, list folders, take a folder's
+//! inventory, fetch a message ([`MailboxReader`]). Writing to a
+//! destination: create a folder and append a message, and nothing else
+//! ([`MailboxWriter`], on a [`DestinationSession`]). A destination session
+//! is a second type on purpose: the session a backup reads a source with
+//! has no way to write, and the one a restore writes with can only send
+//! reading commands, `CREATE` and `APPEND`. Changing flags is a later
+//! milestone.
 //!
 //! # How a session works
 //!
@@ -82,7 +86,7 @@
 //! | Special-use roles, with `XLIST` and well-known names as fallbacks | [`folders`] |
 //! | Internal dates and their fallbacks | [`date`] |
 //! | Sign-in mechanisms and their rules | [`auth`] |
-//! | The command audit and the read-only rule for source mailboxes | [`audit`], `driver` |
+//! | The command audit, the read-only rule for source mailboxes and the read, create and append rule for destinations | [`audit`], `driver` |
 //! | The scrubbed diagnostic transcript and safe excerpts | [`transcript`] |
 //!
 //! `STARTTLS` and the TLS backends are the sibling `tls` module's job; this
@@ -165,6 +169,7 @@ pub mod audit;
 pub mod auth;
 pub mod capability;
 pub mod date;
+pub mod destination;
 mod driver;
 pub mod error;
 pub mod folders;
@@ -176,16 +181,20 @@ pub mod reader;
 pub mod session;
 pub mod transcript;
 pub mod utf7;
+pub mod writer;
 
 /// The scripted fake server, shared with the integration tests.
 #[cfg(test)]
 #[path = "../../tests/common/imap_fake.rs"]
 pub(crate) mod fake_server;
 
-pub use audit::{AuditEntry, CommandAudit, SOURCE_SAFE_VERBS, is_source_safe};
+pub use audit::{
+    AuditEntry, CommandAudit, DESTINATION_WRITE_VERBS, SOURCE_SAFE_VERBS, is_destination_safe, is_source_safe,
+};
 pub use auth::{AuthMechanism, Credentials, MechanismChoice, choose_mechanism};
 pub use capability::Capabilities;
 pub use date::{ServerDate, resolve_internal_date};
+pub use destination::DestinationSession;
 pub use driver::ImapStream;
 pub use error::{FailureScope, ImapError, MessageProblem, TimeoutKind};
 pub use folders::{
@@ -200,3 +209,6 @@ pub use reader::{
 };
 pub use session::{Greeting, ImapConnection, ReadOnlySession, SignIn};
 pub use transcript::{Direction, Transcript, TranscriptLine};
+pub use writer::{
+    AppendOutcome, AppendRefusal, AssignedUid, CreateOutcome, MailboxWriter, NewMessage, outcome_unknown,
+};

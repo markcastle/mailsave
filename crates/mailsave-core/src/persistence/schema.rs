@@ -52,7 +52,7 @@ use crate::clock::Timestamp;
 pub const SCHEMA_MAJOR: u32 = 1;
 
 /// The newest schema version (number of migrations) this build creates.
-pub const LATEST_SCHEMA_VERSION: u32 = 3;
+pub const LATEST_SCHEMA_VERSION: u32 = 4;
 
 /// Version 1: the database's identity and saved accounts (milestone M1).
 const MIGRATION_1: &str = r"
@@ -153,7 +153,71 @@ CREATE TABLE job_folders (
 ) STRICT;
 ";
 
-const MIGRATIONS: &[&str] = &[MIGRATION_1, MIGRATION_2, MIGRATION_3];
+/// Version 4: per-message state for restore and migration (milestone M3,
+/// specification 9.5 and section 11).
+///
+/// `job_items` holds what one job did with one archived message; a row is
+/// written before the `APPEND` it describes. `transfer_mappings` holds
+/// where each archived message now lives at a destination, across jobs.
+/// See `persistence::transfers` for the states and the reasoning.
+///
+/// The two unique constraints of `transfer_mappings` are ID-2: one place
+/// per occurrence and destination folder (the primary key), and one
+/// occurrence per destination message within a source-to-destination
+/// relationship.
+const MIGRATION_4: &str = r"
+CREATE TABLE job_items (
+    id                   INTEGER PRIMARY KEY,
+    job_id               TEXT    NOT NULL REFERENCES jobs (id) ON DELETE CASCADE,
+    folder_ordinal       INTEGER NOT NULL,
+    source_folder        BLOB    NOT NULL,
+    source_uid_validity  INTEGER NOT NULL,
+    source_local_uid     INTEGER NOT NULL,
+    object_hash          TEXT    NOT NULL,
+    byte_length          INTEGER NOT NULL,
+    state                TEXT    NOT NULL,
+    destination_folder   BLOB    NOT NULL,
+    destination_epoch    INTEGER,
+    destination_uid      INTEGER,
+    boundary_uid         INTEGER,
+    attempt_id           TEXT,
+    attempts             INTEGER NOT NULL DEFAULT 0,
+    verification_level   INTEGER,
+    error_code           TEXT,
+    error_message        TEXT,
+    created_at           TEXT    NOT NULL,
+    updated_at           TEXT    NOT NULL,
+    UNIQUE (job_id, source_folder, source_uid_validity, source_local_uid)
+) STRICT;
+
+CREATE INDEX job_items_by_state ON job_items (job_id, state);
+
+CREATE TABLE transfer_mappings (
+    archive_id              TEXT    NOT NULL,
+    source_account_id       TEXT    NOT NULL,
+    source_folder           BLOB    NOT NULL,
+    source_uid_validity     INTEGER NOT NULL,
+    source_local_uid        INTEGER NOT NULL,
+    destination_account_id  TEXT    NOT NULL,
+    destination_folder      BLOB    NOT NULL,
+    destination_epoch       INTEGER NOT NULL,
+    destination_uid         INTEGER NOT NULL,
+    object_hash             TEXT    NOT NULL,
+    origin                  TEXT    NOT NULL,
+    flags_set               TEXT,
+    verification_level      INTEGER NOT NULL DEFAULT 0,
+    verified_at             TEXT,
+    job_id                  TEXT    NOT NULL,
+    created_at              TEXT    NOT NULL,
+    updated_at              TEXT    NOT NULL,
+    PRIMARY KEY (archive_id, source_account_id, source_folder, source_uid_validity, source_local_uid,
+                 destination_account_id, destination_folder),
+    UNIQUE (archive_id, source_account_id, destination_account_id, destination_folder, destination_epoch,
+            destination_uid)
+) STRICT;
+";
+
+const MIGRATIONS: &[&str] = &[MIGRATION_1, MIGRATION_2, MIGRATION_3, MIGRATION_4];
 
 /// The tables and columns this build reads and writes.
 const REQUIRED_COLUMNS: &[(&str, &[&str])] = &[
@@ -225,6 +289,53 @@ const REQUIRED_COLUMNS: &[(&str, &[&str])] = &[
             "skipped",
             "bytes_stored",
             "error",
+            "updated_at",
+        ],
+    ),
+    (
+        "job_items",
+        &[
+            "id",
+            "job_id",
+            "folder_ordinal",
+            "source_folder",
+            "source_uid_validity",
+            "source_local_uid",
+            "object_hash",
+            "byte_length",
+            "state",
+            "destination_folder",
+            "destination_epoch",
+            "destination_uid",
+            "boundary_uid",
+            "attempt_id",
+            "attempts",
+            "verification_level",
+            "error_code",
+            "error_message",
+            "created_at",
+            "updated_at",
+        ],
+    ),
+    (
+        "transfer_mappings",
+        &[
+            "archive_id",
+            "source_account_id",
+            "source_folder",
+            "source_uid_validity",
+            "source_local_uid",
+            "destination_account_id",
+            "destination_folder",
+            "destination_epoch",
+            "destination_uid",
+            "object_hash",
+            "origin",
+            "flags_set",
+            "verification_level",
+            "verified_at",
+            "job_id",
+            "created_at",
             "updated_at",
         ],
     ),

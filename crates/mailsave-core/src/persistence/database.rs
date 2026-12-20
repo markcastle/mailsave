@@ -47,6 +47,7 @@ use super::jobs::JobStore;
 use super::location::{DATABASE_FILE, create_private_file, ensure_private_dir};
 use super::schema::{self, Found};
 use super::settings::SettingsStore;
+use super::transfers::TransferStore;
 use crate::clock::{Clock, Timestamp};
 
 /// How long to wait for another connection's lock before failing.
@@ -150,6 +151,12 @@ impl AppDatabase {
     #[must_use]
     pub fn jobs(&self) -> JobStore<'_> {
         JobStore::new(self)
+    }
+
+    /// The per-message records of restore and migration jobs.
+    #[must_use]
+    pub fn transfers(&self) -> TransferStore<'_> {
+        TransferStore::new(self)
     }
 
     pub(crate) fn conn(&self) -> &Connection {

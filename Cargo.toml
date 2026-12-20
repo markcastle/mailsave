@@ -75,6 +75,18 @@ imap-codec = { version = "=2.0.0-alpha.10", default-features = false }
 imap-types = { version = "=2.0.0-alpha.8", default-features = false }
 # MD5 for the CRAM-MD5 sign-in mechanism only (RFC 2195, specification SEC-8).
 md-5 = "0.11"
+# The date and time type the IMAP library wants for the internal date of an
+# APPEND (mailsave-core's destination session). Already in the build through
+# imap-types; named here only to construct that one value.
+chrono = { version = "0.4", default-features = false }
+# Reads a message's headers and MIME parts for the equivalence signature
+# (specification VF-3), on a copy: stored bytes are never changed by it.
+# No required dependencies. Apache-2.0 OR MIT.
+mail-parser = { version = "0.11", default-features = false }
+# Tells two folder names apart that look the same but are spelled with
+# different Unicode sequences, before a restore maps them onto one
+# destination folder (acceptance test A24). MIT OR Apache-2.0.
+unicode-normalization = "0.1"
 # Named only for its compile-time level cap. imap-next writes every protocol
 # fragment, passwords and message bodies included, as TRACE events. The
 # `max_level_debug` features remove TRACE events from every crate in any

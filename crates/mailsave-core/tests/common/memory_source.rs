@@ -27,8 +27,9 @@ use mailsave_core::clock::Timestamp;
 use mailsave_core::connection::{CommandCount, CommandReport};
 use mailsave_core::ids::{SourceEpoch, SourceUid};
 use mailsave_core::imap::{
-    Capabilities, ExaminedFolder, FetchedMessage, FolderListing, FolderRole, FolderStatus, ImapError, MailboxReader,
-    MessageMetadata, MessageProblem, NameEncoding, NamespaceKind, QuirkReport, RemoteFolder, RoleSource, ServerDate,
+    AppendOutcome, AppendRefusal, AssignedUid, Capabilities, CreateOutcome, ExaminedFolder, FetchedMessage,
+    FolderListing, FolderRole, FolderStatus, ImapError, MailboxReader, MailboxWriter, MessageMetadata, MessageProblem,
+    NameEncoding, NamespaceKind, NewMessage, QuirkReport, RemoteFolder, RoleSource, ServerDate,
 };
 
 pub fn uid(n: u32) -> SourceUid {
@@ -104,6 +105,16 @@ pub struct Mailbox {
     /// When set, fetching a message body marks it `\Seen`, as a server
     /// that ignores `PEEK` does.
     pub ignores_peek: bool,
+    /// When set, an `APPEND` is answered without `APPENDUID`.
+    pub no_uidplus: bool,
+    /// When set, the server stores every appended message with an extra
+    /// header line in front, as a server that converts mail does: the
+    /// bytes and the size change, the content does not.
+    pub rewrites: bool,
+    /// When set, the server drops keywords and keeps system flags only.
+    pub drops_keywords: bool,
+    /// The most bytes all messages together may take.
+    pub quota_bytes: Option<u64>,
 }
 
 impl Mailbox {
@@ -126,6 +137,10 @@ pub enum Call {
     Body(u32),
     Keepalive,
     Logout,
+    Status(Vec<u8>),
+    Create(Vec<u8>),
+    /// An append to a folder, with the hash of the bytes sent.
+    Append(Vec<u8>, usize),
 }
 
 impl Call {
@@ -137,6 +152,9 @@ impl Call {
             Call::ListUids | Call::Metadata(_) | Call::Body(_) => "UID FETCH",
             Call::Keepalive => "NOOP",
             Call::Logout => "LOGOUT",
+            Call::Status(_) => "STATUS",
+            Call::Create(_) => "CREATE",
+            Call::Append(..) => "APPEND",
         }
     }
 }
@@ -147,6 +165,9 @@ pub enum Reply {
     Proceed,
     /// Fail it with this error. A session-level error also kills the session.
     Fail(ImapError),
+    /// Do what the call asks, then fail it with this error: the server
+    /// acted, the answer never arrived.
+    FailAfter(ImapError),
     /// Never answer: the call hangs until it is dropped.
     Hang,
     /// For [`Call::Connect`] only: refuse the connection.
@@ -238,7 +259,7 @@ impl SourceConnector for MemorySource {
     async fn connect(&mut self) -> Result<SourceConnection<MemorySession>, ConnectProblem> {
         match self.ask(Call::Connect) {
             Reply::Refuse(problem) => return Err(problem),
-            Reply::Fail(error) => {
+            Reply::Fail(error) | Reply::FailAfter(error) => {
                 return Err(ConnectProblem {
                     class: FailureClass::Network,
                     code: "connection_lost".into(),
@@ -289,9 +310,11 @@ impl MemorySession {
             return Err(ImapError::SessionUnusable);
         }
         self.verbs.push(call.verb());
+        let mut after = None;
         match self.source.ask(call) {
             Reply::Proceed | Reply::Refuse(_) => {}
             Reply::Hang => std::future::pending::<()>().await,
+            Reply::FailAfter(error) => after = Some(error),
             Reply::Fail(error) => {
                 if error.scope() == mailsave_core::imap::FailureScope::Session {
                     self.dead = true;
@@ -299,9 +322,20 @@ impl MemorySession {
                 return Err(error);
             }
         }
-        let mut shared = self.source.0.lock().unwrap();
-        let limit = shared.max_message_bytes;
-        answer(&mut shared.mailbox, self.open.as_deref(), limit)
+        let answered = {
+            let mut shared = self.source.0.lock().unwrap();
+            let limit = shared.max_message_bytes;
+            answer(&mut shared.mailbox, self.open.as_deref(), limit)
+        };
+        match after {
+            None => answered,
+            Some(error) => {
+                if error.scope() == mailsave_core::imap::FailureScope::Session {
+                    self.dead = true;
+                }
+                Err(error)
+            }
+        }
     }
 }
 
@@ -384,12 +418,17 @@ impl MailboxReader for MemorySession {
         Ok(examined)
     }
 
-    async fn folder_status(&mut self, _folder: &FolderWireName) -> Result<FolderStatus, ImapError> {
-        Ok(FolderStatus {
-            messages: None,
-            uid_next: None,
-            uid_validity: None,
+    async fn folder_status(&mut self, folder: &FolderWireName) -> Result<FolderStatus, ImapError> {
+        let name = folder.as_bytes().to_vec();
+        self.call(Call::Status(name.clone()), |mailbox, _, _| {
+            let found = mailbox.folders.iter().find(|candidate| candidate.name == name);
+            Ok(FolderStatus {
+                messages: found.map(|folder| folder.messages.len() as u32),
+                uid_next: found.map(|folder| folder.next_uid),
+                uid_validity: found.and_then(|folder| folder.uid_validity.map(SourceEpoch::new)),
+            })
         })
+        .await
     }
 
     async fn list_uids(&mut self) -> Result<Vec<SourceUid>, ImapError> {
@@ -446,6 +485,80 @@ impl MailboxReader for MemorySession {
 
     fn take_quirks(&mut self) -> QuirkReport {
         QuirkReport::default()
+    }
+}
+
+impl MailboxWriter for MemorySession {
+    async fn create_folder(&mut self, folder: &FolderWireName) -> Result<CreateOutcome, ImapError> {
+        let name = folder.as_bytes().to_vec();
+        self.call(Call::Create(name.clone()), |mailbox, _, _| {
+            if mailbox.folders.iter().any(|existing| existing.name == name) {
+                return Ok(CreateOutcome::Refused {
+                    text: "[ALREADYEXISTS] Mailbox already exists".into(),
+                });
+            }
+            let mut created = MemFolder::new("");
+            created.name = name;
+            created.uid_validity = Some(2000 + mailbox.folders.len() as u32);
+            mailbox.folders.push(created);
+            Ok(CreateOutcome::Created)
+        })
+        .await
+    }
+
+    async fn append(&mut self, folder: &FolderWireName, message: &NewMessage<'_>) -> Result<AppendOutcome, ImapError> {
+        let name = folder.as_bytes().to_vec();
+        let bytes = message.bytes.to_vec();
+        let flags: Vec<String> = message.flags.iter().map(str::to_owned).collect();
+        let date = message.internal_date;
+        self.call(Call::Append(name.clone(), bytes.len()), |mailbox, _, _| {
+            let used: u64 = mailbox
+                .folders
+                .iter()
+                .flat_map(|folder| folder.messages.values())
+                .map(|message| message.bytes.len() as u64)
+                .sum();
+            if mailbox
+                .quota_bytes
+                .is_some_and(|quota| used + bytes.len() as u64 > quota)
+            {
+                return Ok(AppendOutcome::Refused {
+                    reason: AppendRefusal::OverQuota,
+                    text: "[OVERQUOTA] Quota exceeded".into(),
+                });
+            }
+            let (no_uidplus, rewrites, drops_keywords) = (mailbox.no_uidplus, mailbox.rewrites, mailbox.drops_keywords);
+            let Some(found) = mailbox.folders.iter_mut().find(|candidate| candidate.name == name) else {
+                return Ok(AppendOutcome::Refused {
+                    reason: AppendRefusal::FolderMissing,
+                    text: "[TRYCREATE] Mailbox doesn't exist".into(),
+                });
+            };
+            let stored = if rewrites {
+                [b"X-Rewritten-By: server\r\n".as_slice(), &bytes].concat()
+            } else {
+                bytes
+            };
+            let uid = found.add(MemMessage {
+                flags: flags
+                    .into_iter()
+                    .filter(|flag| !drops_keywords || flag.starts_with('\\'))
+                    .collect(),
+                date: date.map_or(ServerDate::Missing, ServerDate::Valid),
+                bytes: stored,
+                announced: None,
+            });
+            Ok(AppendOutcome::Stored {
+                assigned: match (no_uidplus, found.uid_validity) {
+                    (false, Some(validity)) => Some(AssignedUid {
+                        epoch: SourceEpoch::new(validity),
+                        uid: SourceUid::new(uid).unwrap(),
+                    }),
+                    _ => None,
+                },
+            })
+        })
+        .await
     }
 }
 

@@ -1,7 +1,8 @@
-//! Jobs: the record of each backup that was asked for, and what became of it.
+//! Jobs: the record of each backup or restore that was asked for, and what
+//! became of it.
 //!
 //! A job is one request to do work ("back up this account into that
-//! archive"). Its record lives in the application database, so it outlives
+//! archive", "restore that archive into this account"). Its record lives in the application database, so it outlives
 //! the program that ran it: after a crash the job is still there, marked as
 //! interrupted, and the person decides whether to continue it (J-4).
 //!
@@ -13,9 +14,9 @@
 //! that stores it, and the archive is the authority (DB-3): a job that
 //! resumes asks the archive what it has and fetches the rest. A second,
 //! separate list of message states could only disagree with it. ADR 0005
-//! has the reasoning. Restore and migration will need per-message rows
-//! (an `APPEND` has an outcome the archive cannot know); those tables
-//! arrive with them.
+//! has the reasoning. A restore does keep per-message rows, because an
+//! `APPEND` has an outcome that no archive can know: see
+//! [`crate::persistence::TransferStore`].
 //!
 //! # Parts
 //!
@@ -42,11 +43,16 @@ use crate::clock::Timestamp;
 use crate::ids::{AccountId, JobId};
 use crate::persistence::PersistenceError;
 
-/// What kind of work a job does. Backup is the only kind so far.
+/// What kind of work a job does.
+///
+/// A migration through an archive is not a kind of its own: it is a backup
+/// job followed by a restore job (specification section 7).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum JobKind {
     /// A mail account into an archive.
     Backup,
+    /// An archive into a mail account.
+    Restore,
 }
 
 impl JobKind {
@@ -55,13 +61,18 @@ impl JobKind {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Backup => "backup",
+            Self::Restore => "restore",
         }
     }
 
     /// Parses the identifier produced by [`JobKind::as_str`].
     #[must_use]
     pub fn parse(text: &str) -> Option<Self> {
-        (text == "backup").then_some(Self::Backup)
+        match text {
+            "backup" => Some(Self::Backup),
+            "restore" => Some(Self::Restore),
+            _ => None,
+        }
     }
 }
 
@@ -101,12 +112,14 @@ impl RequestedAction {
 pub struct NewJob {
     /// The kind of work.
     pub kind: JobKind,
-    /// The account the job reads from.
+    /// The mail account the job works with: the one a backup reads from,
+    /// or the one a restore writes to.
     pub account_id: AccountId,
     /// The account's display name when the job was created, so the job
     /// list still makes sense after the account is renamed or removed.
     pub account_name: String,
-    /// The archive directory the job writes to.
+    /// The archive directory: the one a backup writes to, or the one a
+    /// restore reads from.
     pub archive_path: String,
 }
 
@@ -195,7 +208,7 @@ pub struct JobFolderRecord {
 pub struct JobSummary {
     /// The job's ID.
     pub id: String,
-    /// `backup`.
+    /// `backup` or `restore`.
     pub kind: &'static str,
     /// The state, as one of the stable words of [`JobState::as_str`].
     pub state: JobState,
@@ -337,7 +350,8 @@ mod tests {
     #[test]
     fn identifiers_round_trip() {
         assert_eq!(JobKind::parse(JobKind::Backup.as_str()), Some(JobKind::Backup));
-        assert_eq!(JobKind::parse("restore"), None);
+        assert_eq!(JobKind::parse(JobKind::Restore.as_str()), Some(JobKind::Restore));
+        assert_eq!(JobKind::parse("migrate"), None);
         for action in [RequestedAction::Pause, RequestedAction::Cancel] {
             assert_eq!(RequestedAction::parse(action.as_str()), Some(action));
         }

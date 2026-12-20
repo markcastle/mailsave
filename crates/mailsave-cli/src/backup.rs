@@ -19,7 +19,7 @@ use mailsave_core::backup::{
     AccountConnector, BackupLimits, BackupOutcome, BackupPlan, BackupProgress, BackupRequest, FolderSelection,
     JobEvents, Runtime, ServiceError, StopSignal, SystemTime,
 };
-use mailsave_core::jobs::{JobRecord, JobState, JobSummary};
+use mailsave_core::jobs::{JobKind, JobRecord, JobState, JobSummary};
 
 use crate::World;
 use crate::accounts::resolve;
@@ -30,32 +30,40 @@ use crate::output::{Output, Reply};
 use crate::show;
 
 /// A value that cannot exist: the result of a future that never finishes.
-enum Never {}
+pub(crate) enum Never {}
 
 /// Asks for a pause on the first Ctrl-C and for an immediate stop on the
 /// second. Never returns, so it can run beside the work in a `select!`.
 async fn stop_requests(stop: StopSignal) -> Never {
+    stop_requests_saying(
+        stop,
+        "Pausing after the message being copied. The archive stays consistent. Press Ctrl-C again to stop \
+         without waiting for that message.",
+        "Stopping now. Everything stored so far is kept.",
+    )
+    .await
+}
+
+/// As [`stop_requests`], with the words for the job at hand.
+pub(crate) async fn stop_requests_saying(stop: StopSignal, first: &str, second: &str) -> Never {
     if tokio::signal::ctrl_c().await.is_err() {
         // No way to listen for Ctrl-C here: never ask for a stop.
         return std::future::pending::<Never>().await;
     }
     stop.request_pause();
-    eprintln!(
-        "\nPausing after the message being copied. The archive stays consistent. Press Ctrl-C again to stop \
-         without waiting for that message."
-    );
+    eprintln!("\n{first}");
     if tokio::signal::ctrl_c().await.is_ok() {
         stop.stop_now();
-        eprintln!("\nStopping now. Everything stored so far is kept.");
+        eprintln!("\n{second}");
     }
     std::future::pending::<Never>().await
 }
 
 /// Shows a job's progress in the terminal.
-struct Display<'o, 'w> {
-    output: &'o mut Output<'w>,
-    live: bool,
-    folders_done: u64,
+pub(crate) struct Display<'o, 'w> {
+    pub(crate) output: &'o mut Output<'w>,
+    pub(crate) live: bool,
+    pub(crate) folders_done: u64,
 }
 
 impl JobEvents for Display<'_, '_> {
@@ -98,7 +106,7 @@ impl JobEvents for Display<'_, '_> {
 }
 
 /// How a job's state maps to the exit codes (spec CLI-2).
-fn exit_for(state: JobState) -> Exit {
+pub(crate) fn exit_for(state: JobState) -> Exit {
     match state {
         JobState::Completed => Exit::Success,
         JobState::CompletedWithWarnings => Exit::Warnings,
@@ -108,7 +116,7 @@ fn exit_for(state: JobState) -> Exit {
 }
 
 /// The reply for a job that was worked on in this terminal.
-fn reply_for(outcome: &BackupOutcome) -> Reply {
+pub(crate) fn reply_for(outcome: &BackupOutcome) -> Reply {
     let job = &outcome.job;
     let text = match (&outcome.report, &job.error_message) {
         (Some(report), _) => show::report(report),
@@ -132,7 +140,7 @@ fn reply_for(outcome: &BackupOutcome) -> Reply {
     reply
 }
 
-fn service_error(error: &ServiceError) -> Reply {
+pub(crate) fn service_error(error: &ServiceError) -> Reply {
     Reply::failed(crate::capitalised(&format!("{error}.")))
 }
 
@@ -245,6 +253,14 @@ pub fn resume(world: &World<'_>, storage: &Storage, args: &ResumeArgs, output: &
         Ok(detail) => detail,
         Err(error) => return service_error(&error),
     };
+    if detail.job.kind == JobKind::Restore {
+        // Said before a password is asked for: there is nothing to sign in for.
+        return Reply::needs_attention(format!(
+            "Job {} is a restore, and a restore is finished by running the restore again: mailsave restore {} --to \
+             <account>. It looks for each message at the destination first and adds nothing twice.",
+            detail.job.id, detail.job.archive_path
+        ));
+    }
     let account = match account_of(world, storage, &detail.job) {
         Ok(account) => account,
         Err(reply) => return reply,

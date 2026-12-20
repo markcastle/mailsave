@@ -107,7 +107,7 @@ use super::source::SourceConnector;
 /// its program before it counts as abandoned.
 const ALIVE_WINDOW_SECONDS: i64 = 15;
 /// How often a planning job says it is alive.
-const HEARTBEAT: Duration = Duration::from_secs(2);
+pub(crate) const HEARTBEAT: Duration = Duration::from_secs(2);
 /// How long a backup waits for another program to finish creating the
 /// archive it is about to read.
 const CREATION_GRACE: Duration = Duration::from_secs(5);
@@ -276,6 +276,14 @@ pub fn settle_path(from: JobState, end: RunEnd) -> Vec<JobState> {
     }
 }
 
+/// How waiting for a turn ended.
+pub(crate) enum Turn {
+    /// The job is running and this program holds the application lock.
+    Go(AppLock),
+    /// A stop was asked for while the job waited; it is cancelled.
+    Cancelled(JobRecord),
+}
+
 /// The backup use case. See the module notes.
 pub struct BackupService<'a> {
     database: &'a AppDatabase,
@@ -325,6 +333,13 @@ impl<'a> BackupService<'a> {
     #[must_use]
     pub fn with_test_settings(mut self, archive_clock: fn() -> Box<dyn Clock>, queue_poll: Duration) -> Self {
         self.archive_clock = archive_clock;
+        self.queue_poll = queue_poll;
+        self
+    }
+
+    /// Sets how often a queued job looks whether it is its turn.
+    #[must_use]
+    pub(crate) fn with_queue_poll(mut self, queue_poll: Duration) -> Self {
         self.queue_poll = queue_poll;
         self
     }
@@ -623,6 +638,17 @@ impl<'a> BackupService<'a> {
         self.recover()?;
         let store = self.store();
         let record = store.get(job)?;
+        if record.kind != JobKind::Backup {
+            // A restore is finished by a new restore job, which looks at
+            // the destination first; continuing one in place is a later
+            // milestone, and a backup must never run on a restore's row.
+            return Err(ServiceError::WrongState {
+                id: job,
+                state: record.state.label(),
+                why: "it is a restore, and a restore is finished by running the restore again. \
+                      It looks for each message at the destination first and adds nothing twice",
+            });
+        }
         if !record.state.is_resumable() {
             return Err(ServiceError::WrongState {
                 id: job,
@@ -660,6 +686,61 @@ impl<'a> BackupService<'a> {
         }
     }
 
+    /// Queues job `id` and waits until it may run (J-1): jobs ahead in
+    /// the queue go first, then whoever gets the application lock runs.
+    /// Returns with the lock held and the job `running`, or with the job
+    /// `cancelled` if a stop was asked for while it waited.
+    ///
+    /// `told` hears every state change (with `None`) and how many jobs
+    /// are ahead (with `Some`), each after it is committed.
+    pub(crate) async fn take_turn<T: TimeSource>(
+        &self,
+        id: JobId,
+        time: &mut T,
+        stop: &StopSignal,
+        told_state: &mut dyn FnMut(&JobRecord, Option<u64>),
+    ) -> Result<Turn, ServiceError> {
+        let store = self.store();
+        let job = store.transition(id, JobState::Queued)?;
+        told_state(&job, None);
+
+        // J-1: wait for a turn. Jobs ahead in the queue whose program is
+        // still waiting go first; then whoever gets the lock runs.
+        let mut told: Option<u64> = None;
+        let lock = loop {
+            store.heartbeat(id)?;
+            let cancel_asked = store.requested(id)? == Some(RequestedAction::Cancel);
+            if cancel_asked || stop.requested() != StopRequest::None {
+                let job = store.transition(id, JobState::Cancelled)?;
+                told_state(&job, None);
+                return Ok(Turn::Cancelled(job));
+            }
+            let ahead = store.queued_ahead(id, self.alive_since())?;
+            if ahead == 0 {
+                match AppLock::try_acquire(&self.data_dir) {
+                    Ok(lock) => break lock,
+                    Err(PersistenceError::Locked { .. }) => {}
+                    Err(error) => return Err(error.into()),
+                }
+            }
+            if told != Some(ahead) {
+                told = Some(ahead);
+                told_state(&job, Some(ahead));
+            }
+            tokio::select! {
+                () = time.sleep(self.queue_poll) => {}
+                () = stop.stopped_now() => {}
+            }
+        };
+
+        // Holding the lock proves nothing else is running: whatever still
+        // claims to be was cut short (DB-2).
+        store.mark_interrupted(self.alive_since())?;
+        let job = store.transition(id, JobState::Running)?;
+        told_state(&job, None);
+        Ok(Turn::Go(lock))
+    }
+
     /// Queues the job, waits for the application lock, and runs it.
     async fn queue_and_run<C, T, E>(
         &self,
@@ -676,47 +757,22 @@ impl<'a> BackupService<'a> {
     {
         let store = self.store();
         let Runtime { connector, time, stop } = runtime;
-        let job = store.transition(id, JobState::Queued)?;
-        events.state(&job);
-
-        // J-1: wait for a turn. Jobs ahead in the queue whose program is
-        // still waiting go first; then whoever gets the lock runs.
-        let mut told: Option<u64> = None;
-        let lock = loop {
-            store.heartbeat(id)?;
-            let cancel_asked = store.requested(id)? == Some(RequestedAction::Cancel);
-            if cancel_asked || stop.requested() != StopRequest::None {
-                let job = store.transition(id, JobState::Cancelled)?;
-                events.state(&job);
+        let lock = match self
+            .take_turn(id, time, stop, &mut |job, ahead| match ahead {
+                None => events.state(job),
+                Some(ahead) => events.waiting(job, ahead),
+            })
+            .await?
+        {
+            Turn::Go(lock) => lock,
+            Turn::Cancelled(job) => {
                 return Ok(BackupOutcome {
                     job,
                     plan: Some(plan),
                     report: None,
                 });
             }
-            let ahead = store.queued_ahead(id, self.alive_since())?;
-            if ahead == 0 {
-                match AppLock::try_acquire(&self.data_dir) {
-                    Ok(lock) => break lock,
-                    Err(PersistenceError::Locked { .. }) => {}
-                    Err(error) => return Err(error.into()),
-                }
-            }
-            if told != Some(ahead) {
-                told = Some(ahead);
-                events.waiting(&job, ahead);
-            }
-            tokio::select! {
-                () = time.sleep(self.queue_poll) => {}
-                () = stop.stopped_now() => {}
-            }
         };
-
-        // Holding the lock proves nothing else is running: whatever still
-        // claims to be was cut short (DB-2).
-        store.mark_interrupted(self.alive_since())?;
-        let job = store.transition(id, JobState::Running)?;
-        events.state(&job);
 
         let archive_path = PathBuf::from(&plan.archive_path);
         let opened = match Self::existing_archive(&archive_path) {
@@ -744,12 +800,8 @@ impl<'a> BackupService<'a> {
         };
 
         let mut observer = JobObserver {
-            store: self.store(),
-            job: id,
-            stop,
+            tracker: JobTracker::new(self.store(), id, stop),
             events,
-            state: JobState::Running,
-            failure: None,
         };
         let done = run_backup(
             RunParts {
@@ -766,12 +818,8 @@ impl<'a> BackupService<'a> {
             archive,
         )
         .await;
-        let JobObserver {
-            state: reached,
-            failure: observer_failure,
-            events,
-            ..
-        } = observer;
+        let JobObserver { tracker, events } = observer;
+        let (reached, observer_failure) = (tracker.state, tracker.failure);
 
         // Close the archive so its directory can be copied (AF-8). A close
         // that fails loses nothing that was committed; it is reported.
@@ -896,6 +944,16 @@ impl<'a> BackupService<'a> {
         self.recover()?;
         let store = self.store();
         let job = store.find(reference)?;
+        if job.kind != JobKind::Backup {
+            // A restore's report has another shape; reading it as a
+            // backup's would only say "unreadable".
+            return Err(ServiceError::WrongState {
+                id: job.id,
+                state: job.state.label(),
+                why: "it is a restore, and this is where backup reports are read. \
+                      Its report is shown by: mailsave report <job>",
+            });
+        }
         if let Some(text) = store.summary(job.id)?
             // A resumed job that was then cut short has an older report;
             // the archive knows more about the newer run.
@@ -1087,7 +1145,7 @@ fn commands_of(used: &CommandsUsed) -> crate::connection::CommandReport {
 }
 
 /// True for the failures only a person can settle.
-fn needs_person(class: FailureClass) -> bool {
+pub(crate) fn needs_person(class: FailureClass) -> bool {
     matches!(
         class,
         FailureClass::Auth | FailureClass::Certificate | FailureClass::TlsVersion
@@ -1095,7 +1153,7 @@ fn needs_person(class: FailureClass) -> bool {
 }
 
 /// The text as a sentence: capital first letter, full stop at the end.
-fn sentence(text: &str) -> String {
+pub(crate) fn sentence(text: &str) -> String {
     let mut characters = text.trim().chars();
     let mut out: String = match characters.next() {
         Some(first) => first.to_uppercase().chain(characters).collect(),
@@ -1123,21 +1181,35 @@ fn check_archive_name(path: &Path) -> Result<(), BackupError> {
     }
 }
 
-/// Keeps the job record in step with a run.
-struct JobObserver<'s, E> {
-    store: JobStore<'s>,
-    job: JobId,
-    stop: &'s StopSignal,
-    events: &'s mut E,
-    /// The job's state as this observer last set it.
-    state: JobState,
+/// Keeps a job's record in step with a run, whatever kind of job it is.
+///
+/// Only the program that runs a job moves it between states (JB-1). A
+/// pause or cancel asked for by another program is read from the job
+/// record at each safe boundary and passed on to the run's stop signal.
+pub(crate) struct JobTracker<'s> {
+    pub(crate) store: JobStore<'s>,
+    pub(crate) job: JobId,
+    pub(crate) stop: &'s StopSignal,
+    /// The job's state as this tracker last set it.
+    pub(crate) state: JobState,
     /// The first failure of the job store, reported at the end. The
-    /// archive is the authority, so a run is not stopped for it.
-    failure: Option<String>,
+    /// run's own records are the authority, so a run is not stopped for
+    /// it.
+    pub(crate) failure: Option<String>,
 }
 
-impl<E: JobEvents> JobObserver<'_, E> {
-    fn keep<V>(&mut self, result: Result<V, JobError>) -> Option<V> {
+impl<'s> JobTracker<'s> {
+    pub(crate) fn new(store: JobStore<'s>, job: JobId, stop: &'s StopSignal) -> Self {
+        Self {
+            store,
+            job,
+            stop,
+            state: JobState::Running,
+            failure: None,
+        }
+    }
+
+    pub(crate) fn keep<V>(&mut self, result: Result<V, JobError>) -> Option<V> {
         match result {
             Ok(value) => Some(value),
             Err(error) => {
@@ -1147,13 +1219,39 @@ impl<E: JobEvents> JobObserver<'_, E> {
         }
     }
 
-    fn move_to(&mut self, next: JobState) {
+    /// Moves the job to `next`. Returns the record if that worked.
+    pub(crate) fn move_to(&mut self, next: JobState) -> Option<JobRecord> {
         let moved = self.store.transition(self.job, next);
-        if let Some(job) = self.keep(moved) {
-            self.state = next;
-            self.events.state(&job);
+        let job = self.keep(moved)?;
+        self.state = next;
+        Some(job)
+    }
+
+    /// Reads a stop request another program left in the job record,
+    /// passes it to the stop signal and, if the job is running, moves it
+    /// to `pausing` or `cancelling`. Returns the record if it moved.
+    pub(crate) fn at_boundary(&mut self) -> Option<JobRecord> {
+        let asked = self.store.requested(self.job);
+        match self.keep(asked).flatten() {
+            Some(RequestedAction::Pause) => self.stop.request_pause(),
+            Some(RequestedAction::Cancel) => self.stop.request_cancel(),
+            None => {}
+        }
+        if self.state != JobState::Running {
+            return None;
+        }
+        match self.stop.requested() {
+            StopRequest::None => None,
+            StopRequest::Pause => self.move_to(JobState::Pausing),
+            StopRequest::Cancel => self.move_to(JobState::Cancelling),
         }
     }
+}
+
+/// Forwards a backup run to the job record and to the caller's events.
+struct JobObserver<'s, E> {
+    tracker: JobTracker<'s>,
+    events: &'s mut E,
 }
 
 impl<E: JobEvents> RunObserver for JobObserver<'_, E> {
@@ -1164,7 +1262,7 @@ impl<E: JobEvents> RunObserver for JobObserver<'_, E> {
     fn folder_finished(&mut self, ordinal: usize, folder: &FolderReport) {
         let counts = &folder.counts;
         let record = JobFolderRecord {
-            job_id: self.job,
+            job_id: self.tracker.job,
             ordinal: u32::try_from(ordinal).unwrap_or(u32::MAX),
             wire_name: crate::hex::decode(&folder.wire_name_hex).unwrap_or_default(),
             display_name: folder.display_name.clone(),
@@ -1183,35 +1281,27 @@ impl<E: JobEvents> RunObserver for JobObserver<'_, E> {
             },
             error: folder.error.clone(),
         };
-        let saved = self.store.save_folder(&record);
-        self.keep(saved);
+        let saved = self.tracker.store.save_folder(&record);
+        self.tracker.keep(saved);
     }
 
     fn archive_run(&mut self, run: RunId) {
-        let saved = self.store.set_archive_run(self.job, &run.to_string());
-        self.keep(saved);
+        let saved = self.tracker.store.set_archive_run(self.tracker.job, &run.to_string());
+        self.tracker.keep(saved);
     }
 
     fn phase(&mut self, phase: RunPhase) {
-        if phase == RunPhase::Verifying && self.state == JobState::Running {
-            self.move_to(JobState::Verifying);
+        if phase == RunPhase::Verifying
+            && self.tracker.state == JobState::Running
+            && let Some(job) = self.tracker.move_to(JobState::Verifying)
+        {
+            self.events.state(&job);
         }
     }
 
     fn at_boundary(&mut self) {
-        // A request written by another program (`mailsave jobs pause`).
-        let asked = self.store.requested(self.job);
-        match self.keep(asked).flatten() {
-            Some(RequestedAction::Pause) => self.stop.request_pause(),
-            Some(RequestedAction::Cancel) => self.stop.request_cancel(),
-            None => {}
-        }
-        if self.state == JobState::Running {
-            match self.stop.requested() {
-                StopRequest::None => {}
-                StopRequest::Pause => self.move_to(JobState::Pausing),
-                StopRequest::Cancel => self.move_to(JobState::Cancelling),
-            }
+        if let Some(job) = self.tracker.at_boundary() {
+            self.events.state(&job);
         }
     }
 }

@@ -58,6 +58,12 @@ imap-next.workspace = true
 imap-codec.workspace = true
 imap-types.workspace = true
 md-5.workspace = true
+# The internal date of an APPEND, in the type the IMAP library takes.
+chrono.workspace = true
+# Headers and MIME parts for the equivalence signature (VF-3).
+mail-parser.workspace = true
+# Folder names that differ only in their Unicode spelling (A24).
+unicode-normalization.workspace = true
 # Caps tracing at DEBUG at compile time; see the workspace Cargo.toml.
 tracing.workspace = true
 ts-rs = { workspace = true, optional = true }

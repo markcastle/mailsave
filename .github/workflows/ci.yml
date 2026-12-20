@@ -162,6 +162,13 @@ jobs:
         run: cargo test --locked -p mailsave-core --test backup_dovecot -- --ignored
       - name: Backup from Dovecot through the mailsave program (A02, A29)
         run: cargo test --locked -p mailsave-cli --test cli_backup_dovecot -- --ignored
+      # A migration of the same 1,000+ message mailbox into an empty account
+      # is compared by raw IMAP, folder by folder (hashes, flags, dates); the
+      # archive is then copied away and restored by a MailSave that has never
+      # seen the source. A second test migrates into a partly filled account.
+      # The server's own session logs prove what the destination was sent.
+      - name: Restore and migration through the mailsave program (A03, A04, A05, A29)
+        run: cargo test --locked -p mailsave-cli --test cli_restore_dovecot -- --ignored
       # The real program is killed with SIGKILL at chosen moments of a
       # backup. Needs the test-only stopping points, which no other build
       # has; crates/mailsave-core/tests/release_safety.rs keeps it that way.

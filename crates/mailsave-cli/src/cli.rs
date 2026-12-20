@@ -48,6 +48,15 @@ pub enum Command {
     /// hold yet is fetched, so running it again is quick. The mail server
     /// is only read: nothing on it is changed, deleted or marked as read.
     Backup(BackupArgs),
+    /// Put the mail of an archive into an account. The archive is only
+    /// read, and the account it was made from is not contacted. At the
+    /// destination nothing is deleted or changed: messages that are
+    /// already there are found by their content and not added again.
+    Restore(RestoreArgs),
+    /// Move a mailbox to another account by way of an archive: back up
+    /// the source, check the archive, restore it into the destination.
+    /// The archive is kept. Running it again copies only what is new.
+    Migrate(MigrateArgs),
     /// Check an archive: read every stored message and compare it with the
     /// hash it is stored under. Changes nothing.
     Verify(VerifyArgs),
@@ -93,6 +102,118 @@ pub struct BackupArgs {
     /// fetches a message of this size.
     #[arg(long, value_name = "SIZE", value_parser = parse_size)]
     pub max_message_size: Option<u64>,
+}
+
+/// What a restore takes along and where it puts it. Shared by `restore`
+/// and `migrate`.
+#[derive(Debug, Args)]
+pub struct RestoreChoices {
+    /// Restore only this archived folder (may be given several times).
+    /// Left out: every folder except Trash and Junk.
+    #[arg(long = "folder", value_name = "NAME")]
+    pub folders: Vec<String>,
+
+    /// Send an archived folder to a destination folder of another name:
+    /// "Old name=New name" (may be given several times). A rule for a
+    /// folder also moves the folders inside it.
+    #[arg(long = "map", value_name = "FOLDER=FOLDER")]
+    pub map: Vec<String>,
+
+    /// Put everything under this new top-level folder, for example
+    /// "Restored Mail", instead of into the folders of the same name.
+    #[arg(long, value_name = "NAME")]
+    pub root: Option<String>,
+
+    /// Do not send Sent, Drafts, Trash, Junk and Archive to the
+    /// destination's own folders for those roles; use the same names.
+    #[arg(long)]
+    pub no_role_mapping: bool,
+
+    /// Also restore the Trash folder.
+    #[arg(long)]
+    pub include_trash: bool,
+
+    /// Also restore the Junk folder.
+    #[arg(long)]
+    pub include_junk: bool,
+
+    /// Also restore messages that were marked as deleted when they were
+    /// backed up. They arrive without that mark.
+    #[arg(long)]
+    pub include_deleted: bool,
+
+    /// Restore only messages that were still on the source at the last
+    /// backup. Left out: everything the archive preserved.
+    #[arg(long)]
+    pub only_present: bool,
+
+    /// Show what would happen and stop: where each folder goes, how many
+    /// messages, what needs a decision. Nothing is created or added.
+    #[arg(long)]
+    pub dry_run: bool,
+
+    /// The largest message to handle, for example 64M or 200M (default
+    /// 64M). A larger message is reported as failed, never cut short.
+    #[arg(long, value_name = "SIZE", value_parser = parse_size)]
+    pub max_message_size: Option<u64>,
+}
+
+/// Options for `mailsave restore`.
+#[derive(Debug, Args)]
+pub struct RestoreArgs {
+    /// The archive folder to restore from.
+    #[arg(value_name = "ARCHIVE")]
+    pub archive: PathBuf,
+
+    /// The account to restore into: its name or ID.
+    #[arg(long = "to", value_name = "ACCOUNT")]
+    pub to: String,
+
+    /// Which account of the archive to restore, for an archive that holds
+    /// more than one: its name or user name.
+    #[arg(long = "account", value_name = "NAME")]
+    pub archived_account: Option<String>,
+
+    /// Read the destination's password from the first line of standard
+    /// input instead of the system credential store or the keyboard.
+    #[arg(long)]
+    pub password_stdin: bool,
+
+    /// What to restore and where to.
+    #[command(flatten)]
+    pub choices: RestoreChoices,
+}
+
+/// Options for `mailsave migrate`.
+#[derive(Debug, Args)]
+pub struct MigrateArgs {
+    /// The account to copy from: its name or ID. It is only read.
+    #[arg(value_name = "SOURCE")]
+    pub source: String,
+
+    /// The account to copy to: its name or ID.
+    #[arg(value_name = "DESTINATION")]
+    pub destination: String,
+
+    /// The archive folder the migration goes through. A new one must have
+    /// a name ending in .mailarc; an existing one is added to. It is kept
+    /// afterwards: it is your backup of the source.
+    #[arg(long, value_name = "FOLDER")]
+    pub archive: Option<PathBuf>,
+
+    /// Copy directly, without keeping an archive. Not available yet.
+    #[arg(long)]
+    pub direct: bool,
+
+    /// Read the passwords from standard input instead of the system
+    /// credential store or the keyboard: the source's on the first line,
+    /// the destination's on the second.
+    #[arg(long)]
+    pub password_stdin: bool,
+
+    /// What to migrate and where to.
+    #[command(flatten)]
+    pub choices: RestoreChoices,
 }
 
 /// Parses a size such as `1048576`, `64M`, `200MB` or `1G` into bytes.
@@ -144,8 +265,9 @@ pub enum JobsCommand {
     /// Ask a running job to pause after the message it is working on. It
     /// can be continued later with `jobs resume`.
     Pause(JobArg),
-    /// Continue a paused or interrupted job. Only what the archive does
-    /// not hold yet is fetched.
+    /// Continue a paused or interrupted backup. Only what the archive
+    /// does not hold yet is fetched. (A restore that stopped is finished
+    /// by running it again; it adds nothing twice.)
     Resume(ResumeArgs),
     /// Stop a job for good. Mail already archived stays in the archive.
     Cancel(JobArg),

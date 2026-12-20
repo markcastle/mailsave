@@ -94,6 +94,14 @@ impl MiniFolder {
             Messages::Generated { count, .. } => *count,
         }
     }
+
+    /// The UID the next message gets: one above the highest in use.
+    fn uid_next(&self) -> u32 {
+        match &self.messages {
+            Messages::List(list) => list.iter().map(|message| message.uid).max().unwrap_or(0) + 1,
+            Messages::Generated { count, .. } => count + 1,
+        }
+    }
 }
 
 /// The pieces of a generated message, in order: a short header, then
@@ -144,6 +152,21 @@ struct State {
     mark_seen_on_fetch: bool,
     /// Wait this long before sending each message body.
     delay_per_body: std::time::Duration,
+    /// Announce `UIDPLUS` and answer an `APPEND` with `APPENDUID`.
+    uidplus: bool,
+    /// Messages stored by `APPEND` so far.
+    appended: u32,
+    /// Store this `APPEND` (counted from 1), then cut the connection
+    /// without answering, once.
+    drop_after_append: Option<u32>,
+    /// Refuse every `APPEND` with this text after `NO`.
+    refuse_appends: Option<String>,
+}
+
+impl State {
+    fn capabilities(&self) -> &'static str {
+        if self.uidplus { "IMAP4rev1 UIDPLUS" } else { "IMAP4rev1" }
+    }
 }
 
 /// The server. It stops when dropped.
@@ -204,6 +227,37 @@ impl MiniServer {
     /// to act while a backup is running.
     pub fn delay_per_body(&self, delay: std::time::Duration) {
         self.state.lock().unwrap().delay_per_body = delay;
+    }
+
+    /// Announces `UIDPLUS`, so an `APPEND` is answered with `APPENDUID`.
+    pub fn enable_uidplus(&self) {
+        self.state.lock().unwrap().uidplus = true;
+    }
+
+    /// How many messages `APPEND` has stored.
+    pub fn appended(&self) -> u32 {
+        self.state.lock().unwrap().appended
+    }
+
+    /// Stores the `nth` `APPEND` from now on, then cuts the connection
+    /// before answering it, once: the answer is lost, the message is not.
+    pub fn drop_after_append(&self, nth: u32) {
+        let mut state = self.state.lock().unwrap();
+        state.drop_after_append = Some(state.appended + nth);
+    }
+
+    /// Refuses every `APPEND` from now on with `NO <text>`.
+    pub fn refuse_appends(&self, text: &str) {
+        self.state.lock().unwrap().refuse_appends = Some(text.to_owned());
+    }
+
+    /// The commands that are not ones a destination may be sent: anything
+    /// but reading, `CREATE` and `APPEND`.
+    pub fn commands_outside_the_destination_rule(&self) -> Vec<String> {
+        self.commands_that_could_change_mail()
+            .into_iter()
+            .filter(|command| !["CREATE", "APPEND"].contains(&command.as_str()))
+            .collect()
     }
 
     pub fn mark_seen_on_fetch(&self, on: bool) {
@@ -271,7 +325,8 @@ fn serve(stream: TcpStream, state: &Arc<Mutex<State>>) -> std::io::Result<()> {
     state.lock().unwrap().connections += 1;
     let mut reader = BufReader::new(stream.try_clone()?);
     let mut out = std::io::BufWriter::with_capacity(64 * 1024, stream);
-    out.write_all(b"* OK [CAPABILITY IMAP4rev1] mini ready\r\n")?;
+    let capabilities = state.lock().unwrap().capabilities();
+    write!(out, "* OK [CAPABILITY {capabilities}] mini ready\r\n")?;
     out.flush()?;
     let mut open: Option<usize> = None;
     loop {
@@ -293,9 +348,46 @@ fn serve(stream: TcpStream, state: &Arc<Mutex<State>>) -> std::io::Result<()> {
             (word, arguments)
         };
         state.lock().unwrap().commands.push(verb.clone());
+        let capabilities = state.lock().unwrap().capabilities();
         match verb.as_str() {
-            "CAPABILITY" => write!(out, "* CAPABILITY IMAP4rev1\r\n{tag} OK done\r\n")?,
-            "LOGIN" => write!(out, "{tag} OK [CAPABILITY IMAP4rev1] signed in\r\n")?,
+            "CAPABILITY" => write!(out, "* CAPABILITY {capabilities}\r\n{tag} OK done\r\n")?,
+            "LOGIN" => write!(out, "{tag} OK [CAPABILITY {capabilities}] signed in\r\n")?,
+            "STATUS" => {
+                let (name, _) = take_name(&arguments);
+                let found = {
+                    let state = state.lock().unwrap();
+                    state
+                        .folders
+                        .iter()
+                        .find(|folder| folder.name == name)
+                        .map(|folder| (folder.count(), folder.uid_next(), folder.uid_validity))
+                };
+                match found {
+                    Some((count, next, validity)) => write!(
+                        out,
+                        "* STATUS \"{name}\" (MESSAGES {count} UIDNEXT {next} UIDVALIDITY {validity})\r\n{tag} OK status\r\n"
+                    )?,
+                    None => write!(out, "{tag} NO no such mailbox\r\n")?,
+                }
+            }
+            "CREATE" => {
+                let (name, _) = take_name(&arguments);
+                let mut state = state.lock().unwrap();
+                if state.folders.iter().any(|folder| folder.name == name) {
+                    write!(out, "{tag} NO [ALREADYEXISTS] mailbox exists\r\n")?;
+                } else {
+                    let mut created = MiniFolder::new(&name, Vec::new());
+                    created.uid_validity = 100 + state.folders.len() as u32;
+                    state.folders.push(created);
+                    write!(out, "{tag} OK created\r\n")?;
+                }
+            }
+            "APPEND" => {
+                if !append(&mut reader, &mut out, state, tag, &arguments)? {
+                    // The connection was cut on purpose.
+                    return Ok(());
+                }
+            }
             "NOOP" => write!(out, "{tag} OK nothing happened\r\n")?,
             "LOGOUT" => {
                 write!(out, "* BYE goodbye\r\n{tag} OK done\r\n")?;
@@ -317,15 +409,17 @@ fn serve(stream: TcpStream, state: &Arc<Mutex<State>>) -> std::io::Result<()> {
                         .folders
                         .iter()
                         .position(|folder| folder.name == name)
-                        .map(|index| (index, state.folders[index].count(), state.folders[index].uid_validity))
+                        .map(|index| {
+                            let folder = &state.folders[index];
+                            (index, folder.count(), folder.uid_validity, folder.uid_next())
+                        })
                 };
                 match found {
-                    Some((index, count, validity)) => {
+                    Some((index, count, validity, next)) => {
                         open = Some(index);
                         write!(
                             out,
-                            "* {count} EXISTS\r\n* OK [UIDVALIDITY {validity}] valid\r\n* OK [UIDNEXT {}] next\r\n{tag} OK [READ-ONLY] examined\r\n",
-                            count + 1000
+                            "* {count} EXISTS\r\n* OK [UIDVALIDITY {validity}] valid\r\n* OK [UIDNEXT {next}] next\r\n{tag} OK [READ-ONLY] examined\r\n"
                         )?;
                     }
                     None => {
@@ -353,6 +447,109 @@ fn serve(stream: TcpStream, state: &Arc<Mutex<State>>) -> std::io::Result<()> {
         }
         out.flush()?;
     }
+}
+
+/// The folder name that starts `arguments` (quoted or bare) and the rest.
+fn take_name(arguments: &str) -> (String, &str) {
+    let arguments = arguments.trim_start();
+    if let Some(rest) = arguments.strip_prefix('"') {
+        let mut end = 0;
+        let mut escaped = false;
+        for (index, character) in rest.char_indices() {
+            if escaped {
+                escaped = false;
+            } else if character == '\\' {
+                escaped = true;
+            } else if character == '"' {
+                end = index;
+                break;
+            }
+        }
+        (unquote(&arguments[..end + 2]), &rest[end + 1..])
+    } else {
+        let end = arguments.find(' ').unwrap_or(arguments.len());
+        (arguments[..end].to_owned(), &arguments[end..])
+    }
+}
+
+/// Answers one `APPEND name [(flags)] ["date"] {n}` (or `~{n}`): asks for
+/// the literal, reads it and stores the message under the next UID.
+/// Returns `false` if the connection was cut.
+fn append(
+    reader: &mut BufReader<TcpStream>,
+    out: &mut std::io::BufWriter<TcpStream>,
+    state: &Arc<Mutex<State>>,
+    tag: &str,
+    arguments: &str,
+) -> std::io::Result<bool> {
+    use std::io::Read;
+    let (name, rest) = take_name(arguments);
+    let flags = rest
+        .split_once('(')
+        .and_then(|(_, after)| after.split_once(')'))
+        .map(|(flags, _)| flags.to_owned())
+        .unwrap_or_default();
+    let date = rest
+        .split('"')
+        .nth(1)
+        .map_or_else(|| "01-Jan-2024 00:00:00 +0000".to_owned(), str::to_owned);
+    let size: Option<usize> = rest
+        .rsplit_once('{')
+        .and_then(|(_, after)| after.trim_end_matches('}').trim_end_matches('+').parse().ok());
+    let refusal = {
+        let state = state.lock().unwrap();
+        match state.folders.iter().find(|folder| folder.name == name) {
+            None => Some("[TRYCREATE] no such mailbox".to_owned()),
+            Some(folder) if !matches!(folder.messages, Messages::List(_)) => {
+                Some("this folder is read-only".to_owned())
+            }
+            Some(_) => state.refuse_appends.clone(),
+        }
+    };
+    let (Some(size), None) = (size, &refusal) else {
+        let text = refusal.unwrap_or_else(|| "the mini server cannot read that APPEND".to_owned());
+        write!(out, "{tag} NO {text}\r\n")?;
+        return Ok(true);
+    };
+    write!(out, "+ go ahead\r\n")?;
+    out.flush()?;
+    let mut bytes = vec![0u8; size];
+    reader.read_exact(&mut bytes)?;
+    let mut end_of_command = String::new();
+    reader.read_line(&mut end_of_command)?;
+    let (uid, validity, uidplus, cut) = {
+        let mut state = state.lock().unwrap();
+        state.appended += 1;
+        let cut = state.drop_after_append == Some(state.appended);
+        if cut {
+            state.drop_after_append = None;
+        }
+        let uidplus = state.uidplus;
+        let Some(folder) = state.folders.iter_mut().find(|folder| folder.name == name) else {
+            return Ok(true);
+        };
+        let uid = folder.uid_next();
+        if let Messages::List(list) = &mut folder.messages {
+            list.push(MiniMessage {
+                uid,
+                flags,
+                internal_date: date,
+                bytes,
+            });
+        }
+        (uid, folder.uid_validity, uidplus, cut)
+    };
+    if cut {
+        out.flush()?;
+        let _ = out.get_ref().shutdown(std::net::Shutdown::Both);
+        return Ok(false);
+    }
+    if uidplus {
+        write!(out, "{tag} OK [APPENDUID {validity} {uid}] appended\r\n")?;
+    } else {
+        write!(out, "{tag} OK appended\r\n")?;
+    }
+    Ok(true)
 }
 
 /// Answers one `UID FETCH`. Returns `false` if the connection was cut.

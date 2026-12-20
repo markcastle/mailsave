@@ -42,6 +42,28 @@ pub fn is_source_safe(verb: &str) -> bool {
     SOURCE_SAFE_VERBS.iter().any(|safe| safe.eq_ignore_ascii_case(verb))
 }
 
+/// The two commands a destination session may send on top of the reading
+/// ones: `CREATE` makes a folder that is missing, `APPEND` adds a message.
+///
+/// Both only ever add. Still not on any list, and therefore refused on a
+/// destination too: `SELECT`, `STORE`, `EXPUNGE`, `CLOSE`, `DELETE`,
+/// `RENAME`, `MOVE`, `COPY` (specification IM-11: no delete or expunge at
+/// a destination, ever, and no change to a message that is already there).
+/// A destination folder is opened with `EXAMINE` like a source folder,
+/// because checking what is there needs no write access.
+pub const DESTINATION_WRITE_VERBS: &[&str] = &["CREATE", "APPEND"];
+
+/// True if a destination session may send this command: a reading command
+/// or one of [`DESTINATION_WRITE_VERBS`]. The comparison ignores ASCII
+/// case.
+#[must_use]
+pub fn is_destination_safe(verb: &str) -> bool {
+    is_source_safe(verb)
+        || DESTINATION_WRITE_VERBS
+            .iter()
+            .any(|safe| safe.eq_ignore_ascii_case(verb))
+}
+
 /// One command that was sent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct AuditEntry {
@@ -70,6 +92,12 @@ impl AuditEntry {
     #[must_use]
     pub fn is_source_safe(&self) -> bool {
         is_source_safe(self.verb)
+    }
+
+    /// True if a destination session may send this command.
+    #[must_use]
+    pub fn is_destination_safe(&self) -> bool {
+        is_destination_safe(self.verb)
     }
 }
 
@@ -121,6 +149,17 @@ impl CommandAudit {
             .filter(|entry| !entry.is_source_safe())
             .collect()
     }
+
+    /// The commands that a destination session must never send. Empty for
+    /// a session that only read, created folders and appended messages.
+    #[must_use]
+    pub fn destination_violations(&self) -> Vec<AuditEntry> {
+        self.entries
+            .iter()
+            .copied()
+            .filter(|entry| !entry.is_destination_safe())
+            .collect()
+    }
 }
 
 #[cfg(test)]
@@ -169,5 +208,31 @@ mod tests {
         assert_eq!(violations.len(), 1);
         assert_eq!(violations[0].to_string(), "UID STORE");
         assert!(!violations[0].is_source_safe());
+    }
+
+    #[test]
+    fn a_destination_may_create_and_append_and_nothing_else_that_writes() {
+        for verb in DESTINATION_WRITE_VERBS.iter().chain(SOURCE_SAFE_VERBS) {
+            assert!(is_destination_safe(verb));
+            assert!(is_destination_safe(&verb.to_ascii_lowercase()));
+        }
+        for verb in [
+            "STORE", "EXPUNGE", "DELETE", "MOVE", "COPY", "SELECT", "CLOSE", "RENAME", "UNKNOWN",
+        ] {
+            assert!(
+                !is_destination_safe(verb),
+                "{verb} must not be allowed on a destination"
+            );
+        }
+        let mut audit = CommandAudit::default();
+        audit.record("CREATE", false);
+        audit.record("APPEND", false);
+        audit.record("FETCH", true);
+        assert!(audit.destination_violations().is_empty());
+        assert!(audit.entries()[1].is_destination_safe());
+        // The same session would have broken the rule for a source.
+        assert_eq!(audit.source_violations().len(), 2);
+        audit.record("EXPUNGE", false);
+        assert_eq!(audit.destination_violations()[0].verb(), "EXPUNGE");
     }
 }

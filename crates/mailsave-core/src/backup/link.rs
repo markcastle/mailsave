@@ -28,8 +28,12 @@
 //! engine decides what it means. Failures no retry can fix (a refused
 //! password, a changed certificate) end the run ([`ReadFailure::Fatal`]).
 //!
-//! Repeating a read is always safe: reads change nothing. This is not the
-//! reconciliation that uncertain writes will need in a later milestone.
+//! Repeating a read is always safe: reads change nothing. A write is not
+//! like that: an `APPEND` whose answer never arrived may or may not have
+//! added the message, so it must never be repeated blindly (AP-1). Writes
+//! therefore go through [`Link::once`], which makes sure a session is up
+//! (connecting is still retried: nothing has been sent yet), sends the
+//! command exactly once, and hands every failure back to the caller.
 
 use std::time::Duration;
 
@@ -88,6 +92,16 @@ pub(crate) enum ReadFailure {
     Unfetchable(RunFailure),
     /// The run cannot continue.
     Fatal(RunFailure),
+}
+
+/// How a write that was to be sent exactly once failed.
+#[derive(Debug)]
+pub(crate) enum WriteFailure {
+    /// No session could be had, so nothing was sent.
+    NotSent(ReadFailure),
+    /// The command was handed to the session and failed there. Whether it
+    /// reached the server is for the caller to judge from the error.
+    Session(ImapError),
 }
 
 /// Counters of what the link had to do to keep the run going.
@@ -323,7 +337,7 @@ impl<'a, C: SourceConnector, T: TimeSource> Link<'a, C, T> {
                     code: "connection_lost".to_owned(),
                     message: error.to_string(),
                     remedy: "Check the network connection and that the mail server is reachable, then run the \
-                             backup again. It continues where it stopped."
+                             job again. It does not repeat what is already done."
                         .to_owned(),
                 },
                 in_operation,
@@ -350,7 +364,7 @@ impl<'a, C: SourceConnector, T: TimeSource> Link<'a, C, T> {
                     class: FailureClass::Network,
                     code: "connection_lost".to_owned(),
                     message: "The connection to the mail server was lost.".to_owned(),
-                    remedy: "Run the backup again. It continues where it stopped.".to_owned(),
+                    remedy: "Run the job again. It does not repeat what is already done.".to_owned(),
                 },
                 in_operation: false,
             });
@@ -377,6 +391,32 @@ impl<'a, C: SourceConnector, T: TimeSource> Link<'a, C, T> {
         };
         self.last_used = self.time.elapsed();
         outcome.map_err(|error| self.classify(error, true))
+    }
+
+    /// Sends one write exactly once.
+    ///
+    /// A session is made ready first, with the usual retries, because
+    /// nothing has been sent at that point. The command itself is never
+    /// repeated and is not cut off by a stop-now request: an `APPEND` that
+    /// is half sent would leave its outcome unknown for no good reason.
+    pub(crate) async fn once<R>(
+        &mut self,
+        op: impl AsyncFnOnce(&mut C::Session) -> Result<R, ImapError>,
+    ) -> Result<R, WriteFailure> {
+        self.read(async |_session: &mut C::Session| Ok(()))
+            .await
+            .map_err(WriteFailure::NotSent)?;
+        let Some(session) = self.session.as_mut() else {
+            return Err(WriteFailure::NotSent(ReadFailure::Stopped));
+        };
+        let outcome = op(session).await;
+        self.last_used = self.time.elapsed();
+        outcome.map_err(|error| {
+            if error.scope() == FailureScope::Session {
+                self.discard_session();
+            }
+            WriteFailure::Session(error)
+        })
     }
 
     /// Runs one read against the source, reconnecting, waiting and

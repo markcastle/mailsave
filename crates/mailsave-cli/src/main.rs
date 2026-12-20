@@ -43,6 +43,7 @@ mod folders;
 mod jobs;
 mod output;
 mod render;
+mod restore;
 mod show;
 mod terminal;
 mod update;
@@ -105,6 +106,8 @@ pub fn run(args: Vec<OsString>, world: &World<'_>, out: &mut dyn Write, err: &mu
         cli::Command::Accounts(command) => (accounts_name(&command), Stored::Accounts(command)),
         cli::Command::Folders(args) => ("folders", Stored::Folders(args)),
         cli::Command::Backup(args) => ("backup", Stored::Backup(args)),
+        cli::Command::Restore(args) => ("restore", Stored::Restore(args)),
+        cli::Command::Migrate(args) => ("migrate", Stored::Migrate(args)),
         cli::Command::Jobs(command) => (jobs_name(&command), Stored::Jobs(command)),
         cli::Command::Report(args) => ("report", Stored::Report(args)),
         cli::Command::Archives(cli::ArchivesCommand::List) => ("archives list", Stored::Archives),
@@ -127,6 +130,8 @@ pub fn run(args: Vec<OsString>, world: &World<'_>, out: &mut dyn Write, err: &mu
         Stored::Accounts(A::Diagnose(args)) => accounts::diagnose(world, &storage, &args.account, &mut output),
         Stored::Folders(args) => folders::run(world, &storage, &args),
         Stored::Backup(args) => backup::run(world, &storage, &args, &mut output),
+        Stored::Restore(args) => restore::run(world, &storage, &args, &mut output),
+        Stored::Migrate(args) => restore::migrate(world, &storage, &args, &mut output),
         Stored::Jobs(J::List) => jobs::list(&storage),
         Stored::Jobs(J::Show(args)) => jobs::show_job(&storage, &args.job),
         Stored::Jobs(J::Pause(args)) => jobs::stop(&storage, &args.job, RequestedAction::Pause),
@@ -143,6 +148,8 @@ enum Stored {
     Accounts(cli::AccountsCommand),
     Folders(cli::FoldersArgs),
     Backup(cli::BackupArgs),
+    Restore(cli::RestoreArgs),
+    Migrate(cli::MigrateArgs),
     Jobs(cli::JobsCommand),
     Report(cli::ReportArgs),
     Archives,
