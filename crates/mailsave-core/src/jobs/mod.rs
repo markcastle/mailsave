@@ -191,6 +191,7 @@ pub struct JobFolderRecord {
 /// A job as a front end receives it: plain values, camelCase JSON.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct JobSummary {
     /// The job's ID.
     pub id: String,
@@ -246,6 +247,7 @@ impl From<&JobRecord> for JobSummary {
 /// One finished folder of a job as a front end receives it.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct JobFolderSummary {
     /// The folder's name for people.
     pub display_name: String,

@@ -44,6 +44,7 @@ pub const PASSWORD_ADVICE: &str = "This backup ran over a connection that does n
 /// The message counts of one folder or of the whole job. All real.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct FolderCounts {
     /// Messages the server listed.
     pub discovered: u64,
@@ -99,6 +100,7 @@ impl FolderCounts {
 /// One folder of the report.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(rename = "BackupFolderReport"))]
 pub struct FolderReport {
     /// The folder's name for people.
     pub display_name: String,
@@ -132,6 +134,7 @@ pub struct FolderReport {
 /// One message that was not stored, and why.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct MessageNote {
     /// The folder's name for people.
     pub folder: String,
@@ -150,6 +153,7 @@ pub struct MessageNote {
 /// How often a server oddity of one kind was worked around.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct QuirkSeen {
     /// The kind, for example `size_mismatch`.
     pub kind: String,
@@ -160,6 +164,7 @@ pub struct QuirkSeen {
 /// One command name and how often it was sent.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct CommandSent {
     /// The command, for example `UID FETCH`. Never its arguments.
     pub command: String,
@@ -170,6 +175,7 @@ pub struct CommandSent {
 /// The commands the job sent to the source (A22).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct CommandsUsed {
     /// Every command name with its count, over all connections of the job.
     pub sent: Vec<CommandSent>,
@@ -200,6 +206,7 @@ impl From<&crate::connection::CommandReport> for CommandsUsed {
 /// What the link to the server had to do to keep the job going.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ConnectionStats {
     /// Connections opened, the first one included.
     pub connections: u64,
@@ -214,6 +221,7 @@ pub struct ConnectionStats {
 /// One stored message that did not pass verification.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct VerificationProblem {
     /// The folder's name for people.
     pub folder: String,
@@ -226,6 +234,7 @@ pub struct VerificationProblem {
 /// What was checked after the run (specification 4.2 step 5).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct VerificationReport {
     /// `exact`: each message was read back from disk and its SHA-256
     /// compared with the hash it is stored under (V4).
@@ -247,6 +256,7 @@ pub struct VerificationReport {
 /// Why the job stopped, when it did not complete.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ReportError {
     /// The class of the failure (RL-7): `auth`, `certificate`,
     /// `tls_version`, `quota`, `permission`, `protocol`, `throttling`,
@@ -263,6 +273,7 @@ pub struct ReportError {
 /// The report of a backup job.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct BackupReport {
     /// The version of this JSON form.
     pub report_version: u32,

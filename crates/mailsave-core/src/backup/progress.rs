@@ -30,6 +30,7 @@ pub const PROGRESS_INTERVAL: Duration = Duration::from_millis(250);
 /// The message counts of a backup, each shown separately (UI-2).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct MessageCounts {
     /// Messages the server listed in the folders handled so far.
     pub discovered: u64,
@@ -55,6 +56,7 @@ pub struct MessageCounts {
 /// One snapshot of a backup's progress.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct BackupProgress {
     /// The job this is about.
     pub job_id: String,

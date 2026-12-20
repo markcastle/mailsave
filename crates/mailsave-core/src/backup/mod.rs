@@ -119,8 +119,8 @@ pub use engine::{
 };
 pub use link::RunFailure;
 pub use plan::{
-    AccountSnapshot, BackupLimits, BackupPlan, FolderSelection, PlanEstimate, PlanStale, PlanWarning, PlannedFolder,
-    SecurityUsed, SkippedFolder,
+    AccountSnapshot, BackupLimits, BackupPlan, FolderSelection, PlanEstimate, PlanFolderSummary, PlanStale,
+    PlanSummary, PlanWarning, PlannedFolder, SecurityUsed, SkippedFolder,
 };
 pub use planner::{PlanRequest, Planned, free_disk_bytes, plan_backup};
 pub use progress::{

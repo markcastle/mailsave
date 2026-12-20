@@ -90,6 +90,7 @@ impl BackupLimits {
 /// Which folders a backup covers.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", tag = "kind", content = "folders")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub enum FolderSelection {
     /// Every folder that can be opened (the default, PL-5).
     AllSelectable,
@@ -101,6 +102,7 @@ pub enum FolderSelection {
 /// An account as the plan saw it. No secrets (PL-1).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct AccountSnapshot {
     /// The account's ID.
     pub id: String,
@@ -157,6 +159,7 @@ impl AccountSnapshot {
 /// The security a connection used, as stored in a plan or report (SEC-5).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct SecurityUsed {
     /// The profile the connection was made with.
     pub profile: String,
@@ -239,6 +242,7 @@ impl PlannedFolder {
 /// A folder the plan leaves out, and why.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct SkippedFolder {
     /// The folder's name for people.
     pub display_name: String,
@@ -253,6 +257,7 @@ pub struct SkippedFolder {
 /// (PL-3, UI-1).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct PlanEstimate {
     /// Always true. Present so that nothing downstream can show these
     /// numbers without the word "estimate" being available.
@@ -281,6 +286,7 @@ pub struct PlanEstimate {
 /// Something the person should read before running the plan.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct PlanWarning {
     /// A stable identifier, such as `low_disk_space` or `weak_security`.
     pub code: String,
@@ -426,6 +432,100 @@ impl BackupPlan {
     }
 }
 
+/// One folder of a plan, as a front end shows it before the person
+/// confirms. Every count is from the captured inventory (PL-3).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct PlanFolderSummary {
+    /// The folder's name for people.
+    pub display_name: String,
+    /// The folder's special use (`trash`, `sent`...) when the server said
+    /// so, never guessed from the name.
+    pub special_use: Option<String>,
+    /// Messages the server listed.
+    pub messages_on_server: u64,
+    /// Of those, how many the archive already holds.
+    pub already_archived: u64,
+    /// Messages this run would fetch.
+    pub messages_to_fetch: u64,
+    /// The sizes the server announced for them. An estimate.
+    pub bytes_to_fetch: u64,
+    /// Messages announced as larger than the per-message limit.
+    pub messages_over_limit: u64,
+    /// Messages the server gave no size for.
+    pub messages_without_size: u64,
+    /// False when the server did not confirm `[READ-ONLY]` on `EXAMINE`.
+    pub read_only_confirmed: bool,
+}
+
+/// A plan as a front end shows it for review (PL-1, PL-3): what would be
+/// backed up, the estimate, the warnings and the security the planning
+/// connection used. It leaves out what only the engine needs (the UID sets
+/// and capabilities), so it stays small for a mailbox of any size.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct PlanSummary {
+    /// The plan's ID.
+    pub plan_id: String,
+    /// When the plan was made, UTC.
+    pub created_at: String,
+    /// The account, without secrets.
+    pub account: AccountSnapshot,
+    /// The security the planning connection actually used.
+    pub security: SecurityUsed,
+    /// True for Legacy TLS and Plaintext (SEC-5, SEC-6).
+    pub weak_security: bool,
+    /// The archive directory the run would write to.
+    pub archive_path: String,
+    /// Whether that archive existed when the plan was made.
+    pub archive_exists: bool,
+    /// The largest message the run accepts, in bytes.
+    pub max_message_bytes: u64,
+    /// The folders the run covers, in the server's order.
+    pub folders: Vec<PlanFolderSummary>,
+    /// The folders it leaves out, and why.
+    pub skipped_folders: Vec<SkippedFolder>,
+    /// The estimate.
+    pub estimate: PlanEstimate,
+    /// What the person should read first.
+    pub warnings: Vec<PlanWarning>,
+}
+
+impl From<&BackupPlan> for PlanSummary {
+    fn from(plan: &BackupPlan) -> Self {
+        Self {
+            plan_id: plan.plan_id.clone(),
+            created_at: plan.created_at.clone(),
+            account: plan.account.clone(),
+            security: plan.security.clone(),
+            weak_security: plan.uses_weak_security(),
+            archive_path: plan.archive_path.clone(),
+            archive_exists: plan.archive_exists,
+            max_message_bytes: plan.limits.effective_max_message_bytes(),
+            folders: plan
+                .folders
+                .iter()
+                .map(|folder| PlanFolderSummary {
+                    display_name: folder.display_name.clone(),
+                    special_use: folder.special_use.clone(),
+                    messages_on_server: folder.uid_count,
+                    already_archived: folder.already_archived,
+                    messages_to_fetch: folder.messages_to_fetch,
+                    bytes_to_fetch: folder.bytes_to_fetch,
+                    messages_over_limit: folder.messages_over_limit,
+                    messages_without_size: folder.messages_without_size,
+                    read_only_confirmed: folder.read_only_confirmed,
+                })
+                .collect(),
+            skipped_folders: plan.skipped_folders.clone(),
+            estimate: plan.estimate.clone(),
+            warnings: plan.warnings.clone(),
+        }
+    }
+}
+
 /// How much more than the estimate must be free before the disk space is
 /// called enough: the index, the journal and wrongly announced sizes all
 /// take room the estimate does not know about.
@@ -562,6 +662,40 @@ mod tests {
             serde_json::to_value(&named).unwrap(),
             serde_json::json!({"kind": "named", "folders": ["INBOX"]})
         );
+    }
+
+    #[test]
+    fn the_summary_for_review_keeps_the_counts_and_drops_the_uid_sets() {
+        let strict = account("mail.example.test", "anna", SecurityProfile::default());
+        let mut plan = self::plan(&strict, "2026-12-19T10:00:00Z");
+        plan.warnings.push(PlanWarning {
+            code: "disk_space_unknown".into(),
+            message: "Unknown.".into(),
+        });
+        let summary = PlanSummary::from(&plan);
+        assert_eq!(summary.plan_id, "p");
+        assert!(!summary.weak_security);
+        assert_eq!(summary.max_message_bytes, plan.limits.effective_max_message_bytes());
+        assert_eq!(summary.folders.len(), 1);
+        let folder = &summary.folders[0];
+        assert_eq!(folder.display_name, "INBOX");
+        assert_eq!((folder.messages_on_server, folder.messages_to_fetch), (4, 4));
+        assert_eq!(folder.bytes_to_fetch, 4000);
+        assert!(folder.read_only_confirmed);
+        assert_eq!(summary.warnings, plan.warnings);
+        let json = serde_json::to_value(&summary).unwrap();
+        assert!(json.get("folders").unwrap()[0].get("uids").is_none());
+        assert!(json.get("capabilities").is_none());
+        assert_eq!(json["estimate"]["isEstimate"], true);
+
+        let weak = account(
+            "mail.example.test",
+            "anna",
+            SecurityProfile::Plaintext {
+                acknowledgement: PlaintextAcknowledgement::given_by_user(Timestamp::UNIX_EPOCH),
+            },
+        );
+        assert!(PlanSummary::from(&self::plan(&weak, "2026-12-19T10:00:00Z")).weak_security);
     }
 
     #[test]

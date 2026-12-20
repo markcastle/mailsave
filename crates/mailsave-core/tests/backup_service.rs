@@ -294,6 +294,110 @@ async fn a_dry_run_creates_no_job_and_no_archive() {
 }
 
 #[tokio::test]
+async fn a_reviewed_plan_runs_as_it_was_shown_and_later_mail_waits_for_the_next_run() {
+    let world = World::new();
+    let mut source = MemorySource::new(mailbox(3));
+    let stop = StopSignal::new();
+    let planned = world
+        .service()
+        .plan(
+            &account(ANNA),
+            &world.request(),
+            Runtime {
+                connector: &mut source,
+                time: &mut FakeTime::new(),
+                stop: &stop,
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(planned.plan.estimate.messages_to_fetch, 4);
+    // Mail arrives while the person reads the plan.
+    source.edit(|mailbox| {
+        mailbox
+            .folder("INBOX")
+            .add(MemMessage::new(b"Subject: late\r\n\r\nlate\r\n", &[]));
+    });
+    let mut seen = Seen::default();
+    let outcome = world
+        .service()
+        .backup_planned(
+            &account(ANNA),
+            planned,
+            Runtime {
+                connector: &mut source,
+                time: &mut FakeTime::new(),
+                stop: &stop,
+            },
+            &mut seen,
+        )
+        .await
+        .unwrap();
+    use JobState as S;
+    assert_eq!(
+        seen.states,
+        [S::Planning, S::Ready, S::Queued, S::Running, S::Verifying, S::Completed]
+    );
+    assert_eq!(seen.planned, [4], "the plan the person saw, not a new one");
+    let report = outcome.report.unwrap();
+    assert_eq!(report.totals.stored, 4);
+    assert_eq!(report.folders[0].arrived_after_plan, 1);
+    assert_eq!(outcome.job.archive_path, world.archive_path().to_string_lossy());
+    // The planning session's commands are in the report too (A22).
+    let count = |name: &str| {
+        report
+            .commands
+            .sent
+            .iter()
+            .find(|entry| entry.command == name)
+            .map_or(0, |entry| entry.count)
+    };
+    assert_eq!(count("LOGIN"), 2, "planning and run: {:?}", report.commands.sent);
+    assert_eq!(count("LIST"), 1, "only the planning session lists folders");
+    assert!(report.commands.read_only);
+    assert_eq!(world.service().report(&outcome.job.id.to_string()).unwrap(), report);
+}
+
+#[tokio::test]
+async fn a_reviewed_plan_is_refused_for_another_account() {
+    let world = World::new();
+    let mut source = MemorySource::new(mailbox(1));
+    let stop = StopSignal::new();
+    let mut time = FakeTime::new();
+    let planned = world
+        .service()
+        .plan(
+            &account(ANNA),
+            &world.request(),
+            Runtime {
+                connector: &mut source,
+                time: &mut time,
+                stop: &stop,
+            },
+        )
+        .await
+        .unwrap();
+    let other = account("99999999-2222-4333-8444-555555555555");
+    let error = world
+        .service()
+        .backup_planned(
+            &other,
+            planned,
+            Runtime {
+                connector: &mut source,
+                time: &mut time,
+                stop: &stop,
+            },
+            &mut NoEvents,
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(error, ServiceError::PlanForAnotherAccount), "{error}");
+    assert!(error.to_string().contains("another account"));
+    assert!(world.service().jobs().unwrap().is_empty(), "no job was created");
+}
+
+#[tokio::test]
 async fn a_backup_that_cannot_be_planned_is_a_failed_job_with_the_reason() {
     let world = World::new();
     let refuse = |class: FailureClass| {
