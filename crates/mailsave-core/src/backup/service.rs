@@ -33,6 +33,39 @@
 //! next safe boundary. A job nobody is running (paused, interrupted) is
 //! cancelled directly.
 //!
+//! # Calling it from a front end
+//!
+//! The command line does exactly this (`crates/mailsave-cli/src/backup.rs`
+//! and `app.rs`); the desktop does the same on the dedicated thread its
+//! engine commands already use, because the futures here are not `Send`:
+//!
+//! 1. Build a [`crate::connection::Connector`] whose
+//!    `ConnectOptions::session.max_message_bytes` is
+//!    [`BackupLimits::effective_max_message_bytes`], and an
+//!    [`super::AccountConnector`] over it for the account.
+//! 2. Make a [`StopSignal`] and keep a clone where the Pause and Cancel
+//!    buttons can reach it. `request_pause` and `request_cancel` take
+//!    effect between two messages; `stop_now` does not wait for the
+//!    message in flight.
+//! 3. Call [`BackupService::plan`] to show the estimate (the dry run), then
+//!    [`BackupService::backup`], or [`BackupService::resume`] for a paused
+//!    or interrupted job, on a current-thread runtime.
+//! 4. Implement [`JobEvents`] to forward state changes and progress
+//!    snapshots to the window. Snapshots arrive about four times a second
+//!    and are already complete: drop late ones by `revision`.
+//! 5. For the job list and detail use [`BackupService::jobs`],
+//!    [`BackupService::job`] and [`BackupService::report`]; for the
+//!    archives screen [`BackupService::archives`] and
+//!    [`BackupService::archive`]. The values to send to the window are
+//!    [`crate::jobs::JobSummary`], [`crate::jobs::JobFolderSummary`],
+//!    [`BackupProgress`], [`BackupReport`],
+//!    [`super::inspect::ArchiveSummary`] and
+//!    [`super::inspect::VerifySummary`]: all serialise as camelCase JSON
+//!    with stable lower-case codes.
+//!
+//! A job in another program (the command line while the window is open) is
+//! paused or cancelled with [`BackupService::request_stop`].
+//!
 //! # What is committed when
 //!
 //! Each state change and each finished folder is committed to the

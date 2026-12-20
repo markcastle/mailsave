@@ -186,8 +186,9 @@ A thin front end over the same core and the same job database. It adds no logic.
 ```text
 mailsave accounts add|list|test|remove
 mailsave folders <account>
-mailsave backup  <account> --archive <dir> [--folder ...]
-mailsave verify  <archive>
+mailsave backup  <account> --archive <dir> [--folder ...] [--dry-run] [--max-message-size ...]
+mailsave verify  <archive> [--rebuild-index]
+mailsave archives list|show <archive>
 mailsave restore <archive> --to <account> [--map ...] [--dry-run]
 mailsave migrate <src> <dst> [--direct] [--map ...] [--dry-run]
 mailsave jobs list|show|pause|resume|cancel|retry

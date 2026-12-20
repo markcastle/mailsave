@@ -213,6 +213,28 @@ M1's gate is "A01, A25 to A27, A13 subset, source audit". Each has evidence at t
 
 M2's gate is "A02, A07, A23, A30". Each has evidence at the engine and command-line layers on Linux, against Dovecot where a real server matters. A25 and A26 say "backup succeeds" on a TLS 1.0 server and on a server without encryption. Both now have evidence: every Dovecot backup above ran on the Plaintext profile, and the real program completed a backup over TLS 1.0 after opting in to Legacy TLS, with the profile, the negotiated version and the password advice in its report (against the tests' own TLS 1.0 server, whose one folder is empty, so that run proves the journey and not volume). The gate is not met in full until the tests have run on Windows and macOS.
 
+## Check results
+
+Run on 20 December 2026, Linux x64, at the end of M2's engine and command-line work:
+
+| Check | Result |
+|---|---|
+| `cargo fmt --all -- --check` | Passed |
+| `cargo clippy --workspace --all-targets -- -D warnings` | Passed |
+| `cargo test --workspace` | 839 passed, 0 failed, 16 ignored (they need a real server, a real keyring, or five minutes) |
+| The Dovecot tests with `--ignored` (`imap_dovecot`, `cli_dovecot`, `backup_dovecot`, `cli_backup_dovecot`) | 8, 2, 2 and 1 passed against Dovecot 2.3.21 |
+| `cargo test -p mailsave-cli --features test-hooks --test cli_backup_crash` | 4 passed (the program killed with `SIGKILL`) |
+| `cargo test -p mailsave-cli --test cli_backup_memory -- --ignored` | 1 passed (100,000 messages, run once by hand) |
+| The keyring tests with `--ignored` (`credentials_store`) | Not run this time: the headless keyring could not be unlocked on the development machine. They are unchanged since M1 and run in CI |
+| `cargo llvm-cov --workspace --exclude mailsave-app --fail-under-lines 90` | Passed: 96.95% of lines |
+| `cargo xtask licences --check` | Passed, after adding `fs4` |
+| `RUSTDOCFLAGS="-D warnings" cargo doc -p mailsave-core -p mailsave-cli --no-deps` | Passed |
+| `npm run lint`, `npm run ui:build`, `npm run ui:unit` | Passed (109 UI tests); the only UI file that changed is the licence list |
+
+Files under 90% line coverage: `mailsave-cli/src/backup.rs` (82%: the Ctrl-C paths run in a child process that is then interrupted, so their coverage is not recorded), `mailsave-cli/src/show.rs` (88%), `mailsave-core/src/backup/engine.rs` (89%: the remaining lines are archive failures in the middle of a run that the tests cannot yet provoke), and three from before M2 (`mailsave-cli/src/accounts.rs`, `mailsave-cli/src/terminal.rs`, `mailsave-update/src/install.rs`).
+
+The new CI steps (the Dovecot backup tests and the kill tests in the `mail-server` job) have not run on GitHub yet.
+
 ## Platforms
 
 | Platform | Built | Run |
