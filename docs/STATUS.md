@@ -12,7 +12,7 @@ What is really built and tested, as of 21 December 2026. The [specification](SPE
 | M1 Accounts and inventory | Engine, command line and desktop done on Linux | See "M1 in detail" below. The "CLI and UI" gate has evidence on Linux only; Windows and macOS are open |
 | M2 Backup | Engine, command line and desktop done on Linux | See "M2 in detail" below. The gate (A02, A07, A23, A30) has evidence on Linux only |
 | M3 Restore and migration via archive | Engine and command line done | See "M3 in detail" below. The tests that need no mail server passed in CI on Linux, Windows and macOS; the Dovecot half of the gate (A03, A04, A05) has evidence on Linux only. No desktop screens (they are M5) |
-| M4 Resilience and reruns | Engine and command line done on Linux, in a draft pull request | See "M4 in detail" below. Every test of the gate has evidence on Linux; the ones that need a real server ran against Dovecot only. Not yet run in CI on Windows and macOS. No desktop screens (they are M5) |
+| M4 Resilience and reruns | Engine and command line done on Linux, in a draft pull request | See "M4 in detail" below. Every test of the gate has evidence on Linux; the ones that need a real server ran against Dovecot only. The tests that need no mail server also passed in CI on Windows and macOS. No desktop screens (they are M5) |
 | M5 Direct mode, full UI, OAuth | Not started | |
 | M6 Release candidate | Not started | |
 
@@ -274,7 +274,7 @@ Rules that are tested, not only written down:
 
 Open in M4:
 
-- [ ] **Not run on Windows or macOS.** Nothing in this milestone has run in CI yet; the pull request's CI run will show the tests that need no mail server on all three systems. The kill tests are unix only.
+- [ ] **Windows and macOS: tests only.** CI run [50704259594](https://github.com/markcastle/mailsave/actions/runs/50704259594) on commit `766a16d` ran `cargo test --workspace` on `windows-latest` and `macos-latest` with 0 failures. That includes the engine and use-case tests of this milestone and the end-to-end tests of `restore`, `migrate` and `jobs resume` against the tests' own IMAP servers (A08, A09, A28, resume). Not run there: anything against Dovecot (A06, A11 and the Dovecot half of A22 and A28 are Linux only), the kill tests (they run in the Linux `mail-server` job only), and the program used by a person at a Windows or macOS terminal.
 - [ ] **One server product.** Reruns, flag sync and both UIDVALIDITY changes ran against Dovecot 2.3.21. A lost `APPEND` answer cannot be provoked on Dovecot from a test, so A08, A09 and A10 have evidence from the tests' own IMAP server, from in-memory accounts and from real kills, not from a real server losing a real connection.
 - [ ] **An adopted message is treated as "was already there".** MailSave never heard the server confirm it, so it is cautious: the message is counted apart and its flags are never synced later. After a continue, an adopted message of the first part is counted under "found already there" in the whole-job report.
 - [ ] **The queue cannot be reordered** (J-5 says "reorderable when idle"). Jobs run in the order they were started. Not built.
@@ -376,7 +376,7 @@ M2's gate is "A02, A07, A23, A30". Each has evidence at the engine and command-l
 
 M3's gate is "A03, A04 (Dovecot), A05, A24, A29". A03, A04 and A05 passed through the real program against Dovecot 2.3.21, with both sides read by raw IMAP and the commands read from the server's logs. A24 passed at the mapping layer and through the real program against the tests' own server. A29 now covers restore and migrate. A24, A29 and the engine tests also passed in CI on Windows and macOS (CI run [50665855212](https://github.com/markcastle/mailsave/actions/runs/50665855212) on commit `2e56b0f`); A03, A04 and A05 need a real server and have run on Linux only, against one server product.
 
-M4's gate is "A06, A08 to A12, A14, A15, A21, A22, A28". Each has evidence on Linux as its row says. A06, A11, A22 and A28 passed through the real program against Dovecot 2.3.21, with both accounts read by raw IMAP and the commands read from the server's logs. A08, A09 and A10 need a connection lost or a process killed at an exact moment; they passed through the real program against the tests' own IMAP server and with real `SIGKILL`s, not against Dovecot. A12 was already met in M3. A14, A15 and A21 for restores have evidence at the engine and use-case layers; the command line adds `jobs resume`. None of it has run on Windows or macOS yet.
+M4's gate is "A06, A08 to A12, A14, A15, A21, A22, A28". Each has evidence on Linux as its row says. A06, A11, A22 and A28 passed through the real program against Dovecot 2.3.21, with both accounts read by raw IMAP and the commands read from the server's logs. A08, A09 and A10 need a connection lost or a process killed at an exact moment; they passed through the real program against the tests' own IMAP server and with real `SIGKILL`s, not against Dovecot. A12 was already met in M3. A14, A15 and A21 for restores have evidence at the engine and use-case layers; the command line adds `jobs resume`. The tests that need no mail server also passed in CI on Windows and macOS (CI run [50704259594](https://github.com/markcastle/mailsave/actions/runs/50704259594) on commit `766a16d`); the Dovecot and kill tests have run on Linux only.
 
 ## Check results
 
@@ -398,7 +398,7 @@ Run on 21 December 2026, Linux x64, at the end of M4's engine and command-line w
 
 Files under 90% line coverage now: `mailsave-core/src/restore/engine.rs` (81%, as before: a destination folder replaced in the middle of a run, a message that comes back as neither exact nor equivalent, failures of MailSave's own database between two steps, and now the flag sync paths for a folder replaced or a connection lost during a flag change), `restore/migration.rs` (84%), `restore/planner.rs` and `restore/service.rs` (89%), `imap/destination.rs` (86%), `mailsave-cli/src/restore.rs` (87%), and from before `mailsave-cli/src/backup.rs`, `show.rs`, `accounts.rs`, `terminal.rs`, `mailsave-core/src/backup/engine.rs` and `mailsave-update/src/install.rs`.
 
-Nothing of M4 has run on GitHub yet. The `mail-server` CI job gained one step (the restore kill tests) and the Dovecot start script two users.
+On GitHub, CI run [50704259594](https://github.com/markcastle/mailsave/actions/runs/50704259594) on commit `766a16d` passed every job: lint, `cargo test --workspace` on `ubuntu-22.04`, `windows-latest` and `macos-latest`, coverage, the `mail-server` job (which now includes the restore kill tests and the rerun and flag sync test against Dovecot), the screens job, the release tooling tests and the dependency audit. The installer jobs do not run on pull requests and were skipped.
 
 ### At the end of M3
 
