@@ -192,7 +192,32 @@ fn capitalised(text: &str) -> String {
     }
 }
 
+/// The stack the commands run on, in bytes.
+///
+/// A backup, restore or migration is one large future, and a debug build
+/// of one came within a few hundred kilobytes of the 1 MB a Windows main
+/// thread gets. The work runs on a thread with room to spare instead, the
+/// same on every platform.
+const WORK_STACK_BYTES: usize = 8 * 1024 * 1024;
+
 fn main() -> std::process::ExitCode {
+    let work = std::thread::Builder::new()
+        .name("mailsave".into())
+        .stack_size(WORK_STACK_BYTES)
+        .spawn(work);
+    match work.map(std::thread::JoinHandle::join) {
+        Ok(Ok(code)) => code,
+        // The thread could not be started, or it died. Its own message, if
+        // it had one, is already on standard error.
+        Ok(Err(_)) | Err(_) => {
+            eprintln!("mailsave stopped unexpectedly. Nothing more was done.");
+            std::process::ExitCode::from(exit::Exit::Failed.code())
+        }
+    }
+}
+
+/// Runs the command line and gives the exit code.
+fn work() -> std::process::ExitCode {
     let live = update::Live::new();
     let world = World {
         updates: &live,

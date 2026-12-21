@@ -426,20 +426,18 @@ where
             policies: self.request.policies.clone(),
             max_message_bytes: self.request.limits.effective_max_message_bytes(),
         };
-        let delivered = self
-            .services
-            .restores
-            .restore(
-                self.destination,
-                &request,
-                Runtime {
-                    connector: &mut *self.parts.destination,
-                    time: &mut *self.parts.time,
-                    stop: self.parts.stop,
-                },
-                &mut *self.events,
-            )
-            .await?;
+        // Boxed: see the note on [`migrate_direct`] about the size of these futures.
+        let delivered = Box::pin(self.services.restores.restore(
+            self.destination,
+            &request,
+            Runtime {
+                connector: &mut *self.parts.destination,
+                time: &mut *self.parts.time,
+                stop: self.parts.stop,
+            },
+            &mut *self.events,
+        ))
+        .await?;
         self.outcome.jobs.push(delivered.job.id);
         if let Some(report) = &delivered.report {
             self.outcome
@@ -521,20 +519,18 @@ where
                     ..self.request.limits
                 },
             };
-            let fetched = self
-                .services
-                .backups
-                .backup(
-                    self.source,
-                    &fetch,
-                    Runtime {
-                        connector: &mut *self.parts.source,
-                        time: &mut *self.parts.time,
-                        stop: &round_stop,
-                    },
-                    &mut *self.events,
-                )
-                .await?;
+            // Boxed: see the note on [`migrate_direct`] about the size of these futures.
+            let fetched = Box::pin(self.services.backups.backup(
+                self.source,
+                &fetch,
+                Runtime {
+                    connector: &mut *self.parts.source,
+                    time: &mut *self.parts.time,
+                    stop: &round_stop,
+                },
+                &mut *self.events,
+            ))
+            .await?;
             self.outcome.jobs.push(fetched.job.id);
             let stored = fetched.report.as_ref().map(|report| report.totals);
             if let Some(report) = &fetched.report {
@@ -585,6 +581,10 @@ where
 ///
 /// The future is not `Send` (see [`SourceConnector`]). Drive it on one
 /// thread.
+///
+/// The backup and the restore inside are each a large future. They are kept
+/// on the heap, so that this future stays small: held inline, the whole
+/// migration overflowed the 1 MB stack of a Windows main thread.
 ///
 /// # Errors
 ///
