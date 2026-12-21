@@ -263,6 +263,12 @@ impl MiniServer {
         self.state.lock().unwrap().refuse_appends = Some(text.to_owned());
     }
 
+    /// Takes every `APPEND` again, after [`MiniServer::refuse_appends`].
+    #[allow(dead_code)]
+    pub fn accept_appends(&self) {
+        self.state.lock().unwrap().refuse_appends = None;
+    }
+
     /// The commands that are not ones a destination may be sent: anything
     /// but reading, `CREATE` and `APPEND`.
     pub fn commands_outside_the_destination_rule(&self) -> Vec<String> {

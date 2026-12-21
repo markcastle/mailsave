@@ -33,6 +33,7 @@ Restore and migration, from the command line (the desktop screens come later):
 
 - ✅ Restore an archive into any account with `mailsave restore <archive> --to <account>`. The old server is not needed: an archive copied to another computer restores there.
 - ✅ Migrate one account into another through an archive with `mailsave migrate <source> <destination> --archive <folder>.mailarc`. The archive stays behind as your backup.
+- ✅ Or migrate directly with `mailsave migrate <source> <destination> --direct`: no archive is kept, the mail passes through a small temporary store and little disk space is needed. No backup results, and MailSave says so.
 - ✅ Nothing at the destination is deleted, and nothing MailSave did not put there is changed. It reads, creates folders and adds messages; what is already there is recognised by its content and not added twice. The one thing it ever changes is the flags of messages it added itself, on a rerun of a migration.
 - ✅ See first where every folder would go with `--dry-run`. When two folders would land in one, MailSave stops before writing and asks you to decide.
 - ✅ Every added message is fetched back and compared, and the report says whether it came back exact or only equivalent. If a connection drops while a message is being added, MailSave does not send it again on a guess: it looks first, and sends it once more only if it is not there.

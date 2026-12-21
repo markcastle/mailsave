@@ -38,6 +38,7 @@ mod accounts;
 mod app;
 mod backup;
 mod cli;
+mod direct;
 mod exit;
 mod folders;
 mod jobs;

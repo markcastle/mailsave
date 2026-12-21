@@ -12,8 +12,8 @@ What is really built and tested, as of 21 December 2026. The [specification](SPE
 | M1 Accounts and inventory | Engine, command line and desktop done on Linux | See "M1 in detail" below. The "CLI and UI" gate has evidence on Linux only; Windows and macOS are open |
 | M2 Backup | Engine, command line and desktop done on Linux | See "M2 in detail" below. The gate (A02, A07, A23, A30) has evidence on Linux only |
 | M3 Restore and migration via archive | Engine and command line done | See "M3 in detail" below. The tests that need no mail server passed in CI on Linux, Windows and macOS; the Dovecot half of the gate (A03, A04, A05) has evidence on Linux only. No desktop screens (they are M5) |
-| M4 Resilience and reruns | Engine and command line done on Linux, in a draft pull request | See "M4 in detail" below. Every test of the gate has evidence on Linux; the ones that need a real server ran against Dovecot only. The tests that need no mail server also passed in CI on Windows and macOS. No desktop screens (they are M5) |
-| M5 Direct mode, full UI, OAuth | Not started | |
+| M4 Resilience and reruns | Engine and command line done on Linux, merged | See "M4 in detail" below. Every test of the gate has evidence on Linux; the ones that need a real server ran against Dovecot only. The tests that need no mail server also passed in CI on Windows and macOS. No desktop screens (they are M5) |
+| M5 Direct mode, full UI, OAuth | Direct mode done in the engine and on the command line, on Linux. The rest not started | See "M5 in detail" below. A31 passed against in-memory accounts, the tests' own servers and Dovecot. Not built yet: the restore and migration screens, report export from the window (A19), Microsoft 365 sign-in (A04 for Microsoft 365, A18), the usability walkthrough |
 | M6 Release candidate | Not started | |
 
 ## What exists
@@ -36,6 +36,8 @@ What is really built and tested, as of 21 December 2026. The [specification](SPE
 | `mailsave` CLI: `restore [--dry-run]`, `migrate --archive`, and `jobs` and `report` for restore jobs | Built | The real program against two small IMAP servers inside the tests (8 tests, every platform CI runs) and against the local Dovecot (3 tests) |
 | `mailsave-core::restore`, M4: a lost `APPEND` answer settled in the same run, continuing a stopped or killed restore job, flag sync, planned re-copies | Built | 20 more engine tests and 3 more use-case tests against in-memory accounts (lost answers that did and did not arrive, twice in a row, look-alikes, an unreachable server, pause, cancel, stop-now, a run dropped mid-`APPEND`, reruns, both kinds of UIDVALIDITY change, flag sync with every exclusion); 2 unit tests on the command rule |
 | `mailsave` CLI, M4: `jobs resume` for restore jobs, `--sync-flags` and `--no-flag-sync`, flag sync on by default in `migrate` | Built | 5 new tests through the real program against the tests' own servers (12 in all), 4 tests that kill the real program in the middle of a restore, and 1 new test against the local Dovecot (4 in all) |
+| `mailsave-core::restore::direct`, M5: direct migration through a bounded spool; `BackupLimits::run_byte_budget`; `StopSignal::child` | Built | 8 use-case tests against in-memory accounts (A31, reruns and flag sync, a full destination, a folder the destination refuses, a pause, a lost destination, mail left out by choice, a message deleted at the destination and starting over), and unit tests of the budget, the totals and the removal of spool files |
+| `mailsave` CLI, M5: `migrate --direct`, `--spool-size`, `--start-over` | Built | 4 tests through the real program against the tests' own servers, 1 test that kills it at four moments, 1 test against Dovecot (A31 with the 1,023-message corpus), 3 unit tests of the summary |
 | `xtask`: changelog, version, release, licences, `latest.json` | Built | 42 tests. A release cut was rehearsed in a throwaway copy |
 | Desktop shell: Tauri window, navigation, settings, themes, update policy | Built | Ran as a real window under Xvfb |
 | Desktop accounts: Accounts screen, the account and folder commands, one data folder with the command line | Built | 44 Rust unit tests and 3 command tests against in-process servers (with a canary password); 109 UI tests on fixtures written from real engine output; the real window driven under Xvfb against a local Dovecot (below) |
@@ -43,7 +45,7 @@ What is really built and tested, as of 21 December 2026. The [specification](SPE
 | IMAP client library choice | Decided | [ADR 0001](adr/0001-imap-client-library.md), from experiments against Dovecot 2.3.21 |
 | TLS backends and security profiles | Decided | [ADR 0002](adr/0002-tls-backends-and-security-profiles.md), from about 50 connection cases on Linux |
 
-Whole workspace on Linux, 21 December 2026, at the end of M4's engine and command-line work: `cargo fmt`, `cargo clippy -D warnings` and all tests pass. The numbers are in "Check results" at the end.
+Whole workspace on Linux, 21 December 2026, at the end of M5's direct mode: `cargo fmt`, `cargo clippy -D warnings` and all tests pass. The numbers are in "Check results" at the end.
 
 ## M1 in detail
 
@@ -221,7 +223,7 @@ Open in M3:
 - [ ] **No faster "V2 only" run** (VF-2). Every added message is fetched back.
 - [ ] **No desktop screens.** A restore started from the command line is in the same job list the desktop reads (same data folder). The engine refuses to read its report as a backup's or to resume it as a backup, with a sentence that says what to do instead. How the Jobs screen shows such a job has **not been looked at in the real window**. The restore types have no TypeScript bindings yet.
 - [ ] **`transfer_mappings` and `job_items` have no tests of their own.** They are exercised through the engine and use-case tests (85% of the file's lines).
-- [ ] **`migrate` needs `--archive`.** Section 6.2 lists `mailsave migrate <src> <dst>` with the archive implied. MailSave will not pick a place for a copy of a whole mailbox, so it asks. `--direct` is refused as not built (M5).
+- [ ] **`migrate` needs `--archive` or `--direct`.** Section 6.2 lists `mailsave migrate <src> <dst>` with the archive implied. MailSave will not pick a place for a copy of a whole mailbox, and will not drop the backup without being told, so it asks which. `--direct` exists since M5.
 - [ ] **A restore reads a whole message into memory**, up to `--max-message-size` (default 64M). Larger ones are reported, not sent.
 - [ ] **Not measured:** memory of a large restore, a 100,000-message restore, a restore over a slow or flaky network.
 
@@ -299,6 +301,50 @@ Where the specification is underspecified for M4, and what was built:
 | A09: "retried or surfaced" | Retried once after looking; surfaced after that |
 | J-4 does not say whether a continued job gets a new report | One report for the whole job, with a note that it was continued |
 
+## M5 in detail
+
+M5 is "direct mode, full UI, OAuth". Only **direct mode** is built so far, in the engine and on the command line. [command-line.md](command-line.md) has a real transcript and [ADR 0009](adr/0009-direct-migration-through-a-spool.md) says why it is built this way.
+
+What a person can do now:
+
+- **Migrate without an archive:** `mailsave migrate "Old" "New" --direct`. The mail passes through a small temporary store (the spool) under MailSave's own data folder, at most 2 GiB at a time unless `--spool-size` says otherwise, and each message file is removed once the message is safely at the destination. The program says before and after that no backup results.
+- **Run it again** for mail that arrived later: only new mail is fetched and added, and flags follow the source as in a migration via archive.
+- **Stop it, lose the connection, or have it killed**, and run the same command again: what was fetched and not delivered goes first, nothing is fetched or added twice.
+- **`--start-over`** forgets the spool, for the one thing direct mode cannot do by itself: copy again a message that was deleted at the destination after it was migrated.
+
+How it is built: a direct migration runs the ordinary backup job and the ordinary restore job in rounds. It adds no IMAP command and no rule about mail, so everything the two engines promise holds here.
+
+What the tests show:
+
+- **A31, three ways.** The same mailbox migrated via archive and directly gives the same destination, message for message, flag for flag and date for date, and the same totals: against in-memory accounts (12 messages, 4 rounds), through the real program against the tests' own servers, and through the real program against Dovecot 2.3.21 with the 1,023-message corpus (12 rounds with a 256 KB spool; both destinations read by raw IMAP and compared; 1,023 `APPEND`s counted in the server's own log; the source's log shows reading commands only).
+- **SP-2.** After a clean run no message file is left in the spool. A message the destination refused, the mail of a folder the destination would not create, and what a full destination or a lost connection left undelivered keep their files, and the next run delivers them before fetching.
+- **The bound.** No run stored more than the spool size in the in-memory test (messages of equal size). A run may exceed it by less than one message.
+- **A10 for direct mode.** The real program was killed with `SIGKILL` in a second round after a message file was written, after its index entry was committed, before an upload left and after the destination took one. Running the command again ended each time with every message at the destination exactly once and nothing left in the spool.
+- **A17.** The canary passwords of both accounts are in no output and no file of the data folder after direct migrations, the spool included.
+
+Open in M5's direct mode:
+
+- [ ] **Linux only so far.** These tests have not run on Windows or macOS.
+- [ ] **One server product.** Dovecot 2.3.21.
+- [ ] **A message deleted at the destination after it was migrated is not copied again by a plain rerun.** Its file is gone from the spool. The rerun reports it as not migrated and names `--start-over`. After starting over, messages found at the destination count as "already there", so flag sync no longer follows them.
+- [ ] **Trash, Junk and messages marked deleted are fetched and then dropped** when the choices leave them out. It costs time, not correctness.
+- [ ] **Every round is two jobs in `mailsave jobs`.** A large mailbox makes a long list. There is no single "migration" job with one report; the command's summary adds the rounds up, and `mailsave report` works per job.
+- [ ] **`--dry-run` with `--direct` shows the source side only.** Where folders go is worked out when the first round is delivered.
+- [ ] **The "no room" ending was not provoked on a real full disk.** The budget arithmetic has unit tests.
+- [ ] **Not measured:** a mailbox larger than about 10 MB, the time each round spends reading the spool's index, memory.
+- [ ] **No desktop screen.** The engine entry point (`migrate_direct`) takes events and is not tied to a terminal.
+
+Where the specification is underspecified for direct mode, and what was built:
+
+| Point | Built |
+|---|---|
+| "Bounded" spool: no size given | 2 GiB by default, `--spool-size` to change it, lowered to the free space beyond a 256 MiB reserve |
+| SP-2 "durable final state" | A place at the destination on record, and for a message MailSave added, fetched back and checked (V2 or better). Acknowledged-only keeps its file |
+| "Equivalent reports" (A31) | The totals of the direct migration's summary equal the totals of the restore report of a migration via archive |
+| Whether direct mode is one job | Each fetch and each delivery is an ordinary job |
+
+Still to do in M5, each in its own pull request: the restore and migration screens of the desktop app with report export (A19), and Microsoft 365 sign-in (A04 for Microsoft 365, A18), which needs a registered Microsoft app and a test mailbox from the owner.
+
 ## Open items for M0
 
 - [x] Create the GitHub repository and push. CI runs on every push. A release rehearsal ran on `main` on 21 December 2026 ([run 50698121731](https://github.com/markcastle/mailsave/actions/runs/50698121731), commit `6e3fa42`): the prepare job chose the version, cut the release commit in the runner and wrote the notes, and pushed, built and published nothing. The build, sign and publish jobs and the rollback workflow have still never run.
@@ -369,6 +415,8 @@ No acceptance test that needs a real mail server has been run on Windows or macO
 | A28 Flag sync | Passed against Dovecot 2.3.21: after flags changed at the source, a rerun updated the one message MailSave had added (flags read raw), left a message that was already there with the same UID, flags, date and bytes, and skipped and counted a message somebody had flagged at the destination. The source was unchanged (read raw) and its sessions sent only reading commands. Off with `--no-flag-sync`; off for `restore` unless `--sync-flags` | The real program against Dovecot and against the tests' own server; engine against in-memory accounts (also: a server that drops keywords, one that refuses flag changes, `\Deleted` at the source) | Other servers. A server with read-only folders (in-memory only) |
 | A29 CLI alone (part) | Exit codes, JSON shape, no secret in arguments or output, for the account and folder commands, and for `backup`, `verify`, `jobs`, `report` and `archives` (0 completed, 1 with warnings, 2 failed, 3 paused or needs attention) | Real program | `restore` and `migrate` have the same evidence: 0 completed, 1 completed with a message refused, 2 a missing archive or unknown account, 3 a mapping to decide, an unknown outcome, a migration into its own source; one JSON object per command; canary passwords for both accounts in no output and no file. Whole of A29 on Windows and macOS |
 | A30 Quirks corpus | 33 recorded cases handled as section 8.2 says. 28 of them are also met by a real backup or plan writing into a real archive, and none fails the job: a bad message fails alone and the next folder is still backed up. The other five are answers to `APPEND` and XOAUTH2 sign-in, which a backup never meets | IMAP adapter; backup engine with the scripted server | Real servers that misbehave in these ways |
+| A31 Via archive and direct give the same result | Passed: the same mailbox migrated both ways gives identical destination contents and equal totals. In-memory accounts (12 messages through a 300-byte spool); the real program against the tests' own servers; the real program against Dovecot 2.3.21 with the 1,023-message corpus through a 256 KB spool, both destinations read by raw IMAP | Engine; real program; Dovecot | Windows and macOS; other server products; a large mailbox |
+| A10 Kill the process (direct migration) | Passed: the real program killed with `SIGKILL` in a second round at four moments (after an object write, after an index commit, before an `APPEND`, after the server took one). Running the same command again left every message at the destination exactly once and no file in the spool | Real program against the tests' own servers, Linux | A real server (a kill cannot be timed there) |
 
 M1's gate is "A01, A25 to A27, A13 subset, source audit". Each has evidence at the engine and command-line layers as listed, and the desktop now offers the same on Linux. The gate is not met in full until the tests have run on Windows and macOS.
 
@@ -378,7 +426,29 @@ M3's gate is "A03, A04 (Dovecot), A05, A24, A29". A03, A04 and A05 passed throug
 
 M4's gate is "A06, A08 to A12, A14, A15, A21, A22, A28". Each has evidence on Linux as its row says. A06, A11, A22 and A28 passed through the real program against Dovecot 2.3.21, with both accounts read by raw IMAP and the commands read from the server's logs. A08, A09 and A10 need a connection lost or a process killed at an exact moment; they passed through the real program against the tests' own IMAP server and with real `SIGKILL`s, not against Dovecot. A12 was already met in M3. A14, A15 and A21 for restores have evidence at the engine and use-case layers; the command line adds `jobs resume`. The tests that need no mail server also passed in CI on Windows and macOS (CI run [50704259594](https://github.com/markcastle/mailsave/actions/runs/50704259594) on commit `766a16d`); the Dovecot and kill tests have run on Linux only.
 
+M5's gate is "A04 (Microsoft 365), A17 to A19, A31, usability walkthrough". Only A31 has evidence so far, with A17 extended to direct migrations. A04 for Microsoft 365 and A18 need a registered Microsoft app and a test mailbox; A19 and the walkthrough need the screens that are not built.
+
 ## Check results
+
+Run on 21 December 2026, Linux x64, at the end of M5's direct mode (debug builds with `CARGO_PROFILE_DEV_DEBUG=0`):
+
+| Check | Result |
+|---|---|
+| `cargo fmt --all -- --check` | Passed |
+| `cargo clippy --workspace --all-targets -- -D warnings` | Passed (also with `-p mailsave-cli --features test-hooks`) |
+| `cargo test --workspace` | 989 passed, 0 failed, 21 ignored (they need a real server, a real keyring, or five minutes) |
+| The Dovecot tests with `--ignored` (`imap_dovecot`, `cli_dovecot`, `backup_dovecot`, `cli_backup_dovecot`, `cli_restore_dovecot`) | 8, 2, 2, 1 and 5 passed, against Dovecot 2.3.21 |
+| The kill tests (`--features test-hooks --test cli_backup_crash --test cli_restore_crash`) | 4 and 5 passed |
+| `cargo llvm-cov --workspace --exclude mailsave-app --fail-under-lines 90 --summary-only` | Passed: 95.55% of lines (without the Dovecot and kill tests). `restore/direct.rs` 95%, `archive/spool.rs` 95%, the CLI's `direct.rs` 91% |
+| `RUSTDOCFLAGS="-D warnings" cargo doc -p mailsave-core -p mailsave-cli --no-deps` | Passed |
+| `cargo xtask licences --check` | Passed (no dependency changed) |
+| `npm run lint`, `npm run ui:build`, `npm run ui:unit` | Passed; 172 UI tests (none new: direct mode has no screen) |
+| The generated TypeScript types | Regenerated, no change |
+| `npx tauri build`, the real window, the 100,000-message test | Not run this time |
+
+One test was corrected on the way: the A05 Dovecot test let the server stamp arrival times, and failed on `main` after M4 was merged (run [50708106294](https://github.com/markcastle/mailsave/actions/runs/50708106294)) when two copies fell either side of a second. It now sets the dates itself.
+
+### At the end of M4
 
 Run on 21 December 2026, Linux x64, at the end of M4's engine and command-line work (debug builds with `CARGO_PROFILE_DEV_DEBUG=0`):
 

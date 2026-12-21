@@ -779,3 +779,113 @@ fn a06_a11_a22_a28_a_migration_rerun_adds_only_new_mail_and_syncs_flags_only_whe
     assert_eq!(sixth["totals"]["added"], 0, "{sixth}");
     assert_eq!(mike.truth("Work").len(), 1, "D is still there once");
 }
+
+/// The message files MailSave holds for direct migrations.
+fn spooled_files(dir: &Path) -> usize {
+    let Ok(entries) = std::fs::read_dir(dir) else { return 0 };
+    entries
+        .map(|entry| entry.unwrap().path())
+        .map(|path| {
+            if path.is_dir() {
+                spooled_files(&path)
+            } else {
+                usize::from(path.extension().is_some_and(|extension| extension == "eml"))
+            }
+        })
+        .sum()
+}
+
+#[test]
+#[ignore = "needs the local test Dovecot: tests/servers/dovecot/start.sh, then MAILSAVE_TEST_DOVECOT=127.0.0.1:11143"]
+fn a31_a_migration_via_archive_and_a_direct_one_give_identical_destinations_and_equivalent_reports() {
+    let corpus = corpus::corpus(SEED);
+    let total: u64 = corpus.iter().map(|folder| folder.messages.len() as u64).sum();
+    let mut nina = sign_in("nina");
+    nina.empty_the_account();
+    nina.load(&corpus);
+    let source = whole_account(&mut nina);
+    let mut oscar = sign_in("oscar");
+    oscar.empty_the_account();
+    let mut peggy = sign_in("peggy");
+    peggy.empty_the_account();
+
+    let mailsave = Mailsave::new();
+    for (name, user) in [("Nina", "nina"), ("Oscar", "oscar"), ("Peggy", "peggy")] {
+        add_account(&mailsave, name, user);
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let archive_text = dir.path().join("Nina.mailarc").to_string_lossy().into_owned();
+    let everything = [
+        "--include-deleted",
+        "--include-trash",
+        "--include-junk",
+        "--no-role-mapping",
+        "--password-stdin",
+        "--json",
+    ];
+    let (nina_logs, peggy_logs) = (session_logs(&run_dir(), "nina"), session_logs(&run_dir(), "peggy"));
+
+    // One way: through an archive that is kept.
+    let mut args = vec!["migrate", "Nina", "Oscar", "--archive", &archive_text];
+    args.extend_from_slice(&everything);
+    let kept = mailsave.run_with_stdin(&args, &format!("{}\n{}\n", password("nina"), password("oscar")));
+    assert!(kept.code == 0 || kept.code == 1, "{kept:?}");
+    let via_archive = kept.json()["restore"]["report"]["totals"].clone();
+
+    // The other way: directly, through a spool of 256 KB.
+    let mut args = vec!["migrate", "Nina", "Peggy", "--direct", "--spool-size", "256K"];
+    args.extend_from_slice(&everything);
+    let passwords = format!("{}\n{}\n", password("nina"), password("peggy"));
+    let moved = mailsave.run_with_stdin(&args, &passwords);
+    assert_eq!(moved.code, kept.code, "{moved:?}");
+    let direct = moved.json();
+    println!(
+        "---- mailsave migrate --direct ----\nrounds: {}\nfetched: {}\nspool: {}\ntotals: {}",
+        direct["rounds"], direct["fetched"], direct["spool"], direct["totals"]
+    );
+    assert_eq!(direct["end"], "finished", "{direct}");
+    assert!(
+        direct["rounds"].as_u64().unwrap() > 1,
+        "the spool was filled more than once: {direct}"
+    );
+
+    // MG-2, A31: identical destination contents ...
+    let through_archive = whole_account(&mut oscar);
+    let directly = whole_account(&mut peggy);
+    assert_same_mail(&through_archive, &directly);
+    assert_eq!(directly.values().map(|folder| folder.len() as u64).sum::<u64>(), total);
+    // ... and reports that say the same.
+    assert_eq!(direct["totals"], via_archive, "{direct}");
+    assert_eq!(direct["totals"]["added"], total);
+    assert_eq!(direct["totals"]["verifiedExact"], total);
+
+    // No archive is kept: nothing of the mail is left on this computer.
+    assert_eq!(spooled_files(&mailsave.data_dir().join("spool")), 0);
+    assert_eq!(direct["spool"]["keptMessages"], 0);
+
+    // The source is as it was and was only read; the destination was only
+    // read, given folders and given messages (A22).
+    assert_same_mail(&source, &whole_account(&mut nina));
+    for verb in verbs_since("nina", &nina_logs) {
+        assert!(
+            corpus::READING_COMMANDS.contains(&verb.as_str()),
+            "{verb} was sent to the source"
+        );
+    }
+    let (appends, _) = assert_destination_rule("peggy", &peggy_logs);
+    assert_eq!(appends as u64, total, "one APPEND for each message");
+
+    // A rerun fetches nothing, adds nothing and leaves nothing behind.
+    let again = mailsave.run_with_stdin(&args, &passwords);
+    assert_eq!(again.code, moved.code, "{again:?}");
+    let again = again.json();
+    assert_eq!(
+        (again["fetched"]["messages"].as_u64(), again["totals"]["added"].as_u64()),
+        (Some(0), Some(0))
+    );
+    assert_eq!(again["totals"]["alreadyRestored"], total);
+    assert_same_mail(&directly, &whole_account(&mut peggy));
+    for user in ["nina", "oscar", "peggy"] {
+        mailsave.assert_canary_nowhere(&password(user));
+    }
+}

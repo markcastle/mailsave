@@ -252,7 +252,9 @@ where
         messages_without_size: sum(|folder| folder.messages_without_size),
         messages_over_limit: sum(|folder| folder.messages_over_limit),
         free_disk_bytes,
-        disk_space: judge_disk_space(bytes_to_fetch, free_disk_bytes).to_owned(),
+        // A run with a byte budget pauses at the budget, so that is all
+        // the room it needs.
+        disk_space: judge_disk_space(request.limits.bytes_one_run_stores(bytes_to_fetch), free_disk_bytes).to_owned(),
     };
     let account = AccountSnapshot::of(request.account);
     let security = link.security().cloned().ok_or_else(|| {
@@ -371,7 +373,7 @@ fn warnings_for(plan: &BackupPlan, account: &Account) -> Vec<PlanWarning> {
                 "The disk that holds the archive has about {} bytes free and this backup is estimated to need {} \
                  bytes plus room for its index. Free some space or choose another place for the archive.",
                 plan.estimate.free_disk_bytes.unwrap_or(0),
-                plan.estimate.bytes_to_fetch
+                plan.limits.bytes_one_run_stores(plan.estimate.bytes_to_fetch)
             ),
         );
     }
