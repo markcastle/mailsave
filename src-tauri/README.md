@@ -73,7 +73,7 @@ Logs go to the standard output and to `MailSave.log` in the app's log folder.
 
 `plugins.updater.pubkey` in `tauri.conf.json` holds a placeholder, `PLACEHOLDER-NOT-A-KEY-...`. It is not a key. With it, a check can still reach the feed, but any downloaded update fails signature verification and is refused, which is the safe failure.
 
-Before the first release the owner makes the key pair once, on their own machine:
+Before the first release the owner makes the key pair once, on their own machine. `scripts/setup-updater-key.sh` does everything below in one command (see [developing.md](../docs/developing.md#the-updater-key)); by hand it is:
 
 ```bash
 npx tauri signer generate -w ~/.tauri/mailsave.key

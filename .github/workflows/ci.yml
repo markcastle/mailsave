@@ -75,7 +75,7 @@ jobs:
       - run: cargo xtask licences --check
       # The installers are not Rust, so they get their own checks: the shell
       # ones are linted and the PowerShell one must at least parse.
-      - run: shellcheck install.sh scripts/build-installer.sh
+      - run: shellcheck install.sh scripts/build-installer.sh scripts/setup-updater-key.sh
       - name: install.ps1 parses
         shell: pwsh
         run: |

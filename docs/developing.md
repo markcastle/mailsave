@@ -81,7 +81,7 @@ cargo run -p mailsave-cli -- --help
 
 | Job | What it proves |
 | --- | --- |
-| lint | Formatting, Clippy with warnings denied, the licence list is current, `shellcheck` passes on the shell scripts, `install.ps1` parses |
+| lint | Formatting, Clippy with warnings denied, the licence list is current, `shellcheck` passes on the shell scripts (the install script, the installer build and the key setup), `install.ps1` parses |
 | test | Every Rust test passes on Windows, macOS and Ubuntu 22.04 |
 | release tooling tests | `xtask`, `mailsave-update` and the CLI on their own |
 | real mail server and keyring tests | The IMAP adapter, the backup engine and the `mailsave` program against a throwaway Dovecot on the runner (including the 1,000-message synthetic mailbox and a proxy that breaks connections), the `mailsave` program killed with `SIGKILL` in the middle of a backup, and the credential store against a headless keyring. These are the tests that are ignored, or not built, everywhere else |
@@ -209,6 +209,18 @@ One key signs everything an installed copy will accept as an update: the desktop
 Until it exists, releases refuse to start (a rehearsal only warns), and `mailsave update` refuses to install anything, saying why. It never skips the check.
 
 ### Setting it up, once
+
+**The short way: one command.** On your own computer, in a clean checkout of `main`, with the GitHub CLI signed in:
+
+```sh
+npm ci && scripts/setup-updater-key.sh
+```
+
+It makes the key in `~/.tauri/mailsave.key`, puts the public half in both places below, checks they agree the way the Release workflow does, gives the private key to the Release workflow as the `TAURI_SIGNING_PRIVATE_KEY` secret, commits, and offers to push. It never replaces a key that already exists. Then back up `~/.tauri/mailsave.key`, wait for CI on `main`, and press **Release**.
+
+The key it makes has no password, so `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` stays unset. The script's opening comment says why: the password would have to travel as a command-line argument or sit in a file beside the key.
+
+**The long way, by hand**, is the same thing in steps, and lets you choose a password:
 
 **1. Make the key** on your own computer, not in the repository:
 
