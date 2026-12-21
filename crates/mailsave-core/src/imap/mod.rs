@@ -189,7 +189,8 @@ pub mod writer;
 pub(crate) mod fake_server;
 
 pub use audit::{
-    AuditEntry, CommandAudit, DESTINATION_WRITE_VERBS, SOURCE_SAFE_VERBS, is_destination_safe, is_source_safe,
+    AuditEntry, CommandAudit, DESTINATION_FLAG_VERBS, DESTINATION_WRITE_VERBS, SOURCE_SAFE_VERBS, is_destination_safe,
+    is_flag_sync_verb, is_source_safe,
 };
 pub use auth::{AuthMechanism, Credentials, MechanismChoice, choose_mechanism};
 pub use capability::Capabilities;
@@ -210,5 +211,5 @@ pub use reader::{
 pub use session::{Greeting, ImapConnection, ReadOnlySession, SignIn};
 pub use transcript::{Direction, Transcript, TranscriptLine};
 pub use writer::{
-    AppendOutcome, AppendRefusal, AssignedUid, CreateOutcome, MailboxWriter, NewMessage, outcome_unknown,
+    AppendOutcome, AppendRefusal, AssignedUid, CreateOutcome, FlagOutcome, MailboxWriter, NewMessage, outcome_unknown,
 };

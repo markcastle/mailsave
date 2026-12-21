@@ -3,7 +3,8 @@
 //! Unlike the scripted server of `imap_fake.rs`, which replays one fixed
 //! conversation, this one holds a mailbox and answers whatever reading
 //! commands a client sends: `LOGIN`, `LIST`, `EXAMINE`, `UID FETCH`,
-//! `NOOP`, `LOGOUT`. It is what lets the real `mailsave` program be run
+//! `NOOP`, `LOGOUT`, and, as a destination, `CREATE`, `APPEND`, `SELECT`
+//! and `UID STORE` with `+FLAGS.SILENT` or `-FLAGS.SILENT`. It is what lets the real `mailsave` program be run
 //! end to end, and killed, on every platform without a mail server
 //! installed.
 //!
@@ -159,6 +160,10 @@ struct State {
     /// Store this `APPEND` (counted from 1), then cut the connection
     /// without answering, once.
     drop_after_append: Option<u32>,
+    /// Let this many `APPEND`s through, then cut the connection on each
+    /// of the next ones **without** storing its message: (to let
+    /// through, to lose).
+    lose_appends: (u32, u32),
     /// Refuse every `APPEND` with this text after `NO`.
     refuse_appends: Option<String>,
 }
@@ -246,6 +251,13 @@ impl MiniServer {
         state.drop_after_append = Some(state.appended + nth);
     }
 
+    /// Lets `skip` `APPEND`s through, then cuts the connection on each of
+    /// the next `times` without storing its message: the message and the
+    /// answer are both lost.
+    pub fn lose_appends(&self, skip: u32, times: u32) {
+        self.state.lock().unwrap().lose_appends = (skip, times);
+    }
+
     /// Refuses every `APPEND` from now on with `NO <text>`.
     pub fn refuse_appends(&self, text: &str) {
         self.state.lock().unwrap().refuse_appends = Some(text.to_owned());
@@ -257,6 +269,15 @@ impl MiniServer {
         self.commands_that_could_change_mail()
             .into_iter()
             .filter(|command| !["CREATE", "APPEND"].contains(&command.as_str()))
+            .collect()
+    }
+
+    /// The same for a run that was asked to sync flags: `SELECT` and
+    /// `UID STORE` are allowed on top.
+    pub fn commands_outside_the_flag_sync_rule(&self) -> Vec<String> {
+        self.commands_outside_the_destination_rule()
+            .into_iter()
+            .filter(|command| !["SELECT", "UID STORE"].contains(&command.as_str()))
             .collect()
     }
 
@@ -401,7 +422,53 @@ fn serve(stream: TcpStream, state: &Arc<Mutex<State>>) -> std::io::Result<()> {
                 }
                 write!(out, "{tag} OK listed\r\n")?;
             }
-            "EXAMINE" => {
+            "UID STORE" => {
+                // `<uid> +FLAGS.SILENT (a b)` or `<uid> -FLAGS.SILENT (a b)`.
+                let Some(index) = open else {
+                    write!(out, "{tag} BAD no mailbox is open\r\n")?;
+                    out.flush()?;
+                    continue;
+                };
+                let mut words = arguments.splitn(3, ' ');
+                let uid: u32 = words.next().unwrap_or_default().parse().unwrap_or(0);
+                let kind = words.next().unwrap_or_default().to_ascii_uppercase();
+                let named: Vec<String> = words
+                    .next()
+                    .unwrap_or_default()
+                    .trim_matches(|c| c == '(' || c == ')')
+                    .split(' ')
+                    .filter(|flag| !flag.is_empty())
+                    .map(str::to_owned)
+                    .collect();
+                let mut state = state.lock().unwrap();
+                let found = match &mut state.folders[index].messages {
+                    Messages::List(list) => list.iter_mut().find(|message| message.uid == uid),
+                    Messages::Generated { .. } => None,
+                };
+                match (found, kind.as_str()) {
+                    (Some(message), "+FLAGS.SILENT" | "-FLAGS.SILENT") => {
+                        let mut flags: Vec<String> = message
+                            .flags
+                            .split(' ')
+                            .filter(|f| !f.is_empty())
+                            .map(str::to_owned)
+                            .collect();
+                        for flag in named {
+                            let at = flags.iter().position(|have| have.eq_ignore_ascii_case(&flag));
+                            match (kind.starts_with('+'), at) {
+                                (true, None) => flags.push(flag),
+                                (false, Some(at)) => drop(flags.remove(at)),
+                                _ => {}
+                            }
+                        }
+                        message.flags = flags.join(" ");
+                        write!(out, "{tag} OK stored\r\n")?;
+                    }
+                    (Some(_), _) => write!(out, "{tag} BAD the mini server only adds and removes flags\r\n")?,
+                    (None, _) => write!(out, "{tag} OK nothing to store\r\n")?,
+                }
+            }
+            "EXAMINE" | "SELECT" => {
                 let name = unquote(&arguments);
                 let found = {
                     let state = state.lock().unwrap();
@@ -419,7 +486,8 @@ fn serve(stream: TcpStream, state: &Arc<Mutex<State>>) -> std::io::Result<()> {
                         open = Some(index);
                         write!(
                             out,
-                            "* {count} EXISTS\r\n* OK [UIDVALIDITY {validity}] valid\r\n* OK [UIDNEXT {next}] next\r\n{tag} OK [READ-ONLY] examined\r\n"
+                            "* {count} EXISTS\r\n* OK [UIDVALIDITY {validity}] valid\r\n* OK [UIDNEXT {next}] next\r\n{tag} OK [{}] opened\r\n",
+                            if verb == "SELECT" { "READ-WRITE" } else { "READ-ONLY" }
                         )?;
                     }
                     None => {
@@ -517,6 +585,20 @@ fn append(
     reader.read_exact(&mut bytes)?;
     let mut end_of_command = String::new();
     reader.read_line(&mut end_of_command)?;
+    {
+        let mut state = state.lock().unwrap();
+        match &mut state.lose_appends {
+            (0, 0) => {}
+            (0, times) => {
+                *times -= 1;
+                drop(state);
+                out.flush()?;
+                let _ = out.get_ref().shutdown(std::net::Shutdown::Both);
+                return Ok(false);
+            }
+            (skip, _) => *skip -= 1,
+        }
+    }
     let (uid, validity, uidplus, cut) = {
         let mut state = state.lock().unwrap();
         state.appended += 1;

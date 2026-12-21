@@ -383,12 +383,7 @@ pub fn jobs(jobs: &[JobRecord]) -> String {
             job.archive_path
         ));
         if job.state.is_resumable() {
-            lines.push(match job.kind {
-                JobKind::Backup => format!("          continue it with: mailsave jobs resume {}", &id[..8]),
-                JobKind::Restore => {
-                    "          finish it by running the restore again; it adds nothing twice".to_owned()
-                }
-            });
+            lines.push(format!("          continue it with: mailsave jobs resume {}", &id[..8]));
         }
     }
     lines.join("\n")
@@ -454,11 +449,11 @@ pub fn job(detail: &JobDetail) -> String {
             ));
         }
         (JobState::Paused | JobState::Interrupted | JobState::NeedsAttention, JobKind::Restore) => {
-            lines.push(
-                "Finish it by running the restore again. It looks for each message at the destination first and \
-                 adds nothing twice."
-                    .to_owned(),
-            );
+            lines.push(format!(
+                "Continue it with: mailsave jobs resume {}. It looks for each message at the destination first \
+                 and adds nothing twice.",
+                &job.id.to_string()[..8]
+            ));
         }
         _ => {}
     }

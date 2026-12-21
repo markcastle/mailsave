@@ -22,13 +22,14 @@ use mailsave_core::backup::{
     Runtime, ServiceError, StopSignal, plan_backup, run_backup,
 };
 use mailsave_core::ids::{AccountId, JobId};
+use mailsave_core::jobs::NewJob;
 use mailsave_core::jobs::{JobKind, JobRecord, JobState};
-use mailsave_core::persistence::{AppDatabase, DATABASE_FILE};
+use mailsave_core::persistence::{AppDatabase, AppLock, DATABASE_FILE};
 use mailsave_core::restore::{
     NoRestoreEvents, RestoreEvents, RestoreJobRequest, RestorePlan, RestorePolicies, RestoreProgress, RestoreService,
 };
 use mailsave_core::security::SecurityProfile;
-use memory_source::{Call, FakeTime, Mailbox, MemFolder, MemMessage, MemorySource};
+use memory_source::{Call, FakeTime, Mailbox, MemFolder, MemMessage, MemorySource, Reply};
 
 fn account(name: &str, host: &str) -> Account {
     Account::new(NewAccount {
@@ -162,6 +163,7 @@ struct Seen {
     states: Vec<JobState>,
     planned: Vec<u64>,
     progress: usize,
+    waiting: Vec<u64>,
 }
 
 impl RestoreEvents for Seen {
@@ -170,6 +172,9 @@ impl RestoreEvents for Seen {
     }
     fn state(&mut self, job: &JobRecord) {
         self.states.push(job.state);
+    }
+    fn waiting(&mut self, _job: &JobRecord, ahead: u64) {
+        self.waiting.push(ahead);
     }
     fn progress(&mut self, _progress: &RestoreProgress) {
         self.progress += 1;
@@ -455,4 +460,245 @@ async fn a_job_whose_program_died_is_reported_from_the_record_of_each_message() 
     assert!(report.warnings[0].contains("may or may not have arrived"));
     let jobs = BackupService::new(&world.database, &data_dir, &world.clock);
     assert_eq!(jobs.job(&job.to_string()).unwrap().job.state, JobState::Interrupted);
+}
+
+/// Runs a restore that is paused when its second message is sent.
+async fn paused_restore(world: &mut World) -> JobRecord {
+    let data_dir = world.data_dir();
+    let service = RestoreService::new(&world.database, &data_dir, &world.clock);
+    let request = world.request();
+    let stop = world.stop.clone();
+    let mut appends = 0;
+    world.destination.set_hook(move |call, _| {
+        if matches!(call, Call::Append(..)) {
+            appends += 1;
+            if appends == 2 {
+                stop.request_pause();
+            }
+        }
+        Reply::Proceed
+    });
+    let outcome = service
+        .restore(
+            &world.account,
+            &request,
+            Runtime {
+                connector: &mut world.destination,
+                time: &mut world.time,
+                stop: &world.stop,
+            },
+            &mut NoRestoreEvents,
+        )
+        .await
+        .unwrap();
+    assert_eq!(outcome.job.state, JobState::Paused, "{:?}", outcome.job);
+    assert_eq!(
+        world.appends(),
+        2,
+        "the message in hand was finished, the next not started"
+    );
+    world.destination.clear_hook();
+    world.stop = StopSignal::new();
+    outcome.job
+}
+
+#[tokio::test]
+async fn a14_a_paused_restore_is_continued_under_the_same_job_with_its_stored_plan() {
+    let mut world = World::new(source_mailbox()).await;
+    let paused = paused_restore(&mut world).await;
+    let data_dir = world.data_dir();
+    let service = RestoreService::new(&world.database, &data_dir, &world.clock);
+    let partial = service.report(&paused.id.to_string()).unwrap();
+    assert_eq!(partial.outcome, "paused");
+    assert_eq!(partial.totals.added, 2);
+
+    // Not with another account.
+    let other = account("Other", "other.example.test");
+    let refused = service
+        .resume(
+            paused.id,
+            &other,
+            Runtime {
+                connector: &mut world.destination,
+                time: &mut world.time,
+                stop: &world.stop,
+            },
+            &mut NoRestoreEvents,
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(refused, ServiceError::WrongAccount { .. }), "{refused}");
+    assert_eq!(world.appends(), 2);
+
+    let mut seen = Seen::default();
+    let outcome = service
+        .resume(
+            paused.id,
+            &world.account,
+            Runtime {
+                connector: &mut world.destination,
+                time: &mut world.time,
+                stop: &world.stop,
+            },
+            &mut seen,
+        )
+        .await
+        .unwrap();
+    assert_eq!(outcome.job.id, paused.id);
+    assert_eq!(outcome.job.state, JobState::Completed, "{:?}", outcome.job);
+    assert!(seen.planned.is_empty(), "no new plan is made");
+    assert!(seen.states.contains(&JobState::Running), "{:?}", seen.states);
+    assert_eq!(world.appends(), 4, "only what was left was sent");
+    // One report for the whole job.
+    let report = outcome.report.unwrap();
+    assert_eq!((report.totals.added, report.totals.verified_exact), (4, 4));
+    assert_eq!(report.totals.already_restored, 0);
+    assert!(report.verification.fully_verified);
+    assert!(
+        report
+            .warnings
+            .iter()
+            .any(|warning| warning.contains("continued after a stop"))
+    );
+    assert_eq!(service.report(&paused.id.to_string()).unwrap(), report);
+
+    // A finished job is not continued; nor is a backup.
+    let again = service
+        .resume(
+            paused.id,
+            &world.account,
+            Runtime {
+                connector: &mut world.destination,
+                time: &mut world.time,
+                stop: &world.stop,
+            },
+            &mut NoRestoreEvents,
+        )
+        .await
+        .unwrap_err();
+    assert!(again.to_string().contains("it is finished"), "{again}");
+    let backup = world
+        .database
+        .jobs()
+        .create(&NewJob {
+            kind: JobKind::Backup,
+            account_id: world.account.id(),
+            account_name: "New".into(),
+            archive_path: world.archive_path.to_string_lossy().into_owned(),
+        })
+        .unwrap();
+    let not_ours = service
+        .resume(
+            backup.id,
+            &world.account,
+            Runtime {
+                connector: &mut world.destination,
+                time: &mut world.time,
+                stop: &world.stop,
+            },
+            &mut NoRestoreEvents,
+        )
+        .await
+        .unwrap_err();
+    assert!(not_ours.to_string().contains("it is not a restore"), "{not_ours}");
+    assert_eq!(world.appends(), 4);
+}
+
+#[tokio::test]
+async fn a10_a_restore_whose_program_died_mid_upload_is_continued_without_a_duplicate() {
+    let mut world = World::new(source_mailbox()).await;
+    let paused = paused_restore(&mut world).await;
+    let data_dir = world.data_dir();
+    // What a killed program leaves: the job still "running", and the
+    // second message announced but never settled, although it arrived.
+    {
+        let raw = rusqlite::Connection::open(data_dir.join(DATABASE_FILE)).unwrap();
+        raw.execute(
+            "UPDATE jobs SET state = 'running' WHERE id = ?1",
+            [paused.id.to_string()],
+        )
+        .unwrap();
+        raw.execute(
+            "UPDATE job_items SET state = 'append_intent', destination_uid = NULL, verification_level = NULL
+             WHERE id = (SELECT MAX(id) FROM job_items WHERE job_id = ?1)",
+            [paused.id.to_string()],
+        )
+        .unwrap();
+        let forgotten = raw
+            .execute(
+                "DELETE FROM transfer_mappings WHERE job_id = ?1 AND destination_uid =
+                     (SELECT MAX(destination_uid) FROM transfer_mappings WHERE job_id = ?1)",
+                [paused.id.to_string()],
+            )
+            .unwrap();
+        assert_eq!(forgotten, 1);
+    }
+    let service = RestoreService::new(&world.database, &data_dir, &world.clock);
+    let outcome = service
+        .resume(
+            paused.id,
+            &world.account,
+            Runtime {
+                connector: &mut world.destination,
+                time: &mut world.time,
+                stop: &world.stop,
+            },
+            &mut NoRestoreEvents,
+        )
+        .await
+        .unwrap();
+    // The message that had arrived was found and adopted, not sent again.
+    assert_eq!(outcome.job.state, JobState::CompletedWithWarnings, "{:?}", outcome.job);
+    assert_eq!(world.appends(), 4);
+    let report = outcome.report.unwrap();
+    assert_eq!((report.totals.added, report.totals.adopted), (3, 1), "{report:#?}");
+    assert_eq!(report.totals.unresolved, 0);
+    let in_inbox = world.destination.edit(|mailbox| mailbox.folder("INBOX").messages.len());
+    assert_eq!(in_inbox, 3);
+}
+
+#[tokio::test]
+async fn a15_a_restore_started_while_another_job_runs_waits_its_turn() {
+    let mut world = World::new(source_mailbox()).await;
+    let data_dir = world.data_dir();
+    // "Another MailSave window" is running a job.
+    let held = std::sync::Arc::new(std::sync::Mutex::new(Some(AppLock::try_acquire(&data_dir).unwrap())));
+    let polls = std::sync::Arc::new(std::sync::Mutex::new(0u32));
+    world.time.on_sleep({
+        let (held, polls) = (held.clone(), polls.clone());
+        move |_| {
+            let mut polls = polls.lock().unwrap();
+            *polls += 1;
+            if *polls == 3 {
+                held.lock().unwrap().take();
+            }
+        }
+    });
+    let service = RestoreService::new(&world.database, &data_dir, &world.clock);
+    let request = world.request();
+    let mut seen = Seen::default();
+    let outcome = service
+        .restore(
+            &world.account,
+            &request,
+            Runtime {
+                connector: &mut world.destination,
+                time: &mut world.time,
+                stop: &world.stop,
+            },
+            &mut seen,
+        )
+        .await
+        .unwrap();
+    assert_eq!(outcome.job.state, JobState::Completed, "{:?}", outcome.job);
+    assert_eq!(seen.waiting, [0], "it said once that it is waiting for the running job");
+    let queued = seen.states.iter().position(|state| *state == JobState::Queued).unwrap();
+    let running = seen
+        .states
+        .iter()
+        .position(|state| *state == JobState::Running)
+        .unwrap();
+    assert!(queued < running);
+    // Nothing was written while it waited.
+    assert_eq!(world.appends(), 4);
 }

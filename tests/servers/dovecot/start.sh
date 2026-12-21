@@ -16,6 +16,8 @@
 #   frank, grace, heidi, ivan, judy, ken
 #                       the restore and migration tests (A03, A04, A05): frank and
 #                       ivan are read from, grace, heidi, judy and ken are restored into
+#   laura, mike         reruns and flag sync (A06, A11, A22, A28): laura is read
+#                       from, mike is restored into
 # These are test fixtures for a loopback-only server, not secrets.
 #
 # Every IMAP session is also written out by the server itself under
@@ -40,7 +42,7 @@ mkdir -p "$RUNDIR"/{run,state,mail,rawlog}
 MAIL_UID="${SUDO_UID:-$(id -u dovenull)}"
 MAIL_GID="${SUDO_GID:-$(id -g dovenull)}"
 # passwd-file format: user:password:uid:gid::home
-for user in alice bob carol dave erin frank grace heidi ivan judy ken; do
+for user in alice bob carol dave erin frank grace heidi ivan judy ken laura mike; do
   printf '%s:{PLAIN}%s-synthetic-pass:%s:%s::%s/mail/%s\n' "$user" "$user" "$MAIL_UID" "$MAIL_GID" "$RUNDIR" "$user"
   # The server only writes a session's log into a directory that exists.
   mkdir -p "$RUNDIR/rawlog/$user"

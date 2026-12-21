@@ -59,6 +59,24 @@ pub struct RestoreCounts {
     pub acknowledged_only: u64,
     /// Added, but the flags or the date came back different.
     pub metadata_not_preserved: u64,
+    /// Found at the destination after an upload whose answer never
+    /// arrived, and taken as that upload instead of being sent again
+    /// (9.5 step 5). Their origin is not certain, so they are treated
+    /// like mail that was already there.
+    pub adopted: u64,
+    /// Accepted by an earlier run that was stopped before it could check
+    /// them, and checked by this one.
+    pub verified_later: u64,
+    /// Flag sync: messages MailSave added whose flags it changed to
+    /// follow the archive's.
+    pub flags_updated: u64,
+    /// Flag sync: messages left alone because their flags were changed at
+    /// the destination by somebody else (FS-2).
+    pub flags_changed_elsewhere: u64,
+    /// Flag sync: messages that did not keep every flag that was set.
+    pub flags_not_kept: u64,
+    /// Flag sync: changes the destination refused.
+    pub flags_refused: u64,
 }
 
 impl RestoreCounts {
@@ -79,12 +97,18 @@ impl RestoreCounts {
         self.verified_metadata += other.verified_metadata;
         self.acknowledged_only += other.acknowledged_only;
         self.metadata_not_preserved += other.metadata_not_preserved;
+        self.adopted += other.adopted;
+        self.verified_later += other.verified_later;
+        self.flags_updated += other.flags_updated;
+        self.flags_changed_elsewhere += other.flags_changed_elsewhere;
+        self.flags_not_kept += other.flags_not_kept;
+        self.flags_refused += other.flags_refused;
     }
 
     /// Messages that have been dealt with one way or another.
     #[must_use]
     pub fn handled(&self) -> u64 {
-        self.added + self.already_restored + self.matched_existing + self.failed + self.unresolved
+        self.added + self.already_restored + self.matched_existing + self.adopted + self.failed + self.unresolved
     }
 }
 
@@ -132,8 +156,11 @@ pub struct RestoreNote {
 pub struct DestinationCommands {
     /// Each command name with how often it was sent. Names only.
     pub sent: Vec<CommandSent>,
-    /// True if nothing but reading, `CREATE` and `APPEND` was sent: the
-    /// destination had nothing deleted, expunged or re-flagged.
+    /// True if nothing but reading, `CREATE` and `APPEND` was sent, and,
+    /// only in a run that was asked to sync flags, `SELECT` and
+    /// `UID STORE` adding or removing flags of messages MailSave added.
+    /// Nothing was deleted or expunged, and no message MailSave did not
+    /// add was changed.
     pub within_destination_rule: bool,
     /// Commands that broke the rule. Empty unless MailSave has a bug.
     pub violations: Vec<String>,
@@ -204,6 +231,7 @@ impl RestoreVerification {
             && totals.failed == 0
             && totals.unresolved == 0
             && totals.metadata_not_preserved == 0
+            && totals.flags_not_kept == 0
             && checked == totals.added
             && totals.handled() == totals.in_scope;
         let summary = if fully_verified && totals.added == 0 {
@@ -232,7 +260,7 @@ impl RestoreVerification {
                 totals.acknowledged_only,
                 totals.failed,
                 totals.unresolved,
-                totals.metadata_not_preserved
+                totals.metadata_not_preserved + totals.flags_not_kept
             )
         };
         Self {

@@ -232,8 +232,13 @@ pub struct MappingRecord {
     pub origin: MappingOrigin,
     /// The verification level reached, 0 to 4.
     pub verification_level: u8,
-    /// The flags MailSave set on a message it created, as text.
+    /// The flags MailSave last asked for on a message it created, as text.
     pub flags_set: Option<String>,
+    /// The flags the destination showed for it when MailSave last looked.
+    /// `None` if it never saw them; then `flags_set` is the best record.
+    pub flags_seen: Option<String>,
+    /// The job that wrote the mapping, as text.
+    pub job: String,
 }
 
 /// What is recorded when an item is settled at the destination.
@@ -255,6 +260,8 @@ pub struct Settled<'a> {
     pub verification_level: u8,
     /// The flags MailSave set, for a created message.
     pub flags_set: Option<&'a str>,
+    /// The flags the destination showed afterwards, if it was asked.
+    pub flags_seen: Option<&'a str>,
 }
 
 /// Reads and writes job items and transfer mappings. Get one from
@@ -442,14 +449,15 @@ impl<'db> TransferStore<'db> {
         tx.execute(
             "INSERT INTO transfer_mappings (archive_id, source_account_id, source_folder, source_uid_validity,
                  source_local_uid, destination_account_id, destination_folder, destination_epoch, destination_uid,
-                 object_hash, origin, flags_set, verification_level, verified_at, job_id, created_at, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?16)
+                 object_hash, origin, flags_set, verification_level, verified_at, job_id, created_at, updated_at,
+                 flags_seen)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?16, ?17)
              ON CONFLICT (archive_id, source_account_id, source_folder, source_uid_validity, source_local_uid,
                  destination_account_id, destination_folder) DO UPDATE SET
                  destination_epoch = excluded.destination_epoch, destination_uid = excluded.destination_uid,
                  object_hash = excluded.object_hash, origin = excluded.origin, flags_set = excluded.flags_set,
                  verification_level = excluded.verification_level, verified_at = excluded.verified_at,
-                 job_id = excluded.job_id, updated_at = excluded.updated_at",
+                 job_id = excluded.job_id, updated_at = excluded.updated_at, flags_seen = excluded.flags_seen",
             rusqlite::params![
                 relationship.archive.to_string(),
                 relationship.source_account.to_string(),
@@ -467,6 +475,7 @@ impl<'db> TransferStore<'db> {
                 (settled.verification_level > 1).then_some(now),
                 settled.job.to_string(),
                 now,
+                settled.flags_seen,
             ],
         )?;
         Ok(())
@@ -502,18 +511,25 @@ impl<'db> TransferStore<'db> {
     }
 
     /// The item is finished at this verification level; the mapping gets
-    /// the same level.
+    /// the same level. `metadata_kept` is false if the destination showed
+    /// other flags or another date than were sent; the row remembers it.
     ///
     /// # Errors
     ///
     /// A storage error.
-    pub fn done(&self, item: i64, settled: &Settled<'_>) -> Result<(), PersistenceError> {
+    pub fn done(&self, item: i64, settled: &Settled<'_>, metadata_kept: bool) -> Result<(), PersistenceError> {
         let write = || sqlite_error("record a verified message");
         let now = self.now();
         let tx = self.db.conn().unchecked_transaction().map_err(write())?;
         tx.execute(
-            "UPDATE job_items SET state = 'done', verification_level = ?2, updated_at = ?3 WHERE id = ?1",
-            rusqlite::params![item, settled.verification_level, now],
+            "UPDATE job_items SET state = 'done', verification_level = ?2, updated_at = ?3, error_code = ?4
+             WHERE id = ?1",
+            rusqlite::params![
+                item,
+                settled.verification_level,
+                now,
+                (!metadata_kept).then_some("metadata_not_preserved")
+            ],
         )
         .map_err(write())?;
         Self::put_mapping(&tx, settled, &now).map_err(write())?;
@@ -584,7 +600,7 @@ impl<'db> TransferStore<'db> {
             .conn()
             .prepare(
                 "SELECT source_uid_validity, source_local_uid, destination_epoch, destination_uid, object_hash,
-                     origin, verification_level, flags_set
+                     origin, verification_level, flags_set, flags_seen, job_id
                  FROM transfer_mappings
                  WHERE archive_id = ?1 AND source_account_id = ?2 AND source_folder = ?3
                    AND destination_account_id = ?4 AND destination_folder = ?5",
@@ -609,13 +625,15 @@ impl<'db> TransferStore<'db> {
                         row.get::<_, String>(5)?,
                         row.get::<_, i64>(6)?,
                         row.get::<_, Option<String>>(7)?,
+                        row.get::<_, Option<String>>(8)?,
+                        row.get::<_, String>(9)?,
                     ))
                 },
             )
             .and_then(Iterator::collect::<rusqlite::Result<Vec<_>>>)
             .map_err(read())?;
         let mut found = HashMap::with_capacity(rows.len());
-        for (validity, local_uid, epoch, uid, object_hash, origin, level, flags_set) in rows {
+        for (validity, local_uid, epoch, uid, object_hash, origin, level, flags_set, flags_seen, job) in rows {
             // A row this version cannot read is skipped: the message is
             // then looked for by its content, which is always safe.
             let (Some(validity), Some(local_uid), Some(epoch), Some(uid), Some(origin)) = (
@@ -636,10 +654,166 @@ impl<'db> TransferStore<'db> {
                     origin,
                     verification_level: u8::try_from(level).unwrap_or(0),
                     flags_set,
+                    flags_seen,
+                    job,
                 },
             );
         }
         Ok(found)
+    }
+
+    /// A message that was accepted earlier has now been fetched back and
+    /// compared: the mapping gets the level reached, and the job's own row
+    /// for the occurrence, if it has one that still waits for this,
+    /// becomes `done`. This is how a continued job finishes a check that a
+    /// stop cut short.
+    ///
+    /// # Errors
+    ///
+    /// A storage error.
+    pub fn verified_later(&self, settled: &Settled<'_>) -> Result<(), PersistenceError> {
+        let write = || sqlite_error("record a verified message");
+        let now = self.now();
+        let tx = self.db.conn().unchecked_transaction().map_err(write())?;
+        tx.execute(
+            "UPDATE job_items SET state = 'done', verification_level = ?5, updated_at = ?6
+             WHERE job_id = ?1 AND source_folder = ?2 AND source_uid_validity = ?3 AND source_local_uid = ?4
+               AND state = 'acknowledged'",
+            rusqlite::params![
+                settled.job.to_string(),
+                settled.source.folder,
+                settled.source.uid_validity,
+                settled.source.local_uid,
+                settled.verification_level,
+                now
+            ],
+        )
+        .map_err(write())?;
+        Self::put_mapping(&tx, settled, &now).map_err(write())?;
+        tx.commit().map_err(write())
+    }
+
+    /// Records the flags MailSave has just set on a message it created
+    /// (`flags_set`) and what the destination shows for it now
+    /// (`flags_seen`), after a flag sync (FS-2).
+    ///
+    /// # Errors
+    ///
+    /// A storage error.
+    pub fn flags_synced(
+        &self,
+        relationship: &Relationship,
+        source: &ArchivedOccurrence,
+        destination_folder: &[u8],
+        flags_set: &str,
+        flags_seen: &str,
+    ) -> Result<(), PersistenceError> {
+        self.db
+            .conn()
+            .execute(
+                "UPDATE transfer_mappings SET flags_set = ?7, flags_seen = ?8, updated_at = ?9
+                 WHERE archive_id = ?1 AND source_account_id = ?2 AND source_folder = ?3
+                   AND source_uid_validity = ?4 AND source_local_uid = ?5 AND destination_account_id = ?6
+                   AND destination_folder = ?10 AND origin = 'created'",
+                rusqlite::params![
+                    relationship.archive.to_string(),
+                    relationship.source_account.to_string(),
+                    source.folder,
+                    source.uid_validity,
+                    source.local_uid,
+                    relationship.destination_account.to_string(),
+                    flags_set,
+                    flags_seen,
+                    self.now(),
+                    destination_folder,
+                ],
+            )
+            .map_err(sqlite_error("record the flags that were set"))?;
+        Ok(())
+    }
+
+    /// The occurrences of one archived folder whose `APPEND` to
+    /// `destination_folder` (under `epoch`) has an unknown outcome on
+    /// record, from any job into that account, each with the lowest UID
+    /// the message can have if it did arrive.
+    ///
+    /// A later run that finds such a message at or above that UID has
+    /// most likely found its own upload, and says so in its report
+    /// instead of calling it "already there".
+    ///
+    /// # Errors
+    ///
+    /// A storage error.
+    pub fn unknown_outcomes(
+        &self,
+        destination_account: AccountId,
+        source_folder: &[u8],
+        destination_folder: &[u8],
+        epoch: u32,
+    ) -> Result<HashMap<(u32, u32), u32>, PersistenceError> {
+        let read = || sqlite_error("read the messages with an unknown outcome");
+        let mut statement = self
+            .db
+            .conn()
+            .prepare(
+                "SELECT i.source_uid_validity, i.source_local_uid, MIN(i.boundary_uid)
+                 FROM job_items i JOIN jobs j ON j.id = i.job_id
+                 WHERE j.account_id = ?1 AND i.state IN ('needs_reconciliation', 'append_intent')
+                   AND i.source_folder = ?2
+                   AND i.destination_folder = ?3 AND i.destination_epoch = ?4 AND i.boundary_uid IS NOT NULL
+                 GROUP BY i.source_uid_validity, i.source_local_uid",
+            )
+            .map_err(read())?;
+        let rows: Vec<(i64, i64, i64)> = statement
+            .query_map(
+                rusqlite::params![
+                    destination_account.to_string(),
+                    source_folder,
+                    destination_folder,
+                    epoch
+                ],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .and_then(Iterator::collect)
+            .map_err(read())?;
+        Ok(rows
+            .into_iter()
+            .filter_map(|(validity, local_uid, boundary)| {
+                Some((
+                    (u32::try_from(validity).ok()?, u32::try_from(local_uid).ok()?),
+                    u32::try_from(boundary).ok()?,
+                ))
+            })
+            .collect())
+    }
+
+    /// The occurrences of one archived folder that `job` added with their
+    /// flags or date not kept by the destination. A continued job reads
+    /// this so that its report does not forget what its first part saw.
+    ///
+    /// # Errors
+    ///
+    /// A storage error.
+    pub fn metadata_not_kept(&self, job: JobId, source_folder: &[u8]) -> Result<HashSet<(u32, u32)>, PersistenceError> {
+        let read = || sqlite_error("read the job's messages");
+        let mut statement = self
+            .db
+            .conn()
+            .prepare(
+                "SELECT source_uid_validity, source_local_uid FROM job_items
+                 WHERE job_id = ?1 AND source_folder = ?2 AND error_code = 'metadata_not_preserved'",
+            )
+            .map_err(read())?;
+        let rows: Vec<(i64, i64)> = statement
+            .query_map(rusqlite::params![job.to_string(), source_folder], |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })
+            .and_then(Iterator::collect)
+            .map_err(read())?;
+        Ok(rows
+            .into_iter()
+            .filter_map(|(validity, local_uid)| Some((u32::try_from(validity).ok()?, u32::try_from(local_uid).ok()?)))
+            .collect())
     }
 
     /// The UIDs in one destination folder and epoch that this relationship

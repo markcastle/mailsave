@@ -51,8 +51,10 @@ impl SourceSession for ReadOnlySession {
 }
 
 /// For a destination session the record is judged by the destination's
-/// rule: reading, `CREATE` and `APPEND` are allowed and nothing else.
-/// [`CommandReport::read_only`] then means "kept that rule".
+/// strict rule: reading, `CREATE` and `APPEND` are allowed and nothing
+/// else. [`CommandReport::read_only`] then means "kept that rule". The
+/// two commands of flag sync (`SELECT`, `STORE`) are violations here; a
+/// restore that was asked to sync flags takes them out again itself.
 impl SourceSession for DestinationSession {
     fn commands(&self) -> CommandReport {
         let audit = self.audit();

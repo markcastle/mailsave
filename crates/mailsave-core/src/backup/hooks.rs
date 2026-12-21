@@ -1,6 +1,8 @@
-//! Test-only stopping points inside a backup (acceptance test A10).
+//! Test-only stopping points inside a backup or a restore (acceptance
+//! test A10).
 //!
-//! To prove that a kill at any moment leaves a usable archive, a test has
+//! To prove that a kill at any moment leaves a usable archive, and a
+//! destination with no message twice, a test has
 //! to kill the real program at a known moment. The engine therefore calls
 //! [`reach`] at the interesting places. In a normal build that function is
 //! empty and compiles to nothing.
@@ -24,7 +26,7 @@
 #[cfg(all(feature = "test-hooks", not(debug_assertions)))]
 compile_error!("the `test-hooks` feature is for tests only and must never be part of a release build");
 
-/// A place in a backup where a test may stop the program.
+/// A place in a backup or a restore where a test may stop the program.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HookPoint {
     /// A message's bytes are durable in the object store; the index does
@@ -34,6 +36,12 @@ pub enum HookPoint {
     AfterIndexCommit,
     /// A folder is partly done: a message of it has been handled.
     MidFolder,
+    /// A restore has written down that it is about to send a message
+    /// and has not sent it.
+    RestoreBeforeAppend,
+    /// The destination has accepted a message; the restore has not
+    /// written that down yet.
+    RestoreAfterAppend,
 }
 
 impl HookPoint {
@@ -44,6 +52,8 @@ impl HookPoint {
             Self::AfterObjectWrite => "after_object_write",
             Self::AfterIndexCommit => "after_index_commit",
             Self::MidFolder => "mid_folder",
+            Self::RestoreBeforeAppend => "restore_before_append",
+            Self::RestoreAfterAppend => "restore_after_append",
         }
     }
 }
@@ -66,7 +76,13 @@ pub fn reach(_point: HookPoint) {}
 #[cfg(feature = "test-hooks")]
 pub fn reach(point: HookPoint) {
     use std::sync::atomic::{AtomicU64, Ordering};
-    static REACHED: [AtomicU64; 3] = [AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0)];
+    static REACHED: [AtomicU64; 5] = [
+        AtomicU64::new(0),
+        AtomicU64::new(0),
+        AtomicU64::new(0),
+        AtomicU64::new(0),
+        AtomicU64::new(0),
+    ];
 
     let Ok(wanted) = std::env::var("MAILSAVE_TEST_HOLD_AT") else {
         return;
@@ -82,6 +98,8 @@ pub fn reach(point: HookPoint) {
         HookPoint::AfterObjectWrite => 0,
         HookPoint::AfterIndexCommit => 1,
         HookPoint::MidFolder => 2,
+        HookPoint::RestoreBeforeAppend => 3,
+        HookPoint::RestoreAfterAppend => 4,
     };
     if REACHED[slot].fetch_add(1, Ordering::SeqCst) + 1 != nth {
         return;
@@ -104,8 +122,19 @@ mod tests {
             HookPoint::AfterObjectWrite.name(),
             HookPoint::AfterIndexCommit.name(),
             HookPoint::MidFolder.name(),
+            HookPoint::RestoreBeforeAppend.name(),
+            HookPoint::RestoreAfterAppend.name(),
         ];
-        assert_eq!(names, ["after_object_write", "after_index_commit", "mid_folder"]);
+        assert_eq!(
+            names,
+            [
+                "after_object_write",
+                "after_index_commit",
+                "mid_folder",
+                "restore_before_append",
+                "restore_after_append"
+            ]
+        );
     }
 
     #[cfg(not(feature = "test-hooks"))]
@@ -116,5 +145,7 @@ mod tests {
         reach(HookPoint::AfterObjectWrite);
         reach(HookPoint::AfterIndexCommit);
         reach(HookPoint::MidFolder);
+        reach(HookPoint::RestoreBeforeAppend);
+        reach(HookPoint::RestoreAfterAppend);
     }
 }

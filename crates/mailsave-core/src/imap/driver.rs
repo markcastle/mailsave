@@ -54,6 +54,7 @@ use imap_types::IntoStatic;
 use imap_types::auth::{AuthMechanism, AuthenticateData};
 use imap_types::command::{Command, CommandBody};
 use imap_types::fetch::{MacroOrMessageDataItemNames, MessageDataItemName};
+use imap_types::flag::{Flag, StoreType};
 use imap_types::response::{
     Code, CommandContinuationRequest, Data, Greeting as WireGreeting, GreetingKind as WireGreetingKind, Status,
     StatusBody, StatusKind,
@@ -61,7 +62,7 @@ use imap_types::response::{
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::time::Instant;
 
-use super::audit::{CommandAudit, is_destination_safe, is_source_safe};
+use super::audit::{CommandAudit, is_destination_safe, is_flag_sync_verb, is_source_safe};
 use super::error::{ImapError, TimeoutKind, server_text};
 use super::options::{GreetingMode, SessionOptions};
 use super::quirk::{Quirk, QuirkLog};
@@ -425,7 +426,7 @@ impl Driver {
         sink: Option<&'s mut DataSink<'s>>,
     ) -> Result<Exchange, ImapError> {
         let verb = body.name();
-        self.check_allowed(verb, fetch_marks_seen(&body))?;
+        self.check_allowed(verb, fetch_marks_seen(&body) || store_is_forbidden(&body))?;
         let tag = self.new_tag();
         // AUTHENTICATE normally goes through `Driver::authenticate`. If one
         // is ever passed here with an initial response, it is still kept
@@ -515,16 +516,20 @@ impl Driver {
         result
     }
 
-    fn check_allowed(&self, verb: &'static str, marks_seen: bool) -> Result<(), ImapError> {
+    /// `forbidden_form` is true for a command whose name is allowed but
+    /// whose arguments are not: a fetch that would mark a message as read,
+    /// or a `STORE` that is anything but "add or remove these flags, by
+    /// UID, and never `\Deleted`".
+    fn check_allowed(&self, verb: &'static str, forbidden_form: bool) -> Result<(), ImapError> {
         if self.broken {
             return Err(ImapError::SessionUnusable);
         }
         match self.role {
             Role::Connecting => Ok(()),
-            Role::Source if !is_source_safe(verb) || marks_seen => Err(ImapError::ForbiddenOnSource { verb }),
+            Role::Source if !is_source_safe(verb) || forbidden_form => Err(ImapError::ForbiddenOnSource { verb }),
             // A fetch that would mark a message as read changes a message
             // the app may not have created, so a destination refuses it too.
-            Role::Destination if !is_destination_safe(verb) || marks_seen => {
+            Role::Destination if !(is_destination_safe(verb) || is_flag_sync_verb(verb)) || forbidden_form => {
                 Err(ImapError::ForbiddenOnDestination { verb })
             }
             Role::Source | Role::Destination => Ok(()),
@@ -871,6 +876,18 @@ fn is_uid_form(body: &CommandBody<'_>) -> bool {
         CommandBody::ExpungeUid { .. } => true,
         _ => false,
     }
+}
+
+/// True for a `STORE` that flag sync never sends (FS-3): one without
+/// `UID`, one that replaces the whole flag list instead of adding or
+/// removing named flags, and one that names `\Deleted`. The driver
+/// refuses these on every session, so no caller can mark a destination
+/// message for deletion or wipe flags it did not mean to touch.
+fn store_is_forbidden(body: &CommandBody<'_>) -> bool {
+    let CommandBody::Store { kind, flags, uid, .. } = body else {
+        return false;
+    };
+    !*uid || matches!(kind, StoreType::Replace) || flags.iter().any(|flag| matches!(flag, Flag::Deleted))
 }
 
 /// True if a FETCH asks for an item that makes the server set `\Seen`.

@@ -28,8 +28,8 @@ use mailsave_core::connection::{CommandCount, CommandReport};
 use mailsave_core::ids::{SourceEpoch, SourceUid};
 use mailsave_core::imap::{
     AppendOutcome, AppendRefusal, AssignedUid, Capabilities, CreateOutcome, ExaminedFolder, FetchedMessage,
-    FolderListing, FolderRole, FolderStatus, ImapError, MailboxReader, MailboxWriter, MessageMetadata, MessageProblem,
-    NameEncoding, NamespaceKind, NewMessage, QuirkReport, RemoteFolder, RoleSource, ServerDate,
+    FlagOutcome, FolderListing, FolderRole, FolderStatus, ImapError, MailboxReader, MailboxWriter, MessageMetadata,
+    MessageProblem, NameEncoding, NamespaceKind, NewMessage, QuirkReport, RemoteFolder, RoleSource, ServerDate,
 };
 
 pub fn uid(n: u32) -> SourceUid {
@@ -115,6 +115,9 @@ pub struct Mailbox {
     pub drops_keywords: bool,
     /// The most bytes all messages together may take.
     pub quota_bytes: Option<u64>,
+    /// When set, every flag change is refused, as on a folder the account
+    /// may read but not write.
+    pub refuses_flag_changes: bool,
 }
 
 impl Mailbox {
@@ -141,6 +144,8 @@ pub enum Call {
     Create(Vec<u8>),
     /// An append to a folder, with the hash of the bytes sent.
     Append(Vec<u8>, usize),
+    /// A flag change: folder, UID, flags added, flags removed.
+    SetFlags(Vec<u8>, u32, Vec<String>, Vec<String>),
 }
 
 impl Call {
@@ -155,6 +160,7 @@ impl Call {
             Call::Status(_) => "STATUS",
             Call::Create(_) => "CREATE",
             Call::Append(..) => "APPEND",
+            Call::SetFlags(..) => "UID STORE",
         }
     }
 }
@@ -556,6 +562,73 @@ impl MailboxWriter for MemorySession {
                     }),
                     _ => None,
                 },
+            })
+        })
+        .await
+    }
+
+    async fn set_flags(
+        &mut self,
+        folder: &FolderWireName,
+        epoch: SourceEpoch,
+        uid: SourceUid,
+        add: &Flags,
+        remove: &Flags,
+    ) -> Result<FlagOutcome, ImapError> {
+        assert!(
+            !add.iter()
+                .chain(remove.iter())
+                .any(|flag| flag.eq_ignore_ascii_case("\\Deleted")),
+            "a flag change must never name \\Deleted"
+        );
+        let add = add.iter().map(str::to_owned).collect();
+        let remove = remove.iter().map(str::to_owned).collect();
+        self.change_flags(folder.as_bytes().to_vec(), epoch, uid, add, remove)
+            .await
+    }
+}
+
+impl MemorySession {
+    /// The flag change itself, after the hook.
+    async fn change_flags(
+        &mut self,
+        name: Vec<u8>,
+        epoch: SourceEpoch,
+        uid: SourceUid,
+        add: Vec<String>,
+        remove: Vec<String>,
+    ) -> Result<FlagOutcome, ImapError> {
+        let call = Call::SetFlags(name.clone(), uid.get(), add.clone(), remove.clone());
+        self.call(call, |mailbox, _, _| {
+            let (refuses, drops_keywords) = (mailbox.refuses_flag_changes, mailbox.drops_keywords);
+            let Some(folder) = mailbox.folders.iter_mut().find(|candidate| candidate.name == name) else {
+                return Err(ImapError::FolderUnavailable {
+                    folder: String::from_utf8_lossy(&name).into_owned(),
+                    text: "no such folder".into(),
+                });
+            };
+            if folder.uid_validity != Some(epoch.get()) {
+                return Ok(FlagOutcome::FolderReplaced);
+            }
+            if refuses {
+                return Ok(FlagOutcome::Refused {
+                    text: "[NOPERM] Permission denied".into(),
+                });
+            }
+            let Some(message) = folder.messages.get_mut(&uid.get()) else {
+                return Ok(FlagOutcome::MessageGone);
+            };
+            for flag in add {
+                let known = message.flags.iter().any(|have| have.eq_ignore_ascii_case(&flag));
+                if !known && (!drops_keywords || flag.starts_with('\\')) {
+                    message.flags.push(flag);
+                }
+            }
+            message
+                .flags
+                .retain(|have| !remove.iter().any(|flag| flag.eq_ignore_ascii_case(have)));
+            Ok(FlagOutcome::Set {
+                now: Flags::new(message.flags.iter().cloned()).unwrap(),
             })
         })
         .await

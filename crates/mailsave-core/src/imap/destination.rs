@@ -8,12 +8,17 @@
 //!
 //! # What it may send
 //!
-//! Everything a source session may send, plus `CREATE` and `APPEND`. The
-//! driver underneath refuses every other command, so this type cannot
-//! delete, expunge, move or re-flag a message, whatever code is added to
-//! it later (specification IM-11). It opens folders with `EXAMINE`, never
-//! `SELECT`: looking at a destination folder needs no write access, and
-//! `APPEND` names its folder itself.
+//! Everything a source session may send, plus `CREATE` and `APPEND`, and
+//! for flag sync `SELECT` and `UID STORE`. The driver underneath refuses
+//! every other command, and every `STORE` that is not "add or remove
+//! these flags by UID, never `\Deleted`", so this type cannot delete,
+//! expunge or move a message, or mark one for deletion, whatever code is
+//! added to it later (specification IM-11, FS-3).
+//!
+//! It opens folders with `EXAMINE` for everything but a flag change:
+//! looking at a destination folder needs no write access, and `APPEND`
+//! names its folder itself. Only [`MailboxWriter::set_flags`] sends
+//! `SELECT`, because `STORE` needs a folder that is open for writing.
 //!
 //! # How a message is sent
 //!
@@ -40,8 +45,9 @@ use imap_types::command::CommandBody;
 use imap_types::core::{Literal, LiteralMode};
 use imap_types::datetime::DateTime;
 use imap_types::extensions::binary::{Literal8, LiteralOrLiteral8};
-use imap_types::flag::Flag;
+use imap_types::flag::{Flag, StoreResponse, StoreType};
 use imap_types::response::Code;
+use imap_types::sequence::{SeqOrUid, Sequence, SequenceSet};
 
 use crate::archive::{Flags, FolderWireName};
 use crate::clock::Timestamp;
@@ -58,19 +64,25 @@ use super::quirk::QuirkReport;
 use super::reader::{ExaminedFolder, FolderStatus, MailboxReader};
 use super::session::{ReadOnlySession, UNSENDABLE, mailbox_argument, record_unusable};
 use super::transcript::Transcript;
-use super::writer::{AppendOutcome, AppendRefusal, AssignedUid, CreateOutcome, MailboxWriter, NewMessage};
+use super::writer::{AppendOutcome, AppendRefusal, AssignedUid, CreateOutcome, FlagOutcome, MailboxWriter, NewMessage};
 
 /// A signed-in session on a destination mailbox. It can read, create
-/// folders and append messages, and nothing else.
+/// folders, append messages and add or remove flags, and nothing else.
 #[derive(Debug)]
 pub struct DestinationSession {
     /// The reading half. Its driver carries the destination allow-list.
     reading: ReadOnlySession,
+    /// The folder that is open for writing (`SELECT`) for a flag change,
+    /// by its wire name. `None` after any `EXAMINE`.
+    selected: Option<Vec<u8>>,
 }
 
 impl DestinationSession {
     pub(super) fn new(reading: ReadOnlySession) -> Self {
-        Self { reading }
+        Self {
+            reading,
+            selected: None,
+        }
     }
 
     /// Every command sent on this connection, from the greeting on, by
@@ -120,6 +132,7 @@ impl MailboxReader for DestinationSession {
     }
 
     async fn examine(&mut self, folder: &FolderWireName) -> Result<ExaminedFolder, ImapError> {
+        self.selected = None;
         self.reading.examine(folder).await
     }
 
@@ -211,6 +224,76 @@ impl MailboxWriter for DestinationSession {
         }
         Ok(append_outcome(exchange.completion))
     }
+
+    /// Sends `SELECT <folder>` if the folder is not open for writing yet,
+    /// then `UID STORE <uid> +FLAGS.SILENT (..)` and `-FLAGS.SILENT (..)`
+    /// as needed, then reads the message's flags back.
+    async fn set_flags(
+        &mut self,
+        folder: &FolderWireName,
+        epoch: SourceEpoch,
+        uid: SourceUid,
+        add: &Flags,
+        remove: &Flags,
+    ) -> Result<FlagOutcome, ImapError> {
+        const VERB: &str = "STORE";
+        // Checked before anything is sent, the SELECT included.
+        let changes = [
+            (StoreType::Add, storable_flags(add)?),
+            (StoreType::Remove, storable_flags(remove)?),
+        ];
+        if self.selected.as_deref() != Some(folder.as_bytes()) {
+            self.selected = None;
+            let opened = self.reading.open_folder(folder, true).await?;
+            if opened.uid_validity != Some(epoch) {
+                return Ok(FlagOutcome::FolderReplaced);
+            }
+            self.selected = Some(folder.as_bytes().to_vec());
+        }
+        let number = std::num::NonZeroU32::new(uid.get()).ok_or(ImapError::InvalidParameter {
+            what: "UID",
+            reason: "a UID is never zero",
+        })?;
+        for (kind, flags) in changes {
+            if flags.is_empty() {
+                continue;
+            }
+            let body = CommandBody::Store {
+                sequence_set: SequenceSet::from(Sequence::Single(SeqOrUid::Value(number))),
+                kind,
+                response: StoreResponse::Silent,
+                flags,
+                uid: true,
+            };
+            let exchange = self.reading.driver.run(body, Wait::Total).await?;
+            for raw in &exchange.rejected {
+                record_unusable(&mut self.reading.driver, VERB, raw);
+            }
+            if exchange.completion.kind != CompletionKind::Ok {
+                return Ok(FlagOutcome::Refused {
+                    text: exchange.completion.text,
+                });
+            }
+        }
+        let described = self.reading.fetch_metadata(&[uid]).await?;
+        Ok(match described.into_iter().find(|metadata| metadata.uid == uid) {
+            Some(metadata) => FlagOutcome::Set { now: metadata.flags },
+            None => FlagOutcome::MessageGone,
+        })
+    }
+}
+
+/// The flags of a flag change in the library's type. `\Deleted` is
+/// refused here as well as in the driver: flag sync never marks a message
+/// for deletion and never takes that mark away (FS-3).
+fn storable_flags(flags: &Flags) -> Result<Vec<Flag<'_>>, ImapError> {
+    if flags.iter().any(|flag| flag.eq_ignore_ascii_case("\\Deleted")) {
+        return Err(ImapError::InvalidParameter {
+            what: "flag",
+            reason: "MailSave never sets or clears \\Deleted at a destination",
+        });
+    }
+    wire_flags(flags)
 }
 
 /// Reads the tagged completion of an `APPEND`.

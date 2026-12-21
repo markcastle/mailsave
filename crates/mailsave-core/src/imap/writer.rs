@@ -5,15 +5,23 @@
 //! safely needs reading: what is already there is looked at before
 //! anything is added, and what was added is fetched back to check it.
 //!
-//! The trait has exactly two operations that change a mailbox, and both
-//! only add:
+//! The trait has two operations that add to a mailbox:
 //!
 //! - [`MailboxWriter::create_folder`] makes a folder that is missing.
 //! - [`MailboxWriter::append`] adds one message to a folder.
 //!
-//! There is no operation that deletes, expunges, moves or changes flags,
-//! so code holding a `MailboxWriter` cannot remove or alter mail that is
-//! already at the destination even by mistake (specification IM-11).
+//! and one that changes something that is there, for flag sync on a rerun
+//! (specification 9.6):
+//!
+//! - [`MailboxWriter::set_flags`] adds and removes named flags on one
+//!   message. The caller may only use it on a message MailSave itself
+//!   added (FS-1, FS-3); the implementation makes sure that `\Deleted` is
+//!   never among the flags and that the flag list is never replaced
+//!   wholesale.
+//!
+//! There is no operation that deletes, expunges or moves, so code holding
+//! a `MailboxWriter` cannot remove mail at the destination even by
+//! mistake (specification IM-11).
 //!
 //! # What an `APPEND` can tell the caller
 //!
@@ -129,12 +137,36 @@ pub enum CreateOutcome {
     },
 }
 
-/// Read access plus the two adding operations on one account's mailbox.
+/// How a flag change ended.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FlagOutcome {
+    /// The server accepted the change.
+    Set {
+        /// The flags the message has now, as the server shows them. A
+        /// server that cannot keep a keyword shows it missing here.
+        now: Flags,
+    },
+    /// The server refused. Nothing was changed, as far as it said.
+    Refused {
+        /// The server's own words, shortened.
+        text: String,
+    },
+    /// The folder is not the one the caller knows: its UIDVALIDITY is
+    /// different, so the UID means another message now. Nothing was sent
+    /// for the message.
+    FolderReplaced,
+    /// The server accepted the change but shows no message under that
+    /// UID: it was removed in the meantime.
+    MessageGone,
+}
+
+/// Read access plus the writing operations on one account's mailbox.
 ///
 /// # Guarantees an implementation must keep
 ///
-/// - It never deletes, expunges or moves a message and never changes a
-///   message's flags (IM-11).
+/// - It never deletes, expunges or moves a message, and changes flags
+///   only through [`MailboxWriter::set_flags`], never `\Deleted` (IM-11,
+///   FS-3).
 /// - Message bytes go out exactly as given (IM-9).
 /// - One `append` call sends at most one `APPEND` (AP-1). Repeating is the
 ///   caller's decision.
@@ -165,6 +197,32 @@ pub trait MailboxWriter: MailboxReader {
         folder: &FolderWireName,
         message: &NewMessage<'_>,
     ) -> impl Future<Output = Result<AppendOutcome, ImapError>> + Send;
+
+    /// Adds the flags in `add` to, and removes the flags in `remove`
+    /// from, the message `uid` of `folder` (`SELECT`, then `UID STORE
+    /// +FLAGS.SILENT` and `-FLAGS.SILENT`), and reads the result back.
+    ///
+    /// `epoch` is the folder's UIDVALIDITY the caller knows the UID
+    /// under. If the folder has another one now, nothing is changed and
+    /// the result is [`FlagOutcome::FolderReplaced`].
+    ///
+    /// Repeating the call is harmless: adding a flag that is set and
+    /// removing one that is not change nothing.
+    ///
+    /// # Errors
+    ///
+    /// [`ImapError::InvalidParameter`] if a flag cannot be sent or is
+    /// `\Deleted` or `\Recent` (nothing is sent),
+    /// [`ImapError::FolderUnavailable`] if the folder cannot be opened for
+    /// writing, and the session-level errors.
+    fn set_flags(
+        &mut self,
+        folder: &FolderWireName,
+        epoch: SourceEpoch,
+        uid: SourceUid,
+        add: &Flags,
+        remove: &Flags,
+    ) -> impl Future<Output = Result<FlagOutcome, ImapError>> + Send;
 }
 
 /// True if, after this error from [`MailboxWriter::append`], the message

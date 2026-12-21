@@ -19,10 +19,27 @@
 //! release the lock                       paused, cancelled or needs_attention
 //! ```
 //!
-//! A restore job that stopped is not continued in place (that is
-//! milestone M4). Start the restore again instead: what the first run
-//! added is on record, what it may have added is found by content, and
-//! nothing is added twice.
+//! # Continuing a job that stopped
+//!
+//! [`RestoreService::resume`] takes a paused, interrupted or
+//! needs-attention restore job back into the queue with the plan it was
+//! started with (J-2, J-4, JB-2). Nothing is remembered in memory between
+//! the two runs; everything the second one knows comes from the database:
+//!
+//! - a message the first run added and checked is on record and is not
+//!   looked at again;
+//! - a message it added but could not check before the stop is fetched
+//!   back and checked now;
+//! - a message whose upload was in flight (the record says "intent", or
+//!   "unknown outcome") is looked for at the destination by its content.
+//!   If it is there it is adopted; if not, it is sent. It is never sent
+//!   on a guess (AP-1);
+//! - a message that failed is tried again.
+//!
+//! The plan is checked again first (PL-4): an edited account or a plan
+//! older than a day stops the job as "needs attention" before anything
+//! is sent. Starting a new restore instead of resuming is always safe
+//! too, and does the same looking.
 
 use std::path::{Path, PathBuf};
 
@@ -336,7 +353,90 @@ impl<'a> RestoreService<'a> {
         let job = store.transition(id, JobState::Ready)?;
         events.planned(&job, &plan);
         events.state(&job);
+        self.queue_and_run(id, destination, plan, runtime, events).await
+    }
 
+    /// Continues a paused, interrupted or needs-attention restore job
+    /// with its stored plan, under the same job ID. See the module notes
+    /// for what the continued run knows and does.
+    ///
+    /// # Errors
+    ///
+    /// [`ServiceError::WrongState`] if the job is not a restore, cannot
+    /// be resumed from its state, or has no plan that can run;
+    /// [`ServiceError::WrongAccount`] if `destination` is not the job's
+    /// account; or a storage error.
+    pub async fn resume<C, T, E>(
+        &self,
+        job: JobId,
+        destination: &Account,
+        runtime: Runtime<'_, C, T>,
+        events: &mut E,
+    ) -> Result<RestoreOutcome, ServiceError>
+    where
+        C: SourceConnector,
+        C::Session: MailboxWriter,
+        T: TimeSource,
+        E: RestoreEvents,
+    {
+        // A job a dead program left as "running" becomes resumable here,
+        // and its open intents become "unknown outcome" (DB-2).
+        self.jobs.recover()?;
+        let store = self.database.jobs();
+        let record = store.get(job)?;
+        let wrong = |why: &'static str| ServiceError::WrongState {
+            id: job,
+            state: record.state.label(),
+            why,
+        };
+        if record.kind != JobKind::Restore {
+            return Err(wrong("it is not a restore"));
+        }
+        if !record.state.is_resumable() {
+            return Err(wrong(if record.state.is_final() {
+                "it is finished and cannot be resumed. Run the restore again; it does not repeat what is already \
+                 there"
+            } else {
+                "it is being worked on by another MailSave window or command"
+            }));
+        }
+        if record.account_id != destination.id() {
+            return Err(ServiceError::WrongAccount { id: job });
+        }
+        let plan = match store.plan(job)? {
+            None => None,
+            Some(text) => Some(RestorePlan::from_json(&text).map_err(|error| Self::unreadable(job, "plan", error))?),
+        };
+        let Some(plan) = plan else {
+            return Err(wrong("it stopped before it had a plan. Run the restore again instead"));
+        };
+        if !plan.conflicts.is_empty() {
+            return Err(wrong(
+                "its folder mapping still needs decisions. Run the restore again with a --map rule for each of \
+                 them",
+            ));
+        }
+        store.set_error(job, None)?;
+        store.clear_folders(job)?;
+        self.queue_and_run(job, destination, plan, runtime, events).await
+    }
+
+    /// Queues the job, waits for the application lock, and runs the plan.
+    async fn queue_and_run<C, T, E>(
+        &self,
+        id: JobId,
+        destination: &Account,
+        plan: RestorePlan,
+        runtime: Runtime<'_, C, T>,
+        events: &mut E,
+    ) -> Result<RestoreOutcome, ServiceError>
+    where
+        C: SourceConnector,
+        C::Session: MailboxWriter,
+        T: TimeSource,
+        E: RestoreEvents,
+    {
+        let store = self.database.jobs();
         let Runtime { connector, time, stop } = runtime;
         let lock = match self
             .jobs
@@ -500,15 +600,17 @@ impl<'a> RestoreService<'a> {
             warnings: vec![
                 "MailSave ended while this job was running, so it could not write its own report. These counts \
                  come from the record it keeps of every message before and after sending it. A message counted \
-                 as unresolved was being sent at that moment: it may or may not have arrived. Start the restore \
-                 again: it looks for each message by content first and adds nothing twice."
+                 as unresolved was being sent at that moment: it may or may not have arrived. Continue the job \
+                 with `mailsave jobs resume`, or start the restore again: either looks for each message by \
+                 content first and adds nothing twice."
                     .to_owned(),
             ],
             error: Some(crate::backup::report::ReportError {
                 class: crate::backup::FailureClass::Storage.as_str().to_owned(),
                 code: "interrupted".to_owned(),
                 message: "MailSave ended while this job was running.".to_owned(),
-                remedy: "Start the restore again. It does not repeat what is already there.".to_owned(),
+                remedy: "Continue the job, or start the restore again. Neither repeats what is already there."
+                    .to_owned(),
             }),
         })
     }
@@ -539,7 +641,8 @@ impl<E: RestoreEvents> RestoreObserver for JobObserver<'_, E> {
             counts: JobFolderCounts {
                 discovered: counts.in_scope,
                 stored: counts.added,
-                already_present: counts.already_restored + counts.matched_existing,
+                already_present: counts.already_restored + counts.matched_existing + counts.adopted,
+                flags_updated: counts.flags_updated,
                 failed: counts.failed + counts.unresolved,
                 skipped: counts.skipped_deleted + counts.skipped_not_present,
                 bytes_stored: counts.bytes_added,

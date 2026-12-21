@@ -236,7 +236,7 @@ fn dry_run_failed(error: &mailsave_core::backup::BackupError) -> Reply {
 }
 
 /// The account a job was started with, as it is saved now.
-fn account_of(world: &World<'_>, storage: &Storage, job: &JobRecord) -> Result<Account, Reply> {
+pub(crate) fn account_of(world: &World<'_>, storage: &Storage, job: &JobRecord) -> Result<Account, Reply> {
     resolve(world, storage, &job.account_id.to_string()).map_err(|_| {
         Reply::failed(format!(
             "The account \"{}\" this job was started with is no longer saved, so the job cannot be continued. \
@@ -254,12 +254,7 @@ pub fn resume(world: &World<'_>, storage: &Storage, args: &ResumeArgs, output: &
         Err(error) => return service_error(&error),
     };
     if detail.job.kind == JobKind::Restore {
-        // Said before a password is asked for: there is nothing to sign in for.
-        return Reply::needs_attention(format!(
-            "Job {} is a restore, and a restore is finished by running the restore again: mailsave restore {} --to \
-             <account>. It looks for each message at the destination first and adds nothing twice.",
-            detail.job.id, detail.job.archive_path
-        ));
+        return crate::restore::resume(world, storage, &detail.job, args, output);
     }
     let account = match account_of(world, storage, &detail.job) {
         Ok(account) => account,

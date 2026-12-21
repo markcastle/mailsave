@@ -36,18 +36,32 @@
 //!
 //! # What this module never does
 //!
-//! - It never deletes, expunges or re-flags anything at the destination.
-//!   The destination session refuses every command but reading, `CREATE`
-//!   and `APPEND`, and a run checks its own command record.
+//! - It never deletes or expunges anything at the destination, and never
+//!   marks anything there as deleted. The destination session refuses
+//!   every command but reading, `CREATE`, `APPEND` and, for flag sync,
+//!   `SELECT` and a `UID STORE` that adds or removes flags other than
+//!   `\Deleted`. A run checks its own command record, and a run that was
+//!   not asked to sync flags counts a `STORE` as a broken rule.
 //! - It never changes a message it did not add. A message found at the
-//!   destination is recorded as matched and left alone.
+//!   destination is recorded as matched and left alone, by flag sync too.
 //! - It never sends an `APPEND` twice on a guess. See [`engine`].
 //! - It never says "verified" without the level that was reached.
 //!
-//! Not built yet (milestone M4): continuing a stopped restore job in
-//! place, reconciling an `APPEND` whose answer was lost within the same
-//! run, and flag sync on reruns. Running a restore again is the safe way
-//! to finish one that stopped: it finds what is already there by content.
+//! # Stops, reruns and flag sync (milestone M4)
+//!
+//! - **An upload whose answer is lost** is settled in the same run: the
+//!   engine reconnects, looks at what arrived in the folder since the
+//!   intent was written, and adopts the message, sends it once more
+//!   because it is certainly not there, or leaves it for a person
+//!   (specification 9.5 step 5).
+//! - **A job that stopped** (pause, cancel request, crash, lost network)
+//!   is continued in place by [`RestoreService::resume`], from the
+//!   database alone. Starting a new restore does the same looking and is
+//!   equally safe.
+//! - **A rerun** adds only what is new, copies again what was removed at
+//!   the destination, and, when asked, makes the flags of the messages
+//!   MailSave itself added follow the archive's ([`RestorePolicies`],
+//!   `sync_flags`; specification 9.6).
 
 pub mod engine;
 pub mod mapping;

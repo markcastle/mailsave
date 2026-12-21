@@ -410,6 +410,94 @@ impl ReadOnlySession {
     }
 }
 
+impl ReadOnlySession {
+    /// Opens a folder: with `EXAMINE` (read-only), or with `SELECT` when
+    /// `for_flags` is set. `SELECT` exists for flag sync alone and the
+    /// driver refuses it on a source session, so only a
+    /// [`DestinationSession`](super::DestinationSession) can ever pass
+    /// `true` here with effect.
+    pub(super) async fn open_folder(
+        &mut self,
+        folder: &FolderWireName,
+        for_flags: bool,
+    ) -> Result<ExaminedFolder, ImapError> {
+        let verb: &'static str = if for_flags { "SELECT" } else { "EXAMINE" };
+        let mailbox = mailbox_argument(folder)?;
+        let shown = display_name(folder.as_bytes()).0;
+        // RFC 3501 section 6.3.1: a failed attempt leaves no folder open,
+        // and so does an attempt that never completes.
+        self.examined = None;
+        let command = if for_flags {
+            CommandBody::select(mailbox)
+        } else {
+            CommandBody::examine(mailbox)
+        }
+        .map_err(|_| ImapError::InvalidParameter {
+            what: "folder name",
+            reason: UNSENDABLE,
+        })?;
+        let exchange = self.driver.run(command, Wait::Total).await?;
+        if exchange.completion.kind != CompletionKind::Ok {
+            return Err(ImapError::FolderUnavailable {
+                folder: shown,
+                text: exchange.completion.text,
+            });
+        }
+        let mut examined = ExaminedFolder {
+            exists: None,
+            uid_validity: None,
+            uid_next: None,
+            read_only: matches!(exchange.completion.code, Some(Code::ReadOnly)),
+        };
+        for data in &exchange.data {
+            if let Data::Exists(count) = data {
+                examined.exists = Some(*count);
+            }
+        }
+        // The standard requires UIDVALIDITY and UIDNEXT to be non-zero. Old
+        // servers send zero. Depending on the rest of the line the strict
+        // parser then either hands the code over as an unknown one or
+        // rejects the line; both are read here and the value is kept as
+        // sent, with a quirk.
+        let mut recovered: Vec<(&'static str, u32)> = Vec::new();
+        for status in &exchange.statuses {
+            match &status.code {
+                Some(Code::UidValidity(value)) => examined.uid_validity = Some(SourceEpoch::new(value.get())),
+                Some(Code::UidNext(value)) => examined.uid_next = Some(value.get()),
+                Some(Code::Other(other)) => {
+                    recovered.extend(
+                        ["UIDVALIDITY", "UIDNEXT"]
+                            .into_iter()
+                            .filter_map(|name| Some((name, lenient::number_in_code(other.inner(), name)?))),
+                    );
+                }
+                _ => {}
+            }
+        }
+        for raw in &exchange.rejected {
+            let found = ["UIDVALIDITY", "UIDNEXT"]
+                .into_iter()
+                .find_map(|name| Some((name, lenient::code_number(raw, name)?)));
+            match found {
+                Some(found) => recovered.push(found),
+                None => record_unusable(&mut self.driver, verb, raw),
+            }
+        }
+        for (name, value) in recovered {
+            if name == "UIDVALIDITY" {
+                examined.uid_validity = Some(SourceEpoch::new(value));
+            } else {
+                examined.uid_next = Some(value);
+            }
+            self.driver
+                .quirks()
+                .record(Quirk::MailboxNumberRecovered { name, value });
+        }
+        self.examined = Some((shown, examined.exists));
+        Ok(examined)
+    }
+}
+
 impl MailboxReader for ReadOnlySession {
     fn capabilities(&self) -> &Capabilities {
         &self.capabilities
@@ -497,71 +585,7 @@ impl MailboxReader for ReadOnlySession {
     /// (nothing is sent), [`ImapError::FolderUnavailable`] if the server
     /// refuses, and the session-level errors.
     async fn examine(&mut self, folder: &FolderWireName) -> Result<ExaminedFolder, ImapError> {
-        const VERB: &str = "EXAMINE";
-        let mailbox = mailbox_argument(folder)?;
-        let shown = display_name(folder.as_bytes()).0;
-        // RFC 3501 section 6.3.1: a failed attempt leaves no folder open,
-        // and so does an attempt that never completes.
-        self.examined = None;
-        let exchange = self.driver.run(CommandBody::Examine { mailbox }, Wait::Total).await?;
-        if exchange.completion.kind != CompletionKind::Ok {
-            return Err(ImapError::FolderUnavailable {
-                folder: shown,
-                text: exchange.completion.text,
-            });
-        }
-        let mut examined = ExaminedFolder {
-            exists: None,
-            uid_validity: None,
-            uid_next: None,
-            read_only: matches!(exchange.completion.code, Some(Code::ReadOnly)),
-        };
-        for data in &exchange.data {
-            if let Data::Exists(count) = data {
-                examined.exists = Some(*count);
-            }
-        }
-        // The standard requires UIDVALIDITY and UIDNEXT to be non-zero. Old
-        // servers send zero. Depending on the rest of the line the strict
-        // parser then either hands the code over as an unknown one or
-        // rejects the line; both are read here and the value is kept as
-        // sent, with a quirk.
-        let mut recovered: Vec<(&'static str, u32)> = Vec::new();
-        for status in &exchange.statuses {
-            match &status.code {
-                Some(Code::UidValidity(value)) => examined.uid_validity = Some(SourceEpoch::new(value.get())),
-                Some(Code::UidNext(value)) => examined.uid_next = Some(value.get()),
-                Some(Code::Other(other)) => {
-                    recovered.extend(
-                        ["UIDVALIDITY", "UIDNEXT"]
-                            .into_iter()
-                            .filter_map(|name| Some((name, lenient::number_in_code(other.inner(), name)?))),
-                    );
-                }
-                _ => {}
-            }
-        }
-        for raw in &exchange.rejected {
-            let found = ["UIDVALIDITY", "UIDNEXT"]
-                .into_iter()
-                .find_map(|name| Some((name, lenient::code_number(raw, name)?)));
-            match found {
-                Some(found) => recovered.push(found),
-                None => record_unusable(&mut self.driver, VERB, raw),
-            }
-        }
-        for (name, value) in recovered {
-            if name == "UIDVALIDITY" {
-                examined.uid_validity = Some(SourceEpoch::new(value));
-            } else {
-                examined.uid_next = Some(value);
-            }
-            self.driver
-                .quirks()
-                .record(Quirk::MailboxNumberRecovered { name, value });
-        }
-        self.examined = Some((shown, examined.exists));
-        Ok(examined)
+        self.open_folder(folder, false).await
     }
 
     /// Runs `STATUS (MESSAGES UIDNEXT UIDVALIDITY)`.

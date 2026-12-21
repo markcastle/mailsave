@@ -245,14 +245,12 @@ fn a29_a_backup_is_restored_into_an_empty_account_and_a_rerun_adds_nothing() {
     );
     let as_json = setup.mailsave.run(&["report", job, "--json"]).json();
     assert_eq!(as_json["report"]["kind"], "restore");
-    // A restore is finished by a new restore, not by `jobs resume`.
+    // A finished restore has nothing to continue, and says what to do
+    // instead before it asks for any password.
     let resumed = setup.mailsave.run(&["jobs", "resume", job]);
     assert_eq!(resumed.code, 3, "{resumed:?}");
-    assert!(
-        resumed.stderr.contains("running the restore again"),
-        "{}",
-        resumed.stderr
-    );
+    assert!(resumed.stderr.contains("cannot be continued"), "{}", resumed.stderr);
+    assert!(resumed.stderr.contains("mailsave restore"), "{}", resumed.stderr);
 
     setup.assert_servers_were_treated_as_promised();
     setup.mailsave.assert_canary_nowhere(OLD_CANARY);
@@ -339,35 +337,236 @@ fn a_destination_without_uidplus_has_each_message_found_again_before_it_counts()
 }
 
 #[test]
-fn a_lost_answer_to_an_append_is_never_retried_blind_and_the_next_run_settles_it() {
+fn a08_an_upload_whose_answer_is_lost_after_it_arrived_is_found_and_not_sent_again() {
     let setup = Setup::new(mailbox());
     assert_eq!(setup.backup().code, 0);
     // The second APPEND is stored, and the connection dies before the answer.
     setup.new.drop_after_append(2);
+    let run = setup.restore(&["--json"]);
+    assert_eq!(run.code, 1, "done, with something to read: {run:?}");
+    let value = run.json();
+    assert_eq!(value["job"]["state"], "completed_with_warnings");
+    let report = &value["report"];
+    assert_eq!(report["totals"]["added"], 4, "{report}");
+    assert_eq!(report["totals"]["adopted"], 1, "{report}");
+    assert_eq!(report["totals"]["unresolved"], 0);
+    assert_eq!(report["verification"]["fullyVerified"], true, "{report}");
+    assert_eq!(setup.new.appended(), 5, "five messages, five APPENDs, no duplicate");
+    assert_eq!(setup.delivered(), contents(&setup.old));
+    assert!(setup.new.connections() >= 2, "it reconnected to look");
+    let words = setup.mailsave.run(&["report", value["job"]["id"].as_str().unwrap()]);
+    assert!(words.stdout.contains("answer was lost"), "{}", words.stdout);
+
+    // A later run has nothing left to do.
+    let next = setup.restore(&["--json"]);
+    assert_eq!(next.code, 0, "{next:?}");
+    assert_eq!(restore_counts(&next.json()["report"]), (0, 5, 0, 0));
+    assert_eq!(setup.new.appended(), 5);
+    setup.assert_servers_were_treated_as_promised();
+}
+
+#[test]
+fn a09_an_upload_that_was_lost_before_the_server_took_it_is_sent_exactly_once_more() {
+    let setup = Setup::new(mailbox());
+    assert_eq!(setup.backup().code, 0);
+    // The second APPEND never reaches the mailbox, and no answer comes.
+    setup.new.lose_appends(1, 1);
+    let run = setup.restore(&["--json"]);
+    assert_eq!(run.code, 0, "{run:?}");
+    let value = run.json();
+    let report = &value["report"];
+    assert_eq!(restore_counts(report), (5, 0, 0, 0), "{report}");
+    assert_eq!(report["totals"]["adopted"], 0);
+    assert_eq!(setup.new.appended(), 5, "each message is there once");
+    assert_eq!(setup.delivered(), contents(&setup.old));
+    let appends = setup
+        .new
+        .commands()
+        .iter()
+        .filter(|command| *command == "APPEND")
+        .count();
+    assert_eq!(appends, 6, "the lost one was sent a second time, after looking");
+    assert!(
+        report["warnings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|warning| warning.as_str().unwrap().contains("sent a second time")),
+        "{report}"
+    );
+    setup.assert_servers_were_treated_as_promised();
+}
+
+#[test]
+fn a_restore_that_needs_attention_is_continued_with_jobs_resume_under_the_same_job() {
+    let setup = Setup::new(mailbox());
+    assert_eq!(setup.backup().code, 0);
+    // The second message is lost twice in a row. MailSave does not try a
+    // third time by itself.
+    setup.new.lose_appends(1, 2);
     let cut = setup.restore(&["--json"]);
     assert_eq!(cut.code, 3, "an unknown outcome needs the person: {cut:?}");
     let cut = cut.json();
-    assert_eq!(cut["status"], "needs_attention");
     assert_eq!(cut["job"]["state"], "needs_attention");
     assert!(
-        cut["error"].as_str().unwrap().contains("restore again"),
+        cut["error"].as_str().unwrap().contains("Continue the job"),
         "the way forward is named: {cut}"
     );
-    let appended = setup.new.appended();
-    assert_eq!(
-        appended, 2,
-        "nothing was sent after the answer was lost, least of all again"
+    assert_eq!(setup.new.appended(), 1);
+    let job = cut["job"]["id"].as_str().unwrap().to_owned();
+
+    // The job list and the job itself say how to go on.
+    let listed = setup.mailsave.run(&["jobs", "list"]);
+    assert!(
+        listed.stdout.contains(&format!("mailsave jobs resume {}", &job[..8])),
+        "{}",
+        listed.stdout
+    );
+    let shown = setup.mailsave.run(&["jobs", "show", &job]);
+    assert!(shown.stdout.contains("mailsave jobs resume"), "{}", shown.stdout);
+    let words = setup.mailsave.run(&["report", &job]);
+    assert!(
+        words.stdout.contains("Continue it with: mailsave jobs resume"),
+        "{}",
+        words.stdout
     );
 
-    // The next run looks first, adopts the message whose answer was lost,
-    // and adds only what is missing.
-    let next = setup.restore(&["--json"]);
-    assert_eq!(next.code, 0, "{next:?}");
-    let report = &next.json()["report"];
-    assert_eq!(restore_counts(report), (3, 2, 0, 0), "{report}");
-    assert_eq!(setup.new.appended(), 5, "five messages, five APPENDs, no duplicate");
+    let resumed = setup
+        .mailsave
+        .run_with_password(&["jobs", "resume", &job[..8], "--json"], NEW_CANARY);
+    assert_eq!(resumed.code, 0, "{resumed:?}");
+    let resumed = resumed.json();
+    assert_eq!(resumed["job"]["id"], job.as_str());
+    assert_eq!(resumed["job"]["state"], "completed");
+    // One report for the whole job.
+    assert_eq!(restore_counts(&resumed["report"]), (5, 0, 0, 0), "{resumed}");
     assert_eq!(setup.delivered(), contents(&setup.old));
+    assert_eq!(setup.new.appended(), 5);
+    let jobs = setup.mailsave.run(&["jobs", "list", "--json"]).json();
+    let restores = jobs["jobs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|job| job["kind"] == "restore")
+        .count();
+    assert_eq!(restores, 1, "no second job was made");
     setup.assert_servers_were_treated_as_promised();
+    setup.mailsave.assert_canary_nowhere(NEW_CANARY);
+}
+
+/// Sets the flags of the source message with this UID in INBOX.
+fn set_source_flags(setup: &Setup, uid: u32, flags: &str) {
+    setup.old.edit(|folders| {
+        if let Messages::List(messages) = &mut folders[0].messages {
+            for message in messages.iter_mut().filter(|message| message.uid == uid) {
+                message.flags = flags.to_owned();
+            }
+        }
+    });
+}
+
+/// The flags of the destination INBOX message with these bytes, sorted.
+fn destination_flags(setup: &Setup, bytes: &[u8]) -> Vec<String> {
+    setup
+        .delivered()
+        .into_iter()
+        .filter(|(folder, _, body)| folder == "INBOX" && body == bytes)
+        .map(|(_, flags, _)| flags)
+        .collect()
+}
+
+#[test]
+fn a28_a_migration_rerun_makes_flags_follow_the_source_for_messages_it_added_only() {
+    let setup = Setup::new(mailbox());
+    let archive = setup.archive_text();
+    // "three" is at the destination before MailSave comes.
+    let three: &[u8] = b"Subject: three\r\n\r\nno final newline";
+    setup.new.edit(|folders| {
+        if let Messages::List(messages) = &mut folders[0].messages {
+            messages.push(MiniMessage::new(1, "", three));
+        }
+    });
+    let first = setup.migrate(&["--archive", &archive, "--json"]);
+    assert_eq!(first.code, 0, "{first:?}");
+    assert_eq!(restore_counts(&first.json()["restore"]["report"]), (4, 1, 0, 0));
+    setup.assert_servers_were_treated_as_promised();
+
+    // At the source: "two" is read now, "three" is flagged.
+    let two: &[u8] = b"Subject: two\r\n\r\nsecond, with a bare LF\n";
+    set_source_flags(&setup, 2, "\\Flagged \\Seen $Label1");
+    set_source_flags(&setup, 5, "\\Flagged");
+
+    // The preview counts the change and changes nothing.
+    let dry = setup.migrate(&["--archive", &archive, "--dry-run"]);
+    assert_eq!(dry.code, 0, "{dry:?}");
+    assert!(dry.stdout.contains("Flag sync is on"), "{}", dry.stdout);
+    assert_eq!(destination_flags(&setup, two), ["$Label1 \\Flagged"]);
+
+    let again = setup.migrate(&["--archive", &archive, "--json"]);
+    assert_eq!(again.code, 0, "{again:?}");
+    let report = again.json()["restore"]["report"].clone();
+    assert_eq!(report["totals"]["flagsUpdated"], 1, "{report}");
+    assert_eq!(report["totals"]["added"], 0);
+    // "two" was added by MailSave: it follows the source.
+    assert_eq!(destination_flags(&setup, two), ["$Label1 \\Flagged \\Seen"]);
+    // "three" was already there: not touched, although the source differs.
+    assert_eq!(destination_flags(&setup, three), [""]);
+    assert_eq!(report["commands"]["withinDestinationRule"], true, "{report}");
+
+    // Somebody changes "two" at the destination; the source changes too.
+    setup.new.edit(|folders| {
+        if let Messages::List(messages) = &mut folders[0].messages {
+            for message in messages.iter_mut().filter(|message| message.bytes == two) {
+                message.flags = "$Label1 \\Flagged \\Seen \\Answered".to_owned();
+            }
+        }
+    });
+    set_source_flags(&setup, 2, "$Label1");
+    let third = setup.migrate(&["--archive", &archive, "--json"]);
+    assert_eq!(third.code, 0, "{third:?}");
+    let report = third.json()["restore"]["report"].clone();
+    assert_eq!(report["totals"]["flagsChangedElsewhere"], 1, "{report}");
+    assert_eq!(report["totals"]["flagsUpdated"], 0);
+    assert_eq!(destination_flags(&setup, two), ["$Label1 \\Answered \\Flagged \\Seen"]);
+
+    // From the servers' side: the source was only read; the destination
+    // got nothing beyond reading, CREATE, APPEND, SELECT and UID STORE.
+    assert_eq!(setup.old.commands_that_could_change_mail(), Vec::<String>::new());
+    assert_eq!(setup.new.commands_outside_the_flag_sync_rule(), Vec::<String>::new());
+    assert!(setup.new.commands().iter().any(|command| command == "UID STORE"));
+    assert_eq!(setup.new.appended(), 4, "flag sync adds no message");
+    setup.mailsave.assert_canary_nowhere(OLD_CANARY);
+    setup.mailsave.assert_canary_nowhere(NEW_CANARY);
+}
+
+#[test]
+fn a28_flag_sync_can_be_switched_off_for_a_migration_and_on_for_a_restore() {
+    let setup = Setup::new(mailbox());
+    let archive = setup.archive_text();
+    assert_eq!(setup.migrate(&["--archive", &archive]).code, 0);
+    let two: &[u8] = b"Subject: two\r\n\r\nsecond, with a bare LF\n";
+    set_source_flags(&setup, 2, "\\Seen");
+
+    // Off: the flags stay as they were restored.
+    let off = setup.migrate(&["--archive", &archive, "--no-flag-sync", "--json"]);
+    assert_eq!(off.code, 0, "{off:?}");
+    assert_eq!(off.json()["restore"]["report"]["totals"]["flagsUpdated"], 0);
+    assert_eq!(destination_flags(&setup, two), ["$Label1 \\Flagged"]);
+    // A plain restore does not sync flags either, unless asked.
+    assert_eq!(setup.restore(&[]).code, 0);
+    assert_eq!(destination_flags(&setup, two), ["$Label1 \\Flagged"]);
+    setup.assert_servers_were_treated_as_promised();
+
+    // Asked: it does.
+    let on = setup.restore(&["--sync-flags", "--json"]);
+    assert_eq!(on.code, 0, "{on:?}");
+    assert_eq!(on.json()["report"]["totals"]["flagsUpdated"], 1);
+    assert_eq!(destination_flags(&setup, two), ["\\Seen"]);
+    assert_eq!(setup.new.commands_outside_the_flag_sync_rule(), Vec::<String>::new());
+
+    // The two options contradict each other.
+    let both = setup.restore(&["--sync-flags", "--no-flag-sync"]);
+    assert_ne!(both.code, 0);
 }
 
 #[test]

@@ -59,10 +59,10 @@ Some tests only mean something against the real thing: a real mail server, a rea
 
 Two more kinds of test are not part of the plain run:
 
-- **Killing the program.** `crates/mailsave-cli/tests/cli_backup_crash.rs` kills the real `mailsave` with `SIGKILL` at chosen moments of a backup. It needs stopping points inside the engine that exist only with the `test-hooks` cargo feature ([ADR 0005](adr/0005-backup-jobs-and-test-hooks.md)), so it is built and run only like this, on Linux and macOS:
+- **Killing the program.** `crates/mailsave-cli/tests/cli_backup_crash.rs` and `cli_restore_crash.rs` kill the real `mailsave` with `SIGKILL` at chosen moments of a backup and of a restore (just before an upload leaves, and just after the server took it). They need stopping points inside the engine that exist only with the `test-hooks` cargo feature ([ADR 0005](adr/0005-backup-jobs-and-test-hooks.md)), so they are built and run only like this, on Linux and macOS:
 
   ```sh
-  cargo test -p mailsave-cli --features test-hooks --test cli_backup_crash
+  cargo test -p mailsave-cli --features test-hooks --test cli_backup_crash --test cli_restore_crash
   ```
 
   Never build anything you ship with that feature. The engine refuses to compile with it in a release profile, and `crates/mailsave-core/tests/release_safety.rs` checks that no release tooling names it.

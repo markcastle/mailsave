@@ -64,6 +64,28 @@ pub fn is_destination_safe(verb: &str) -> bool {
             .any(|safe| safe.eq_ignore_ascii_case(verb))
 }
 
+/// The two commands flag sync needs at a destination (specification
+/// 9.6): `SELECT` opens a folder for writing and `STORE` changes flags.
+///
+/// They are kept off [`DESTINATION_WRITE_VERBS`] on purpose. A restore
+/// that was not asked to sync flags must not send them, and
+/// [`CommandAudit::destination_violations`] reports them if it does.
+/// Only a run that was asked to sync flags takes these two out of that
+/// list before it judges its own record. The driver also
+/// refuses every `STORE` that is not a `UID STORE` adding or removing
+/// flags, and any that names `\Deleted`, so even a flag sync cannot mark
+/// a message for deletion or replace its flags wholesale (FS-3).
+pub const DESTINATION_FLAG_VERBS: &[&str] = &["SELECT", "STORE"];
+
+/// True for the commands of [`DESTINATION_FLAG_VERBS`]. The comparison
+/// ignores ASCII case.
+#[must_use]
+pub fn is_flag_sync_verb(verb: &str) -> bool {
+    DESTINATION_FLAG_VERBS
+        .iter()
+        .any(|safe| safe.eq_ignore_ascii_case(verb))
+}
+
 /// One command that was sent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct AuditEntry {
@@ -234,5 +256,24 @@ mod tests {
         assert_eq!(audit.source_violations().len(), 2);
         audit.record("EXPUNGE", false);
         assert_eq!(audit.destination_violations()[0].verb(), "EXPUNGE");
+    }
+
+    #[test]
+    fn the_flag_sync_commands_are_violations_unless_a_run_was_asked_to_sync_flags() {
+        for verb in DESTINATION_FLAG_VERBS {
+            assert!(is_flag_sync_verb(verb) && is_flag_sync_verb(&verb.to_ascii_lowercase()));
+            assert!(!is_destination_safe(verb), "{verb} is not part of a plain restore");
+        }
+        for verb in ["EXPUNGE", "DELETE", "MOVE", "COPY", "CLOSE", "RENAME", "APPEND"] {
+            assert!(!is_flag_sync_verb(verb), "{verb} is not a flag sync command");
+        }
+        let mut audit = CommandAudit::default();
+        audit.record("SELECT", false);
+        audit.record("STORE", true);
+        audit.record("EXPUNGE", false);
+        let strict: Vec<&str> = audit.destination_violations().iter().map(AuditEntry::verb).collect();
+        assert_eq!(strict, ["SELECT", "STORE", "EXPUNGE"]);
+        let with_flag_sync: Vec<&str> = strict.into_iter().filter(|verb| !is_flag_sync_verb(verb)).collect();
+        assert_eq!(with_flag_sync, ["EXPUNGE"]);
     }
 }

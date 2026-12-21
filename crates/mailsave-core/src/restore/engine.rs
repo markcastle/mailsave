@@ -5,17 +5,21 @@
 //!
 //! ```text
 //! create the folder if the plan says it is missing      CREATE (only now, never while planning)
-//! open it read-only                                     EXAMINE (the destination is never SELECTed)
+//! open it read-only                                     EXAMINE
 //! list what is there                                    UID SEARCH, UID FETCH of metadata
 //! for each archived message in scope:
-//!   already restored by an earlier run and still there? -> count it, done
+//!   already restored by an earlier run and still there? -> count it; finish a check that was cut short;
+//!                                                          note it for flag sync if its flags changed
 //!   a message with the same content already there?      -> record the match, touch nothing (MT-5)
 //!   otherwise add it:
 //!     1. write the intent to the database               (before anything is sent)
 //!     2. APPEND, once, with flags and internal date
 //!     3. OK: record the acknowledgement and the mapping
+//!        no answer: look at the folder, then adopt, send once more, or leave it to a person
 //!     4. fetch it back and compare                      -> V4 exact, V3 equivalent, V2, or V1
 //!     5. record the level reached
+//! flag sync, if the plan asks for it:                   SELECT, UID STORE +FLAGS / -FLAGS, UID FETCH
+//!   only messages MailSave added, only if nobody changed their flags there, never \Deleted
 //! ```
 //!
 //! # The rules it keeps
@@ -24,9 +28,21 @@
 //!   `APPEND` is not sent.
 //! - **One `APPEND` per message, never repeated blindly** (AP-1). It goes
 //!   through `Link::once`. If the connection fails after the command
-//!   was handed over, the item becomes `needs_reconciliation` and the run
-//!   ends as `needs_attention`. Running the restore again is safe: it
-//!   looks for the message by content before it adds anything.
+//!   was handed over, the item becomes `needs_reconciliation` and the
+//!   engine looks before it does anything else: it reconnects and
+//!   compares what arrived in the folder since the intent's boundary.
+//!
+//!   | Found | Then |
+//!   |---|---|
+//!   | exactly one new message with that content | it is adopted; nothing is sent |
+//!   | none | the message did not arrive, so it is sent once more |
+//!   | several, or too many arrivals to compare | left unresolved for a person |
+//!   | the destination cannot be reached | the run ends as `needs_attention`; the next run looks |
+//!
+//!   A second lost answer for the same message ends the run. An adopted
+//!   message is treated like one that was already there: MailSave never
+//!   heard the server say it stored it, so it does not claim it as its
+//!   own and flag sync leaves it alone (AP-2).
 //! - **A definite refusal is recorded with the server's words** and never
 //!   retried here. A full mailbox ends the run; a folder that refuses
 //!   ends the folder; a single message that is too large fails alone.
@@ -37,9 +53,13 @@
 //! - **The level reported is the level reached** (9.4). A message is
 //!   exact only if the bytes fetched back hash the same; equivalent only
 //!   if signature v1 matches. A message that could not be fetched back is
-//!   V2 or V1, and the report says so.
-//! - **Nothing at the destination is deleted or changed.** The session
-//!   refuses every command but reading, `CREATE` and `APPEND`, and the run
+//!   V2 or V1, and the report says so. A message a stopped run accepted
+//!   but never checked is checked by the next run that meets it.
+//! - **An unresolved message keeps the job with the person** (JB-3): the
+//!   run ends as `needs_attention`, not as completed.
+//! - **Nothing at the destination is deleted.** Flags change only in a
+//!   flag sync, only on messages MailSave added, and never `\Deleted`
+//!   (FS-1 to FS-3). The session refuses everything else, and the run
 //!   checks its own command record at the end.
 //!
 //! The archive is read on this thread, one message at a time: a restore
@@ -52,6 +72,7 @@ use serde::Serialize;
 
 use crate::accounts::Account;
 use crate::archive::{ArchiveError, ArchiveReader, Flags, FolderWireName, MessageRecord};
+use crate::backup::hooks::{self, HookPoint};
 use crate::backup::link::{Link, LinkStats, ReadFailure, WriteFailure};
 use crate::backup::progress::{PROGRESS_INTERVAL, Throughput};
 use crate::backup::report::{ConnectionStats, QuirkSeen, ReportError};
@@ -61,17 +82,17 @@ use crate::backup::{
 use crate::clock::{Clock, Timestamp};
 use crate::ids::{AccountId, JobId, LocalUid, ObjectHash, SourceEpoch, SourceUid};
 use crate::imap::{
-    AppendOutcome, AppendRefusal, CreateOutcome, ExaminedFolder, ImapError, MailboxReader, MailboxWriter, NewMessage,
-    ServerDate,
+    AppendOutcome, AppendRefusal, CreateOutcome, ExaminedFolder, FlagOutcome, ImapError, MailboxReader, MailboxWriter,
+    NewMessage, ServerDate,
 };
 use crate::persistence::{
-    ArchivedOccurrence, DestinationPlace, MappingOrigin, NewIntent, PersistenceError, Relationship, Settled,
-    TransferStore,
+    ArchivedOccurrence, DestinationPlace, MappingOrigin, MappingRecord, NewIntent, PersistenceError, Relationship,
+    Settled, TransferStore,
 };
 
 use super::matching::{Candidate, Wanted, candidates_for, same_flags};
 use super::plan::{PlannedRestoreFolder, RestorePlan, RestorePlanStale};
-use super::planner::{ARCHIVE_PAGE, in_scope};
+use super::planner::{ARCHIVE_PAGE, flags_differ, in_scope};
 use super::report::{
     DestinationCommands, MAX_LISTED, RESTORE_REPORT_VERSION, RestoreCounts, RestoreFolderReport, RestoreNote,
     RestoreReport, RestoreVerification,
@@ -86,6 +107,12 @@ const METADATA_BATCH: usize = 200;
 /// filling the folder at the same time, and the message is reported as
 /// not located instead.
 const MAX_LOCATE: u32 = 64;
+
+/// How often one message is sent at most when the answer to its `APPEND`
+/// is lost. The second send happens only after the destination was looked
+/// at and found not to have the message (9.5 step 5); a second lost
+/// answer stops the run for a person.
+const MAX_SENDS: u32 = 2;
 
 /// Settings of a restore run.
 #[derive(Debug, Clone, Copy)]
@@ -233,7 +260,7 @@ fn end_for(failure: &RunFailure) -> RunEnd {
         FailureClass::Auth | FailureClass::Certificate | FailureClass::TlsVersion
     ) || matches!(
         failure.code.as_str(),
-        "plan_stale" | "append_outcome_unknown" | "destination_over_quota"
+        "plan_stale" | "append_outcome_unknown" | "destination_over_quota" | "unresolved_messages"
     );
     if needs_person {
         RunEnd::NeedsAttention
@@ -291,6 +318,80 @@ struct Work<'p> {
     seen: HashMap<u32, Seen>,
     /// The lowest UID a message added from now on can get.
     floor: u32,
+    /// Occurrences whose upload to this folder has an unknown outcome on
+    /// record, with the lowest UID the upload can have got.
+    uncertain: HashMap<(u32, u32), u32>,
+    /// Occurrences an earlier part of this job added with flags or date
+    /// not kept.
+    earlier_not_kept: HashSet<(u32, u32)>,
+    /// Messages whose flags are to follow the archive's, collected while
+    /// the folder is walked and applied at its end.
+    to_sync: Vec<FlagJob>,
+}
+
+/// One message of a flag sync.
+struct FlagJob {
+    /// The archived message's UID.
+    local_uid: u32,
+    /// The destination message's UID.
+    uid: u32,
+    /// The flags the archive would have MailSave send now.
+    wanted: Flags,
+    /// The flags MailSave last left on the destination message. `None` if
+    /// the record cannot be read; the message is then left alone.
+    baseline: Option<Flags>,
+}
+
+/// What looking for a just-sent message found.
+enum Located {
+    /// Exactly one new message with that content, at this UID.
+    One(u32),
+    /// No new message with that content.
+    None,
+    /// This many new messages with that content: another program added
+    /// the same message at the same moment.
+    Several(usize),
+    /// This many new messages arrived, too many to compare.
+    TooMany(u32),
+}
+
+/// Why a message that is not [`Located::One`] could not be pointed at:
+/// a code for the report and the end of a sentence for the person.
+fn unlocated(located: &Located) -> (&'static str, String) {
+    match located {
+        Located::One(_) | Located::None => (
+            "not_located",
+            "MailSave could not find it in the folder afterwards.".to_owned(),
+        ),
+        Located::Several(count) => (
+            "several_candidates",
+            format!(
+                "{count} identical new messages are in the folder, so another program added the same message at \
+                 the same time."
+            ),
+        ),
+        Located::TooMany(count) => (
+            "not_located",
+            format!("{count} messages arrived in the folder at the same time, too many to tell which one it is."),
+        ),
+    }
+}
+
+/// The flags without `\Recent`, which belongs to a session and not to
+/// the message.
+fn without_recent(flags: &Flags) -> Flags {
+    Flags::new(flags.iter().filter(|flag| !flag.eq_ignore_ascii_case("\\Recent"))).unwrap_or_default()
+}
+
+/// What to add to and what to remove from a message's flags `now` so
+/// that they become `wanted`. Names are compared without regard to case.
+/// `\Recent` and `\Deleted` are never in either list (FS-3).
+fn flag_changes(now: &Flags, wanted: &Flags) -> (Flags, Flags) {
+    let has = |flags: &Flags, name: &str| flags.iter().any(|flag| flag.eq_ignore_ascii_case(name));
+    let fixed = |name: &str| name.eq_ignore_ascii_case("\\Recent") || name.eq_ignore_ascii_case("\\Deleted");
+    let add = Flags::new(wanted.iter().filter(|flag| !fixed(flag) && !has(now, flag))).unwrap_or_default();
+    let remove = Flags::new(now.iter().filter(|flag| !fixed(flag) && !has(wanted, flag))).unwrap_or_default();
+    (add, remove)
 }
 
 struct Run<'a, C: SourceConnector, T: TimeSource, O: RestoreObserver> {
@@ -312,6 +413,14 @@ struct Run<'a, C: SourceConnector, T: TimeSource, O: RestoreObserver> {
     throughput: Throughput,
     last_offer: Option<Duration>,
     revision: u64,
+    /// The job's ID as text, as mappings carry it.
+    job_text: String,
+    /// True once a message this job added before a stop was met again:
+    /// the job is a continued one.
+    continued: bool,
+    /// Messages sent a second time after the destination was seen not to
+    /// have them.
+    resent: u64,
 }
 
 impl<C, T, O> Run<'_, C, T, O>
@@ -609,7 +718,7 @@ where
         message: &MessageRecord,
         origin: MappingOrigin,
         level: u8,
-        flags_set: Option<&'s str>,
+        flags: (Option<&'s str>, Option<&'s str>),
     ) -> Settled<'s> {
         Settled {
             relationship: self.relationship,
@@ -619,7 +728,8 @@ where
             object_hash: message.object_hash,
             origin,
             verification_level: level,
-            flags_set,
+            flags_set: flags.0,
+            flags_seen: flags.1,
         }
     }
 
@@ -663,11 +773,20 @@ where
                 epoch: work.epoch.get(),
                 uid,
             };
-            let settled = self.settled(&source, &place, message, MappingOrigin::Matched, level, None);
+            let settled = self.settled(&source, &place, message, MappingOrigin::Matched, level, (None, None));
             self.transfers
                 .matched_existing(work.ordinal, message.byte_length, &settled)
                 .map_err(|error| Halt::Fatal(storage_failure(&error)))?;
             work.pool.retain(|candidate| candidate.uid != uid);
+            // An earlier run sent this very message here and never heard
+            // the answer; this one sits where that upload would have
+            // landed. It is that upload in all likelihood (9.5 step 5),
+            // and the report says "adopted", not "was already there".
+            let key = (work.planned.source_uid_validity, message.local_uid.get());
+            if work.uncertain.get(&key).is_some_and(|boundary| uid >= *boundary) {
+                work.counts.adopted += 1;
+                return Ok(());
+            }
             work.counts.matched_existing += 1;
             let differs = work.seen.get(&uid).is_some_and(|seen| {
                 !same_flags(&seen.flags, &flags_to_send(&message.flags)) || seen.date != Some(message.internal_date.at)
@@ -692,19 +811,6 @@ where
             );
         }
         let flags = flags_to_send(&message.flags);
-        let item = self
-            .transfers
-            .record_intent(&NewIntent {
-                job: self.job_id,
-                folder_ordinal: work.ordinal,
-                source: &source,
-                object_hash: message.object_hash,
-                byte_length: message.byte_length,
-                destination_folder: work.destination.as_bytes(),
-                destination_epoch: work.epoch.get(),
-                boundary_uid: work.floor,
-            })
-            .map_err(|error| Halt::Fatal(storage_failure(&error)))?;
         let store = |result: Result<(), PersistenceError>| result.map_err(|error| Halt::Fatal(storage_failure(&error)));
         let new = NewMessage {
             bytes: &bytes,
@@ -712,66 +818,148 @@ where
             internal_date: Some(message.internal_date.at),
         };
         let destination = work.destination.clone();
-        let outcome = self
-            .link
-            .once(async |session: &mut C::Session| session.append(&destination, &new).await)
-            .await;
-        let assigned = match outcome {
-            Ok(AppendOutcome::Stored { assigned }) => assigned,
-            Ok(AppendOutcome::Refused { reason, text }) => {
-                let said = format!(
-                    "The destination refused the message ({}). The server said: {text}",
-                    reason.code()
-                );
-                store(self.transfers.failed(item, reason.code(), &said))?;
-                work.counts.failed += 1;
-                self.note(work, message, reason.code(), said.clone(), false);
-                return match reason {
-                    AppendRefusal::OverQuota => Err(Halt::Fatal(RunFailure {
-                        class: FailureClass::Quota,
-                        code: "destination_over_quota".to_owned(),
-                        message: format!("The destination mailbox is full. The server said: {text}"),
-                        remedy: "Make room at the destination or raise its quota, then run the restore again. It \
-                                 does not repeat what is already there."
+        let mut sends = 0u32;
+        let (item, assigned) = loop {
+            sends += 1;
+            // The intent is on disk before anything leaves (9.5 step 1).
+            let item = self
+                .transfers
+                .record_intent(&NewIntent {
+                    job: self.job_id,
+                    folder_ordinal: work.ordinal,
+                    source: &source,
+                    object_hash: message.object_hash,
+                    byte_length: message.byte_length,
+                    destination_folder: work.destination.as_bytes(),
+                    destination_epoch: work.epoch.get(),
+                    boundary_uid: work.floor,
+                })
+                .map_err(|error| Halt::Fatal(storage_failure(&error)))?;
+            hooks::reach(HookPoint::RestoreBeforeAppend);
+            let outcome = self
+                .link
+                .once(async |session: &mut C::Session| session.append(&destination, &new).await)
+                .await;
+            match outcome {
+                Ok(AppendOutcome::Stored { assigned }) => {
+                    hooks::reach(HookPoint::RestoreAfterAppend);
+                    break (item, assigned);
+                }
+                Ok(AppendOutcome::Refused { reason, text }) => {
+                    let said = format!(
+                        "The destination refused the message ({}). The server said: {text}",
+                        reason.code()
+                    );
+                    store(self.transfers.failed(item, reason.code(), &said))?;
+                    work.counts.failed += 1;
+                    self.note(work, message, reason.code(), said.clone(), false);
+                    return match reason {
+                        AppendRefusal::OverQuota => Err(Halt::Fatal(RunFailure {
+                            class: FailureClass::Quota,
+                            code: "destination_over_quota".to_owned(),
+                            message: format!("The destination mailbox is full. The server said: {text}"),
+                            remedy: "Make room at the destination or raise its quota, then continue the job or run \
+                                     the restore again. It does not repeat what is already there."
+                                .to_owned(),
+                        })),
+                        AppendRefusal::NoPermission | AppendRefusal::FolderMissing => Err(Halt::Folder(said)),
+                        AppendRefusal::TooLarge | AppendRefusal::NulBytes | AppendRefusal::Other => Ok(()),
+                    };
+                }
+                Err(WriteFailure::NotSent(failure)) => {
+                    store(self.transfers.intent_not_sent(item))?;
+                    return Err(halt_from(failure, "The destination could not be reached"));
+                }
+                Err(WriteFailure::Session(error)) if definitely_not_sent(&error) => {
+                    let said = format!("The message could not be sent as it is: {error}.");
+                    store(self.transfers.failed(item, "not_sendable", &said))?;
+                    work.counts.failed += 1;
+                    self.note(work, message, "not_sendable", said, false);
+                    return Ok(());
+                }
+                Err(WriteFailure::Session(error)) => {
+                    // AP-1: it may be there, it may not. Never send it
+                    // again on a guess: look first (9.5 step 5).
+                    let said = format!(
+                        "The connection failed while this message was being added, so it is not known whether the \
+                         destination has it: {error}."
+                    );
+                    store(self.transfers.needs_reconciliation(item, "outcome_unknown", &said))?;
+                    let unknown = |work: &Work<'_>, twice: bool| RunFailure {
+                        class: FailureClass::Network,
+                        code: "append_outcome_unknown".to_owned(),
+                        message: format!(
+                            "The connection to the destination failed {} a message was being added to \"{}\", so \
+                             MailSave does not know whether it arrived.",
+                            if twice { "again while" } else { "while" },
+                            work.planned.destination_display_name
+                        ),
+                        remedy: "Continue the job, or run the restore again. Either first looks for that message \
+                                 at the destination by its content and adds it only if it is not there, so \
+                                 nothing is duplicated."
                             .to_owned(),
-                    })),
-                    AppendRefusal::NoPermission | AppendRefusal::FolderMissing => Err(Halt::Folder(said)),
-                    AppendRefusal::TooLarge | AppendRefusal::NulBytes | AppendRefusal::Other => Ok(()),
-                };
-            }
-            Err(WriteFailure::NotSent(failure)) => {
-                store(self.transfers.intent_not_sent(item))?;
-                return Err(halt_from(failure, "The destination could not be reached"));
-            }
-            Err(WriteFailure::Session(error)) if definitely_not_sent(&error) => {
-                let said = format!("The message could not be sent as it is: {error}.");
-                store(self.transfers.failed(item, "not_sendable", &said))?;
-                work.counts.failed += 1;
-                self.note(work, message, "not_sendable", said, false);
-                return Ok(());
-            }
-            Err(WriteFailure::Session(error)) => {
-                // AP-1: it may be there, it may not. Never send it again
-                // on a guess.
-                let said = format!(
-                    "The connection failed while this message was being added, so it is not known whether the \
-                     destination has it: {error}."
-                );
-                store(self.transfers.needs_reconciliation(item, "outcome_unknown", &said))?;
-                work.counts.unresolved += 1;
-                self.note(work, message, "outcome_unknown", said, true);
-                return Err(Halt::Fatal(RunFailure {
-                    class: FailureClass::Network,
-                    code: "append_outcome_unknown".to_owned(),
-                    message: format!(
-                        "The connection to the destination failed while a message was being added to \"{}\", so \
-                         MailSave does not know whether it arrived.",
-                        work.planned.destination_display_name
-                    ),
-                    remedy: "Run the restore again. It first looks for that message at the destination by its \
-                             content and adds it only if it is not there, so nothing is duplicated."
-                        .to_owned(),
-                }));
+                    };
+                    let located = match self.reconcile(work, &message.object_hash, &signature).await {
+                        Ok(located) => located,
+                        Err(halt) => {
+                            // The destination cannot be looked at now. The
+                            // item stays as it is for the next run.
+                            work.counts.unresolved += 1;
+                            self.note(work, message, "outcome_unknown", said, true);
+                            return Err(match halt {
+                                Halt::Stopped => Halt::Stopped,
+                                _ => Halt::Fatal(unknown(work, false)),
+                            });
+                        }
+                    };
+                    match located {
+                        Located::One(uid) => {
+                            // It arrived. Adopt it; do not send it again.
+                            let level = self
+                                .compare(work, uid, &message.object_hash, &signature)
+                                .await?
+                                .unwrap_or(3);
+                            let place = DestinationPlace {
+                                folder: work.destination.as_bytes().to_vec(),
+                                epoch: work.epoch.get(),
+                                uid,
+                            };
+                            let settled =
+                                self.settled(&source, &place, message, MappingOrigin::Matched, level, (None, None));
+                            store(
+                                self.transfers
+                                    .matched_existing(work.ordinal, message.byte_length, &settled),
+                            )?;
+                            work.seen.remove(&uid);
+                            work.present.insert(uid);
+                            work.counts.adopted += 1;
+                            return Ok(());
+                        }
+                        // It did not arrive: nothing above the boundary
+                        // recorded with the intent has this content. Now,
+                        // and only now, sending it again is not a guess.
+                        Located::None if sends < MAX_SENDS => {
+                            self.resent += 1;
+                        }
+                        Located::None => {
+                            work.counts.unresolved += 1;
+                            self.note(work, message, "outcome_unknown", said, true);
+                            return Err(Halt::Fatal(unknown(work, true)));
+                        }
+                        other => {
+                            // Several look-alikes, or too much traffic to
+                            // tell: a person decides (9.5 step 5).
+                            let (code, why) = unlocated(&other);
+                            let said = format!(
+                                "The connection failed while this message was being added, and afterwards {why}"
+                            );
+                            store(self.transfers.needs_reconciliation(item, code, &said))?;
+                            work.counts.unresolved += 1;
+                            self.note(work, message, code, said, true);
+                            return Ok(());
+                        }
+                    }
+                }
             }
         };
         // Where is it? (9.5 step 3)
@@ -785,7 +973,14 @@ where
                     uid: assigned.uid.get(),
                 };
                 let sent_flags = flags.to_text();
-                let settled = self.settled(&source, &place, message, MappingOrigin::Created, 1, Some(&sent_flags));
+                let settled = self.settled(
+                    &source,
+                    &place,
+                    message,
+                    MappingOrigin::Created,
+                    1,
+                    (Some(&sent_flags), None),
+                );
                 store(self.transfers.acknowledged(item, &settled))?;
                 work.counts.added += 1;
                 work.counts.bytes_added += message.byte_length;
@@ -797,11 +992,13 @@ where
                 )));
             }
             None => match self.locate(work, &message.object_hash, &signature).await? {
-                Ok(uid) => uid,
-                Err((code, said)) => {
+                Located::One(uid) => uid,
+                other => {
                     // Accepted, but not found again: counted as
                     // unresolved, not as added, because MailSave cannot
                     // point at it.
+                    let (code, why) = unlocated(&other);
+                    let said = format!("The server accepted the message without saying where it put it, and {why}");
                     store(self.transfers.needs_reconciliation(item, code, &said))?;
                     work.counts.unresolved += 1;
                     self.note(work, message, code, said, true);
@@ -819,11 +1016,66 @@ where
             uid,
         };
         let flags_text = flags.to_text();
-        let settled = self.settled(&source, &place, message, MappingOrigin::Created, 1, Some(&flags_text));
+        let settled = self.settled(
+            &source,
+            &place,
+            message,
+            MappingOrigin::Created,
+            1,
+            (Some(&flags_text), None),
+        );
         store(self.transfers.acknowledged(item, &settled))?;
 
         // What did the server make of it? (9.4)
-        let mut level = self.compare(work, uid, &message.object_hash, &signature).await?;
+        let (level, metadata_kept, shown) = match self.verify_added(work, message, uid, &flags, &signature).await {
+            Ok(checked) => checked,
+            Err(halt) => {
+                // The check was cut short (a stop, a lost connection).
+                // The message is there and on record as acknowledged
+                // only, and the report must count it as exactly that.
+                Self::count_level(&mut work.counts, 1);
+                return Err(halt);
+            }
+        };
+        Self::count_level(&mut work.counts, level);
+        if !metadata_kept {
+            work.counts.metadata_not_preserved += 1;
+        }
+        let shown = shown.map(|flags| without_recent(&flags).to_text());
+        let settled = self.settled(
+            &source,
+            &place,
+            message,
+            MappingOrigin::Created,
+            level,
+            (Some(&flags_text), shown.as_deref()),
+        );
+        store(self.transfers.done(item, &settled, metadata_kept))
+    }
+
+    fn count_level(counts: &mut RestoreCounts, level: u8) {
+        match level {
+            4 => counts.verified_exact += 1,
+            3 => counts.verified_equivalent += 1,
+            2 => counts.verified_metadata += 1,
+            _ => counts.acknowledged_only += 1,
+        }
+    }
+
+    /// Fetches a message MailSave added back from the destination and
+    /// says what it is (9.4): the level reached (4 exact, 3 equivalent, 2
+    /// metadata only, 1 acknowledged only), whether the flags and the
+    /// date are the ones that were sent, and the flags the server showed,
+    /// if it showed any.
+    async fn verify_added(
+        &mut self,
+        work: &mut Work<'_>,
+        message: &MessageRecord,
+        uid: u32,
+        flags: &Flags,
+        signature: &Signature,
+    ) -> Result<(u8, bool, Option<Flags>), Halt> {
+        let mut level = self.compare(work, uid, &message.object_hash, signature).await?;
         if level.is_none() && !work.seen.contains_key(&uid) {
             // Some servers show a new message only once the folder is
             // opened again.
@@ -831,14 +1083,15 @@ where
                 .open_folder(&work.destination, Some(work.epoch))
                 .await
                 .map_err(|failure| halt_from(failure, "The destination folder could not be opened again"))?;
-            level = self.compare(work, uid, &message.object_hash, &signature).await?;
+            level = self.compare(work, uid, &message.object_hash, signature).await?;
         }
-        let (level, metadata_kept) = match (level, work.seen.remove(&uid)) {
+        Ok(match (level, work.seen.remove(&uid)) {
             (Some(level), Some(seen)) => (
                 level,
-                same_flags(&seen.flags, &flags) && seen.date == Some(message.internal_date.at),
+                same_flags(&seen.flags, flags) && seen.date == Some(message.internal_date.at),
+                Some(seen.flags),
             ),
-            (None, Some(_)) => {
+            (None, Some(seen)) => {
                 self.note(
                     work,
                     message,
@@ -848,35 +1101,16 @@ where
                         .to_owned(),
                     false,
                 );
-                (1, true)
+                (1, true, Some(seen.flags))
             }
             _ => match self.describe(uid).await? {
-                Some((seen_flags, date))
-                    if same_flags(&seen_flags, &flags) && date == Some(message.internal_date.at) =>
-                {
-                    (2, true)
+                Some((seen_flags, date)) => {
+                    let kept = same_flags(&seen_flags, flags) && date == Some(message.internal_date.at);
+                    (if kept { 2 } else { 1 }, kept, Some(seen_flags))
                 }
-                _ => (1, true),
+                None => (1, true, None),
             },
-        };
-        match level {
-            4 => work.counts.verified_exact += 1,
-            3 => work.counts.verified_equivalent += 1,
-            2 => work.counts.verified_metadata += 1,
-            _ => work.counts.acknowledged_only += 1,
-        }
-        if !metadata_kept {
-            work.counts.metadata_not_preserved += 1;
-        }
-        let settled = self.settled(
-            &source,
-            &place,
-            message,
-            MappingOrigin::Created,
-            level,
-            Some(&flags_text),
-        );
-        store(self.transfers.done(item, &settled))
+        })
     }
 
     /// The flags and date of one destination message, if the server will
@@ -903,16 +1137,16 @@ where
         }
     }
 
-    /// Finds the message that was just added on a server without
-    /// `APPENDUID`: among the messages above the boundary recorded with
-    /// the intent, the one with the same content (9.5 step 3). Exactly one
-    /// is adopted. None, or several, is reported and left for a person.
-    async fn locate(
-        &mut self,
-        work: &mut Work<'_>,
-        hash: &ObjectHash,
-        signature: &Signature,
-    ) -> Result<Result<u32, (&'static str, String)>, Halt> {
+    /// Looks for a message that was just sent, among the messages that
+    /// arrived in the folder since the boundary recorded with the intent
+    /// (9.5 steps 3 and 5). Used when the server accepted the message
+    /// without saying where it put it (no `APPENDUID`), and when the
+    /// answer to the `APPEND` never arrived.
+    ///
+    /// Everything above the boundary is new and unclaimed: the boundary
+    /// was the folder's next UID before the attempt, and every message
+    /// this run located since moved it up.
+    async fn locate(&mut self, work: &mut Work<'_>, hash: &ObjectHash, signature: &Signature) -> Result<Located, Halt> {
         let what = "The destination folder could not be read after adding a message";
         let examined = self
             .link
@@ -924,14 +1158,7 @@ where
             Some(next) if next > floor && next - floor <= MAX_LOCATE => (floor..next).collect(),
             Some(next) if next > floor => {
                 work.floor = next;
-                return Ok(Err((
-                    "not_located",
-                    format!(
-                        "The server accepted the message without saying where it put it, and {} messages \
-                         arrived in the folder at the same time, too many to tell which one it is.",
-                        next - floor
-                    ),
-                )));
+                return Ok(Located::TooMany(next - floor));
             }
             _ => self
                 .link
@@ -953,22 +1180,246 @@ where
             work.floor = work.floor.max(next);
         }
         Ok(match found.as_slice() {
-            [uid] => Ok(*uid),
-            [] => Err((
-                "not_located",
-                "The server accepted the message without saying where it put it, and MailSave could not find it \
-                 in the folder afterwards."
-                    .to_owned(),
-            )),
-            _ => Err((
-                "several_candidates",
-                format!(
-                    "The server accepted the message without saying where it put it, and {} identical new \
-                     messages are in the folder, so another program added the same message at the same time.",
-                    found.len()
-                ),
-            )),
+            [uid] => Located::One(*uid),
+            [] => Located::None,
+            _ => Located::Several(found.len()),
         })
+    }
+
+    /// After an `APPEND` whose answer never arrived: gives the server a
+    /// moment (it may still be storing the message it received), then
+    /// looks whether the message is there.
+    async fn reconcile(
+        &mut self,
+        work: &mut Work<'_>,
+        hash: &ObjectHash,
+        signature: &Signature,
+    ) -> Result<Located, Halt> {
+        self.link
+            .settle()
+            .await
+            .map_err(|failure| halt_from(failure, "The destination could not be reached"))?;
+        self.locate(work, hash, signature).await
+    }
+
+    /// An archived message that an earlier run, or an earlier part of
+    /// this job, already put at the destination, and that is still there.
+    ///
+    /// Three things can still be owed to it:
+    ///
+    /// - the check that a stop cut short: a message that was accepted but
+    ///   never fetched back is fetched back now;
+    /// - its place in this job's report, if this job added it before it
+    ///   was stopped and continued;
+    /// - a flag sync, if the archive has other flags for it now (FS-1).
+    async fn seen_before(
+        &mut self,
+        work: &mut Work<'_>,
+        message: &MessageRecord,
+        earlier: &MappingRecord,
+    ) -> Result<(), Halt> {
+        let key = (work.planned.source_uid_validity, message.local_uid.get());
+        let created = earlier.origin == MappingOrigin::Created;
+        let mut level = earlier.verification_level;
+        let mut kept = !work.earlier_not_kept.contains(&key);
+        if created && level < 2 {
+            // Accepted, never checked (9.4): check it now.
+            let sent = earlier
+                .flags_set
+                .as_deref()
+                .and_then(|text| Flags::parse_text(text).ok())
+                .unwrap_or_else(|| flags_to_send(&message.flags));
+            if let Ok(bytes) = self
+                .archive
+                .read_object(&message.object_hash, self.plan.max_message_bytes)
+            {
+                let signature = Signature::of(&bytes);
+                drop(bytes);
+                let (reached, kept_now, shown) =
+                    self.verify_added(work, message, earlier.uid, &sent, &signature).await?;
+                kept = kept && kept_now;
+                if reached > level {
+                    level = reached;
+                    let source = Self::occurrence(work, message);
+                    let place = DestinationPlace {
+                        folder: work.destination.as_bytes().to_vec(),
+                        epoch: work.epoch.get(),
+                        uid: earlier.uid,
+                    };
+                    let sent = sent.to_text();
+                    let shown = shown.map(|flags| without_recent(&flags).to_text());
+                    let settled = self.settled(
+                        &source,
+                        &place,
+                        message,
+                        MappingOrigin::Created,
+                        level,
+                        (Some(&sent), shown.as_deref().or(earlier.flags_seen.as_deref())),
+                    );
+                    self.transfers
+                        .verified_later(&settled)
+                        .map_err(|error| Halt::Fatal(storage_failure(&error)))?;
+                    work.counts.verified_later += 1;
+                }
+            }
+        }
+        if earlier.job == self.job_text {
+            // This job did it, before it was stopped: it belongs in this
+            // job's report as what it was.
+            self.continued = true;
+            if created {
+                work.counts.added += 1;
+                work.counts.bytes_added += message.byte_length;
+                Self::count_level(&mut work.counts, level);
+                if !kept {
+                    work.counts.metadata_not_preserved += 1;
+                }
+            } else {
+                work.counts.matched_existing += 1;
+            }
+        } else {
+            work.counts.already_restored += 1;
+        }
+        if self.plan.policies.sync_flags && created && flags_differ(earlier.flags_set.as_deref(), &message.flags) {
+            let baseline = earlier
+                .flags_seen
+                .as_deref()
+                .or(earlier.flags_set.as_deref())
+                .and_then(|text| Flags::parse_text(text).ok());
+            work.to_sync.push(FlagJob {
+                local_uid: message.local_uid.get(),
+                uid: earlier.uid,
+                wanted: flags_to_send(&message.flags),
+                baseline,
+            });
+        }
+        Ok(())
+    }
+
+    /// Flag sync for one folder (9.6): for each message MailSave added
+    /// here whose flags in the archive have changed since, make the
+    /// destination's flags follow, unless somebody changed them there.
+    ///
+    /// - Only messages this relationship **created** are ever on the list
+    ///   (FS-3); a message that was already there is not.
+    /// - The destination's flags are read first. If they are not what
+    ///   MailSave last left there, a person or another program changed
+    ///   them, and the message is skipped and counted (FS-2).
+    /// - `\Deleted` is never set and never cleared; a message that
+    ///   somebody marked as deleted counts as changed there.
+    /// - A refusal ends the folder's flag sync, not the restore: the mail
+    ///   itself is where it should be.
+    async fn sync_flags(&mut self, work: &mut Work<'_>) -> Result<(), Halt> {
+        let jobs = std::mem::take(&mut work.to_sync);
+        let name = work.planned.destination_display_name.clone();
+        let destination = work.destination.clone();
+        let epoch = work.epoch;
+        for chunk in jobs.chunks(METADATA_BATCH) {
+            let uids: Vec<SourceUid> = chunk.iter().filter_map(|job| SourceUid::new(job.uid).ok()).collect();
+            let described = match self
+                .link
+                .read(async |session: &mut C::Session| session.fetch_metadata(&uids).await)
+                .await
+            {
+                Ok(described) => described,
+                Err(ReadFailure::Operation(error)) => {
+                    self.warnings.push(format!(
+                        "The flags in \"{name}\" could not be read, so none were updated there: {error}."
+                    ));
+                    return Ok(());
+                }
+                Err(failure) => return Err(halt_from(failure, "The flags at the destination could not be read")),
+            };
+            let current: HashMap<u32, Flags> = described
+                .into_iter()
+                .map(|metadata| (metadata.uid.get(), metadata.flags))
+                .collect();
+            for job in chunk {
+                self.observer.at_boundary();
+                if self.stop.requested() != StopRequest::None {
+                    return Err(Halt::Stopped);
+                }
+                // Not shown by the server: it went in the last moments.
+                let (Some(now), Ok(uid)) = (current.get(&job.uid), SourceUid::new(job.uid)) else {
+                    continue;
+                };
+                let untouched = job.baseline.as_ref().is_some_and(|baseline| same_flags(now, baseline));
+                if !untouched {
+                    work.counts.flags_changed_elsewhere += 1;
+                    continue;
+                }
+                let (add, remove) = flag_changes(now, &job.wanted);
+                let shown = if add.is_empty() && remove.is_empty() {
+                    // Already as wanted (a server that could not keep a
+                    // keyword, for one): only the record is brought up
+                    // to date.
+                    now.clone()
+                } else {
+                    let changed = self
+                        .link
+                        .read(async |session: &mut C::Session| {
+                            session.set_flags(&destination, epoch, uid, &add, &remove).await
+                        })
+                        .await;
+                    match changed {
+                        Ok(FlagOutcome::Set { now }) => {
+                            work.counts.flags_updated += 1;
+                            now
+                        }
+                        Ok(FlagOutcome::MessageGone) => continue,
+                        Ok(FlagOutcome::Refused { text }) => {
+                            work.counts.flags_refused += 1;
+                            self.warnings.push(format!(
+                                "The destination refused to change flags in \"{name}\", so the flag sync of that \
+                                 folder stopped there. The server said: {text}"
+                            ));
+                            return Ok(());
+                        }
+                        Ok(FlagOutcome::FolderReplaced) => {
+                            self.warnings.push(format!(
+                                "The folder \"{name}\" was replaced while the restore was running, so no flags \
+                                 were updated there."
+                            ));
+                            return Ok(());
+                        }
+                        Err(failure @ (ReadFailure::Stopped | ReadFailure::Fatal(_))) => {
+                            return Err(halt_from(failure, "The flags at the destination could not be changed"));
+                        }
+                        Err(failure) => {
+                            // This folder's flags cannot be changed. The
+                            // mail is where it should be, so the folder
+                            // has not failed; its flag sync ends here.
+                            let why = match halt_from(failure, "Flags could not be changed") {
+                                Halt::Folder(why) => why,
+                                _ => String::new(),
+                            };
+                            work.counts.flags_refused += 1;
+                            self.warnings
+                                .push(format!("The flag sync of \"{name}\" stopped part way. {why}"));
+                            return Ok(());
+                        }
+                    }
+                };
+                if !same_flags(&shown, &job.wanted) {
+                    work.counts.flags_not_kept += 1;
+                }
+                let source = ArchivedOccurrence {
+                    folder: work.source_wire.clone(),
+                    uid_validity: work.planned.source_uid_validity,
+                    local_uid: job.local_uid,
+                };
+                self.transfers
+                    .flags_synced(
+                        &self.relationship,
+                        &source,
+                        work.destination.as_bytes(),
+                        &job.wanted.to_text(),
+                        &without_recent(&shown).to_text(),
+                    )
+                    .map_err(|error| Halt::Fatal(storage_failure(&error)))?;
+            }
+        }
+        Ok(())
     }
 
     /// The archived messages of the folder, up to the plan's captured
@@ -1001,16 +1452,14 @@ where
                     Err(_) => work.counts.skipped_not_present += 1,
                     Ok(()) => {
                         work.counts.in_scope += 1;
-                        let earlier = known.get(&(work.planned.source_uid_validity, message.local_uid.get()));
-                        let still_there = earlier.is_some_and(|earlier| {
-                            earlier.epoch == work.epoch.get() && work.present.contains(&earlier.uid)
-                        });
-                        if still_there {
-                            work.counts.already_restored += 1;
-                        } else {
+                        let earlier = known
+                            .get(&(work.planned.source_uid_validity, message.local_uid.get()))
+                            .filter(|earlier| earlier.epoch == work.epoch.get() && work.present.contains(&earlier.uid));
+                        match earlier {
+                            Some(earlier) => self.seen_before(work, message, earlier).await?,
                             // MT-7: a mapped message that has gone from
                             // the destination is copied again.
-                            self.restore_message(work, message).await?;
+                            None => self.restore_message(work, message).await?,
                         }
                     }
                 }
@@ -1080,7 +1529,24 @@ where
             present: HashSet::new(),
             seen: HashMap::new(),
             floor: 1,
+            uncertain: HashMap::new(),
+            earlier_not_kept: HashSet::new(),
+            to_sync: Vec::new(),
         };
+        // What earlier runs left on record about this pair of folders.
+        // Not being able to read it is no reason to stop: it only decides
+        // how a find is worded in the report.
+        if let Ok(uncertain) = self.transfers.unknown_outcomes(
+            self.relationship.destination_account,
+            &work.source_wire,
+            work.destination.as_bytes(),
+            epoch.get(),
+        ) {
+            work.uncertain = uncertain;
+        }
+        if let Ok(not_kept) = self.transfers.metadata_not_kept(self.job_id, &work.source_wire) {
+            work.earlier_not_kept = not_kept;
+        }
         if planned.destination_epoch.is_some_and(|planned| planned != epoch.get()) {
             // MT-6: earlier claims are void. They are keyed by the old
             // UIDVALIDITY, so they simply do not apply, and the folder is
@@ -1094,6 +1560,9 @@ where
         let mut outcome = self.take_inventory(&mut work, &examined).await;
         if outcome.is_ok() {
             outcome = self.copy_messages(&mut work, folder.id).await;
+        }
+        if outcome.is_ok() && !work.to_sync.is_empty() {
+            outcome = self.sync_flags(&mut work).await;
         }
         self.link.leave_folder();
         let (state, error) = match &outcome {
@@ -1262,6 +1731,9 @@ where
         throughput: Throughput::new(),
         last_offer: None,
         revision: 0,
+        job_text: job_id.to_string(),
+        continued: false,
+        resent: 0,
     };
     run.publish_progress("connecting");
 
@@ -1301,7 +1773,30 @@ where
         }
     }
     run.link.close().await;
-    let commands = run.link.commands();
+    let mut commands = run.link.commands();
+    if plan.policies.sync_flags {
+        // A run that was asked to sync flags may open a folder for
+        // writing and change flags (the driver lets through nothing but
+        // "add or remove by UID, never \\Deleted"). Any other run that
+        // sent either has broken the rule.
+        commands.violations.retain(|verb| !crate::imap::is_flag_sync_verb(verb));
+        commands.read_only = commands.violations.is_empty();
+    }
+    if fatal.is_none() && stopped.is_none() && run.totals.unresolved > 0 {
+        // JB-3: an uncertain message keeps the job with the person.
+        fatal = Some(RunFailure {
+            class: FailureClass::Protocol,
+            code: "unresolved_messages".to_owned(),
+            message: format!(
+                "{} message(s) may or may not have reached the destination; MailSave could not tell. They are \
+                 listed as unresolved.",
+                run.totals.unresolved
+            ),
+            remedy: "Continue the job, or run the restore again. Either looks for each of them at the \
+                     destination by its content first and adds nothing twice."
+                .to_owned(),
+        });
+    }
     if !commands.read_only && fatal.is_none() {
         // Cannot happen unless MailSave has a bug; never hide it.
         fatal = Some(RunFailure {
@@ -1328,7 +1823,11 @@ where
         (None, Some(_)) => RunEnd::Paused,
         (None, None) => {
             let verification = RestoreVerification::of(&totals, true);
-            if verification.fully_verified && !folder_failed {
+            // "Completed" without a qualifier is for a run with nothing
+            // to add in small print: an adopted message has no certain
+            // origin (AP-2), and a refused flag change was not made.
+            let nothing_to_note = totals.adopted == 0 && totals.flags_refused == 0;
+            if verification.fully_verified && !folder_failed && nothing_to_note {
                 RunEnd::Completed
             } else {
                 RunEnd::CompletedWithWarnings
@@ -1342,11 +1841,37 @@ where
             totals.matched_with_different_metadata
         ));
     }
-    if totals.unresolved > 0 && fatal.is_none() {
+    if totals.adopted > 0 {
+        run.warnings.push(format!(
+            "{} message(s) were found at the destination after an upload whose answer never arrived. MailSave \
+             took them as that upload and did not send them again. Because it never heard the server say so, it \
+             treats them like mail that was already there: their flags are not synced later.",
+            totals.adopted
+        ));
+    }
+    if run.resent > 0 {
+        run.warnings.push(format!(
+            "{} message(s) were sent a second time: the answer to the first upload never arrived, MailSave \
+             looked, and the destination did not have them.",
+            run.resent
+        ));
+    }
+    if totals.flags_changed_elsewhere > 0 {
+        run.warnings.push(format!(
+            "{} message(s) have other flags in the archive now, but their flags were also changed at the \
+             destination since MailSave added them. They were left as they are there.",
+            totals.flags_changed_elsewhere
+        ));
+    }
+    if totals.flags_not_kept > 0 {
+        run.warnings.push(format!(
+            "{} message(s) did not keep all the flags MailSave set; the destination cannot store some of them.",
+            totals.flags_not_kept
+        ));
+    }
+    if run.continued {
         run.warnings.push(
-            "Some messages were accepted by the destination but could not be found again. They are listed as \
-             unresolved. Running the restore again looks for them by content and adds nothing twice."
-                .to_owned(),
+            "This job was continued after a stop. The counts cover the whole job, not only the last part.".to_owned(),
         );
     }
     let finished_at = clock.now();
