@@ -5,6 +5,7 @@ import { JOB_FINISHED, JOB_STATE } from '../../api'
 import { backup } from '../../test/backupFixtures'
 import { shellError } from '../../test/fakeTransport'
 import { renderWithShell } from '../../test/render'
+import { transfer } from '../../test/transferFixtures'
 import { JobsScreen } from './JobsScreen'
 
 describe('Jobs', () => {
@@ -14,13 +15,25 @@ describe('Jobs', () => {
     const items = within(list).getAllByRole('article')
     expect(items).toHaveLength(3)
     expect(within(items[0]!).getByText('Cancelled')).toBeInTheDocument()
-    expect(within(items[0]!).getByText(/Into Second\.mailarc/)).toBeInTheDocument()
+    expect(within(items[0]!).getByText(/Ada at home into Second\.mailarc/)).toBeInTheDocument()
     expect(within(items[1]!).getByText('Paused')).toBeInTheDocument()
     expect(within(items[1]!).getByText('Can be resumed. Only what is missing is fetched.')).toBeInTheDocument()
-    expect(within(items[1]!).getByRole('button', { name: /Open the backup of Ada at home into Slow\.mailarc/ })).toHaveTextContent(
+    expect(within(items[1]!).getByRole('button', { name: 'Open the backup: Ada at home into Slow.mailarc' })).toHaveTextContent(
       'Open to resume',
     )
     expect(within(items[2]!).getByText('Completed')).toBeInTheDocument()
+  })
+
+  it('lists restores and the jobs of a migration by what they are', async () => {
+    const direct = transfer.migrationDirect
+    const stopped = { ...transfer.migrationStopped.restoreJob!, resumable: true }
+    renderWithShell(<JobsScreen />, { list_jobs: () => [stopped, direct.restoreJob!, direct.backupJob!] })
+    const items = within(await screen.findByRole('list', { name: 'Jobs' })).getAllByRole('article')
+    expect(within(items[0]!).getByRole('heading', { name: 'Restore into Margaret at work' })).toBeInTheDocument()
+    expect(within(items[0]!).getByText('Can be resumed. Nothing is added twice.')).toBeInTheDocument()
+    expect(within(items[0]!).getByRole('button', { name: 'Open the restore: Margaret.mailarc into Margaret at work' })).toBeInTheDocument()
+    expect(within(items[1]!).getByText(/MailSave's temporary store \(direct migration\) into Linus at the club/)).toBeInTheDocument()
+    expect(within(items[2]!).getByRole('heading', { name: 'Backup of Linus at home' })).toBeInTheDocument()
   })
 
   it('keeps the list up to date from job events', async () => {

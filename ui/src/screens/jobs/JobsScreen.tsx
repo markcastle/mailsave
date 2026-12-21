@@ -6,7 +6,7 @@ import { Notice } from '../../components/Notice'
 import { PageHeader } from '../../components/PageHeader'
 import { JobMonitor } from './JobMonitor'
 import { StateBadge } from './StateBadge'
-import { archiveName, whenText } from './jobText'
+import { isRestore, jobRoute, jobTitle, whenText } from './jobText'
 
 type Loaded = { state: 'loading' } | { state: 'ready'; jobs: JobSummary[] } | { state: 'failed'; error: MailSaveError }
 
@@ -16,7 +16,8 @@ function merge(jobs: JobSummary[], job: JobSummary): JobSummary[] {
 }
 
 /**
- * Jobs: every backup, newest first, with its state in words. Interrupted
+ * Jobs: every backup and restore, newest first, with its state in words.
+ * A migration is in the list as the backups and restores it ran. Interrupted
  * and paused jobs say they can be resumed, and are never resumed by
  * themselves (J-4). A job opens into its live view and report.
  */
@@ -58,7 +59,7 @@ export function JobsScreen() {
   const jobs = loaded.state === 'ready' ? loaded.jobs : []
   return (
     <>
-      <PageHeader title="Jobs" summary="Backups: running, waiting and finished, with their reports." />
+      <PageHeader title="Jobs" summary="Backups and restores: running, waiting and finished, with their reports." />
       {open ? (
         <div className="flex flex-col gap-4">
           <div>
@@ -84,7 +85,10 @@ export function JobsScreen() {
           )}
           {loaded.state === 'ready' && jobs.length === 0 && (
             <EmptyState title="No jobs yet">
-              <p>Start a backup from the Accounts screen. Each one appears here with its progress and its report.</p>
+              <p>
+                Start a backup from the Accounts screen, or a restore or migration from their own screens. Each job
+                appears here with its progress and its report.
+              </p>
             </EmptyState>
           )}
           {jobs.length > 0 && (
@@ -97,18 +101,20 @@ export function JobsScreen() {
                   >
                     <div className="min-w-0">
                       <h2 id={`job-${job.id}`} className="text-base font-semibold text-fg">
-                        Backup of {job.accountName}
+                        {jobTitle(job)}
                       </h2>
                       <p className="text-sm text-muted-fg">
-                        Into {archiveName(job.archivePath)}. {whenText(job)}.
+                        {jobRoute(job)}. {whenText(job)}.
                       </p>
                       {job.resumable && (
-                        <p className="text-sm text-fg">Can be resumed. Only what is missing is fetched.</p>
+                        <p className="text-sm text-fg">
+                          Can be resumed. {isRestore(job) ? 'Nothing is added twice.' : 'Only what is missing is fetched.'}
+                        </p>
                       )}
                     </div>
                     <div className="flex flex-wrap items-center gap-3">
                       <StateBadge state={job.state} />
-                      <Button aria-label={`Open the backup of ${job.accountName} into ${archiveName(job.archivePath)}`} onClick={() => setOpen(job)}>
+                      <Button aria-label={`Open the ${isRestore(job) ? 'restore' : 'backup'}: ${jobRoute(job)}`} onClick={() => setOpen(job)}>
                         {job.resumable ? 'Open to resume' : 'Open'}
                       </Button>
                     </div>

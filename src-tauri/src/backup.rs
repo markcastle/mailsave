@@ -56,7 +56,8 @@ use mailsave_core::backup::{
 };
 use mailsave_core::connection::CommandReport;
 use mailsave_core::ids::{AccountId, JobId};
-use mailsave_core::jobs::{JobError, JobFolderSummary, JobRecord, JobSummary, RequestedAction};
+use mailsave_core::jobs::{JobError, JobFolderSummary, JobKind, JobRecord, JobSummary, RequestedAction};
+use mailsave_core::restore::{RestoreEvents, RestoreOutcome, RestoreProgress};
 use serde::{Deserialize, Serialize};
 
 use crate::accounts::{account_id, service_error as account_error};
@@ -70,6 +71,8 @@ pub const JOB_STATE_EVENT: &str = "job_state_changed";
 pub const JOB_PROGRESS_EVENT: &str = "job_progress";
 /// The event sent once when this window stops working on a job.
 pub const JOB_FINISHED_EVENT: &str = "job_finished";
+/// The event for a restore job's progress snapshots.
+pub const RESTORE_PROGRESS_EVENT: &str = "restore_progress";
 /// The event for the progress of an archive verification.
 pub const VERIFY_PROGRESS_EVENT: &str = "verify_progress";
 
@@ -220,13 +223,27 @@ pub struct JobFinishedEvent {
     pub problem: Option<String>,
 }
 
-/// One of the three job events.
+/// The payload of [`RESTORE_PROGRESS_EVENT`]: a snapshot of a running
+/// restore. Real counts; the totals come from the plan and say so (UI-1).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct RestoreProgressEvent {
+    /// Increasing across every job event of this process.
+    pub revision: u64,
+    /// The snapshot. It names its job.
+    pub progress: RestoreProgress,
+}
+
+/// One of the job events.
 #[derive(Debug, Clone, PartialEq)]
 pub enum JobEvent {
     /// A state change, or "waiting".
     State(JobStateEvent),
-    /// A progress snapshot.
+    /// A progress snapshot of a backup.
     Progress(Box<JobProgressEvent>),
+    /// A progress snapshot of a restore.
+    RestoreProgress(Box<RestoreProgressEvent>),
     /// The end of this window's work on the job.
     Finished(JobFinishedEvent),
 }
@@ -288,7 +305,7 @@ pub struct ExportedReport {
 }
 
 /// The backup use case's error as the window sees it.
-fn job_error(error: &ServiceError) -> AppError {
+pub(crate) fn job_error(error: &ServiceError) -> AppError {
     let (code, message) = match error {
         ServiceError::Job(JobError::NotFound { .. } | JobError::Ambiguous { .. }) => {
             (ErrorCode::JobNotFound, "There is no job with this ID.".to_owned())
@@ -309,7 +326,7 @@ fn job_error(error: &ServiceError) -> AppError {
     AppError::new(code, message)
 }
 
-fn job_id(text: &str) -> Result<JobId, AppError> {
+pub(crate) fn job_id(text: &str) -> Result<JobId, AppError> {
     JobId::parse(text.trim()).map_err(|_| AppError::new(ErrorCode::InvalidRequest, "That is not the ID of a job."))
 }
 
@@ -326,7 +343,7 @@ fn absolute(text: &str, what: &str) -> Result<PathBuf, AppError> {
 }
 
 /// The folder of an archive MailSave made: it exists and has a manifest.
-fn existing_archive(text: &str) -> Result<PathBuf, AppError> {
+pub(crate) fn existing_archive(text: &str) -> Result<PathBuf, AppError> {
     let path = absolute(text, "the archive")?;
     if !path.join(MANIFEST_FILE).is_file() {
         return Err(AppError::new(
@@ -397,7 +414,7 @@ pub fn archive_path(choice: &ArchiveChoice) -> Result<PathBuf, AppError> {
     }
 }
 
-fn selection(folders: Option<Vec<String>>) -> Result<FolderSelection, AppError> {
+pub(crate) fn selection(folders: Option<Vec<String>>) -> Result<FolderSelection, AppError> {
     match folders {
         None => Ok(FolderSelection::AllSelectable),
         Some(names) => {
@@ -419,17 +436,31 @@ fn selection(folders: Option<Vec<String>>) -> Result<FolderSelection, AppError> 
 }
 
 /// A planning failure as a result or an error.
-fn plan_failed(error: BackupError) -> Result<PlanOutcome, AppError> {
+/// A server that could not be reached, signed in to or read, as a result
+/// the window shows with its remedy.
+pub(crate) fn server_failure(failure: mailsave_core::backup::RunFailure) -> PlanFailure {
     use mailsave_core::backup::FailureClass as C;
-    let failure = match error {
-        BackupError::Source(failure) => PlanFailure {
-            class: failure.class.as_str().to_owned(),
-            needs_you: matches!(failure.class, C::Auth | C::Certificate | C::TlsVersion)
-                || failure.code == "secret_unavailable",
-            code: failure.code,
-            message: failure.message,
-            remedy: failure.remedy,
-        },
+    PlanFailure {
+        class: failure.class.as_str().to_owned(),
+        needs_you: matches!(failure.class, C::Auth | C::Certificate | C::TlsVersion)
+            || failure.code == "secret_unavailable",
+        code: failure.code,
+        message: failure.message,
+        remedy: failure.remedy,
+    }
+}
+
+fn plan_failed(error: BackupError) -> Result<PlanOutcome, AppError> {
+    Ok(PlanOutcome::Failed {
+        failure: plan_failure(error)?,
+    })
+}
+
+/// A backup plan that could not be made, as a result for the window or,
+/// for MailSave's own trouble, an error.
+pub(crate) fn plan_failure(error: BackupError) -> Result<PlanFailure, AppError> {
+    Ok(match error {
+        BackupError::Source(failure) => server_failure(failure),
         BackupError::FoldersNotFound { names } => PlanFailure {
             class: "request".to_owned(),
             code: "folders_not_found".to_owned(),
@@ -443,11 +474,10 @@ fn plan_failed(error: BackupError) -> Result<PlanOutcome, AppError> {
         other @ (BackupError::Stopped | BackupError::PlanStale(_) | BackupError::ArchiveThread(_)) => {
             return Err(AppError::new(ErrorCode::Unexpected, sentence(&other.to_string())));
         }
-    };
-    Ok(PlanOutcome::Failed { failure })
+    })
 }
 
-fn account_of(worker: &Worker<'_>, id: AccountId) -> Result<Account, AppError> {
+pub(crate) fn account_of(worker: &Worker<'_>, id: AccountId) -> Result<Account, AppError> {
     worker.with_accounts(|accounts| accounts.account(id).map_err(|error| account_error(&error)))
 }
 
@@ -498,18 +528,71 @@ pub async fn plan(engine: &Engine, runner: &Runner, form: BackupForm) -> Result<
     }
 }
 
-/// Tells the window about one job, keeps the runner up to date, and hands
-/// the job's summary back to the command that started it.
-struct WindowEvents {
+/// Tells the window about the job a thread is working on, keeps the runner
+/// up to date, and hands the first job's summary back to the command that
+/// started it.
+///
+/// A migration is several jobs, one after another, on one thread. When a
+/// state event names a new job, the one before it is closed here: the
+/// runner forgets it and the window hears `job_finished` for it.
+pub(crate) struct WindowEvents {
     runner: Runner,
     sink: JobSink,
-    stop: StopSignal,
+    /// The signal that stops the work. Every job of the thread shares it.
+    pub(crate) stop: StopSignal,
     started: Option<tokio::sync::oneshot::Sender<Result<JobSummary, AppError>>>,
     job: Option<JobId>,
     last: Option<JobSummary>,
 }
 
+/// How a job thread's last job ended, for [`WindowEvents::finish`].
+pub(crate) struct Ended {
+    /// The job in its final state.
+    pub(crate) job: JobSummary,
+    /// True if the job has a report to read.
+    pub(crate) has_report: bool,
+}
+
+impl From<&BackupOutcome> for Ended {
+    fn from(outcome: &BackupOutcome) -> Self {
+        Self {
+            job: JobSummary::from(&outcome.job),
+            has_report: outcome.report.is_some(),
+        }
+    }
+}
+
+impl From<&RestoreOutcome> for Ended {
+    fn from(outcome: &RestoreOutcome) -> Self {
+        Self {
+            job: JobSummary::from(&outcome.job),
+            has_report: outcome.report.is_some(),
+        }
+    }
+}
+
+/// The receiving end of "the job exists": its summary, or why there is no
+/// job.
+pub(crate) type Started = tokio::sync::oneshot::Receiver<Result<JobSummary, AppError>>;
+
 impl WindowEvents {
+    /// Events for a thread whose jobs stop through a new signal, and the
+    /// channel that hears of its first job.
+    pub(crate) fn new(runner: &Runner, sink: JobSink) -> (Self, Started) {
+        let (started, answer) = tokio::sync::oneshot::channel();
+        (
+            Self {
+                runner: runner.clone(),
+                sink,
+                stop: StopSignal::new(),
+                started: Some(started),
+                job: None,
+                last: None,
+            },
+            answer,
+        )
+    }
+
     fn emit_state(&mut self, job: &JobRecord, waiting_behind: Option<u64>) {
         let summary = JobSummary::from(job);
         self.last = Some(summary.clone());
@@ -520,16 +603,50 @@ impl WindowEvents {
         }));
     }
 
-    /// The end: the runner forgets the job, the command that is still
-    /// waiting (if the job never got as far as existing) gets its answer,
-    /// and the window gets [`JOB_FINISHED_EVENT`].
-    fn finish(mut self, result: Result<Result<BackupOutcome, ServiceError>, AppError>) {
+    fn emit_finished(&self, job: JobSummary, has_report: bool, problem: Option<String>) {
+        (self.sink)(JobEvent::Finished(JobFinishedEvent {
+            revision: self.runner.next_revision(),
+            has_report,
+            problem,
+            job,
+        }));
+    }
+
+    /// Notes which job the thread works on now. The new job is registered
+    /// before the old one is forgotten, so the runner never looks idle in
+    /// between.
+    fn track(&mut self, job: &JobRecord) {
+        if self.job != Some(job.id) {
+            self.runner.started(job.id, job.state, self.stop.clone());
+            if let Some(previous) = self.job.replace(job.id) {
+                self.runner.ended(previous);
+                if let Some(last) = self.last.take() {
+                    // A job that began to run always leaves a report.
+                    let has_report = last.started_at.is_some();
+                    self.emit_finished(last, has_report, None);
+                }
+            }
+        }
+        self.runner.moved(job.id, job.state);
+        if let Some(started) = self.started.take() {
+            let _ = started.send(Ok(JobSummary::from(job)));
+        }
+    }
+
+    /// The thread is done: forgets its job, answers the command if it is
+    /// still waiting, and tells the window how the last job ended. With
+    /// `Ok(None)` the last job the thread reported stands as it was.
+    pub(crate) fn finish(mut self, result: Result<Option<Ended>, AppError>) {
         if let Some(job) = self.job {
             self.runner.ended(job);
         }
         let (job, has_report, problem) = match result {
-            Ok(Ok(outcome)) => (Some(JobSummary::from(&outcome.job)), outcome.report.is_some(), None),
-            Ok(Err(error)) => (self.last.take(), false, Some(job_error(&error))),
+            Ok(Some(ended)) => (Some(ended.job), ended.has_report, None),
+            Ok(None) => {
+                let last = self.last.take();
+                let has_report = last.as_ref().is_some_and(|job| job.started_at.is_some());
+                (last, has_report, None)
+            }
             Err(error) => (self.last.take(), false, Some(error)),
         };
         if let Some(started) = self.started.take() {
@@ -541,12 +658,7 @@ impl WindowEvents {
             });
         }
         if let Some(job) = job {
-            (self.sink)(JobEvent::Finished(JobFinishedEvent {
-                revision: self.runner.next_revision(),
-                has_report,
-                problem: problem.map(|problem| problem.message),
-                job,
-            }));
+            self.emit_finished(job, has_report, problem.map(|problem| problem.message));
         }
     }
 }
@@ -557,19 +669,30 @@ impl JobEvents for WindowEvents {
     }
 
     fn state(&mut self, job: &JobRecord) {
-        if self.job.is_none() {
-            self.job = Some(job.id);
-            self.runner.started(job.id, job.state, self.stop.clone());
-        }
-        self.runner.moved(job.id, job.state);
-        if let Some(started) = self.started.take() {
-            let _ = started.send(Ok(JobSummary::from(job)));
-        }
+        self.track(job);
         self.emit_state(job, None);
     }
 
     fn progress(&mut self, progress: &BackupProgress) {
         (self.sink)(JobEvent::Progress(Box::new(JobProgressEvent {
+            revision: self.runner.next_revision(),
+            progress: progress.clone(),
+        })));
+    }
+}
+
+impl RestoreEvents for WindowEvents {
+    fn waiting(&mut self, job: &JobRecord, ahead: u64) {
+        self.emit_state(job, Some(ahead));
+    }
+
+    fn state(&mut self, job: &JobRecord) {
+        self.track(job);
+        self.emit_state(job, None);
+    }
+
+    fn progress(&mut self, progress: &RestoreProgress) {
+        (self.sink)(JobEvent::RestoreProgress(Box::new(RestoreProgressEvent {
             revision: self.runner.next_revision(),
             progress: progress.clone(),
         })));
@@ -591,15 +714,7 @@ async fn run_job(
     work: Work,
     sink: JobSink,
 ) -> Result<JobSummary, AppError> {
-    let (started, answer) = tokio::sync::oneshot::channel();
-    let mut events = WindowEvents {
-        runner: runner.clone(),
-        sink,
-        stop: StopSignal::new(),
-        started: Some(started),
-        job: None,
-        last: None,
-    };
+    let (mut events, answer) = WindowEvents::new(runner, sink);
     engine.detach(move |worker| {
         let result = worker.and_then(|worker| {
             let source_account = account_of(worker, account)?;
@@ -628,8 +743,25 @@ async fn run_job(
                 }
             })
         });
-        events.finish(result);
+        events.finish(ended(result));
     })?;
+    job_started(answer).await
+}
+
+/// Flattens what a job thread came back with into how its job ended.
+pub(crate) fn ended<O>(result: Result<Result<O, ServiceError>, AppError>) -> Result<Option<Ended>, AppError>
+where
+    for<'o> Ended: From<&'o O>,
+{
+    match result {
+        Ok(Ok(outcome)) => Ok(Some(Ended::from(&outcome))),
+        Ok(Err(error)) => Err(job_error(&error)),
+        Err(error) => Err(error),
+    }
+}
+
+/// Waits until the job thread says its job exists.
+pub(crate) async fn job_started(answer: Started) -> Result<JobSummary, AppError> {
     answer.await.unwrap_or_else(|_| {
         Err(AppError::new(
             ErrorCode::Unexpected,
@@ -667,14 +799,24 @@ pub async fn resume(engine: &Engine, runner: &Runner, id: &str, sink: JobSink) -
         .run(move |worker| worker.with_jobs(|service| service.job(&id.to_string()).map_err(|error| job_error(&error))))
         .await?
         .job;
+    let restore = job.kind == JobKind::Restore;
     if !job.state.is_resumable() {
         return Err(AppError::new(
             ErrorCode::JobStateConflict,
             format!(
-                "This job is {} and cannot be resumed. Start a new backup instead; it only fetches what is missing.",
-                job.state.label()
+                "This job is {} and cannot be resumed. Start a new {} instead; it {}.",
+                job.state.label(),
+                if restore { "restore" } else { "backup" },
+                if restore {
+                    "looks for each message at the destination first and adds nothing twice"
+                } else {
+                    "only fetches what is missing"
+                }
             ),
         ));
+    }
+    if restore {
+        return crate::transfer::resume_restore(engine, runner, job.account_id, id, sink).await;
     }
     run_job(engine, runner, job.account_id, Work::Resume(id), sink).await
 }
@@ -817,12 +959,30 @@ pub async fn export_report(
     format: ReportFormat,
     destination: &Path,
 ) -> Result<ExportedReport, AppError> {
-    let report = get_report(engine, id).await?;
-    let text = match format {
-        ReportFormat::Json => report
-            .to_json()
-            .map_err(|error| AppError::new(ErrorCode::Unexpected, sentence(&error.to_string())))?,
-        ReportFormat::Csv => report.to_csv(),
+    let unexpected = |error: serde_json::Error| AppError::new(ErrorCode::Unexpected, sentence(&error.to_string()));
+    let reference = job_id(id)?;
+    let kind = engine
+        .run(move |worker| {
+            worker.with_jobs(|service| {
+                service
+                    .job(&reference.to_string())
+                    .map(|detail| detail.job.kind)
+                    .map_err(|error| job_error(&error))
+            })
+        })
+        .await?;
+    let text = if kind == JobKind::Restore {
+        let report = crate::transfer::get_restore_report(engine, id).await?;
+        match format {
+            ReportFormat::Json => report.to_json().map_err(unexpected)?,
+            ReportFormat::Csv => report.to_csv(),
+        }
+    } else {
+        let report = get_report(engine, id).await?;
+        match format {
+            ReportFormat::Json => report.to_json().map_err(unexpected)?,
+            ReportFormat::Csv => report.to_csv(),
+        }
     };
     write_new(destination, text.as_bytes())?;
     Ok(ExportedReport {
@@ -833,7 +993,7 @@ pub async fn export_report(
 }
 
 /// Writes `bytes` to a file that must not exist yet, and syncs it.
-fn write_new(path: &Path, bytes: &[u8]) -> Result<(), AppError> {
+pub(crate) fn write_new(path: &Path, bytes: &[u8]) -> Result<(), AppError> {
     use std::io::Write;
     let failed = |error: std::io::Error| {
         if error.kind() == std::io::ErrorKind::AlreadyExists {

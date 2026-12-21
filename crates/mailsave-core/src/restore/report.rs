@@ -27,6 +27,7 @@ pub const MAX_LISTED: usize = 500;
 /// What happened to the messages of a folder, or of the whole run.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct RestoreCounts {
     /// Archived messages in scope.
     pub in_scope: u64,
@@ -115,6 +116,7 @@ impl RestoreCounts {
 /// One folder of the run.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct RestoreFolderReport {
     /// The archived folder.
     pub source_display_name: String,
@@ -137,6 +139,7 @@ pub struct RestoreFolderReport {
 /// One message that needs a person's eye.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct RestoreNote {
     /// The archived folder.
     pub folder: String,
@@ -153,6 +156,7 @@ pub struct RestoreNote {
 /// The commands the run sent to the destination.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct DestinationCommands {
     /// Each command name with how often it was sent. Names only.
     pub sent: Vec<CommandSent>,
@@ -186,6 +190,7 @@ impl From<&crate::connection::CommandReport> for DestinationCommands {
 /// What the verification of the run amounts to.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct RestoreVerification {
     /// The version of the equivalence signature used for V3.
     pub signature_version: u32,
@@ -276,6 +281,7 @@ impl RestoreVerification {
 /// The report of one restore run.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct RestoreReport {
     /// [`RESTORE_REPORT_VERSION`].
     pub report_version: u32,

@@ -36,6 +36,11 @@
     "allow-choose-folder",
     "allow-list-archives",
     "allow-inspect-archive",
-    "allow-verify-archive"
+    "allow-verify-archive",
+    "allow-plan-restore",
+    "allow-start-restore",
+    "allow-get-restore-report",
+    "allow-plan-migration",
+    "allow-run-migration"
   ]
 }

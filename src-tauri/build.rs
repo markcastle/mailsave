@@ -39,6 +39,11 @@ const COMMANDS: &[&str] = &[
     "list_archives",
     "inspect_archive",
     "verify_archive",
+    "plan_restore",
+    "start_restore",
+    "get_restore_report",
+    "plan_migration",
+    "run_migration",
 ];
 
 fn main() {

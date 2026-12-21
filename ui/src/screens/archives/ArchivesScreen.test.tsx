@@ -17,14 +17,21 @@ function card(name: string) {
 
 describe('Archives', () => {
   it('lists the archives with what they hold and whether they are complete', async () => {
-    renderWithShell(<ArchivesScreen />, { list_archives: () => known })
+    renderWithShell(<ArchivesScreen onRestore={() => {}} />, { list_archives: () => known })
     await screen.findByRole('article', { name: 'Ada.mailarc' })
     const ada = card('Ada.mailarc')
     expect(ada.getByText('/home/ada/Mail/Ada.mailarc')).toBeInTheDocument()
     expect(ada.getByText(/4 messages, 392 bytes\. Complete: the last backup of each account read every folder in full\./)).toBeInTheDocument()
     expect(ada.getByText('Ada at home')).toBeInTheDocument()
     expect(ada.getByText(/3 folders, last backup 2026-12-19 10:00 UTC, 1 run$/)).toBeInTheDocument()
-    expect(screen.getByText('Restoring from an archive arrives in a later version.')).toBeInTheDocument()
+  })
+
+  it('leads from an archive to restoring from it', async () => {
+    const user = userEvent.setup()
+    const chosen: string[] = []
+    renderWithShell(<ArchivesScreen onRestore={(archive) => chosen.push(archive)} />, { list_archives: () => known })
+    await user.click(await screen.findByRole('button', { name: 'Restore from Ada.mailarc' }))
+    expect(chosen).toEqual(['/home/ada/Mail/Ada.mailarc'])
   })
 
   it('labels an incomplete archive and one that cannot be opened', async () => {
@@ -34,7 +41,7 @@ describe('Archives', () => {
       complete: false,
       accounts: [{ ...summary.accounts[0]!, complete: false, lastRun: null, runs: 0, folders: [summary.accounts[0]!.folders[0]!] }],
     }
-    renderWithShell(<ArchivesScreen />, {
+    renderWithShell(<ArchivesScreen onRestore={() => {}} />, {
       list_archives: () => [
         { path: '/x/Partial.mailarc', summary: incomplete, problem: null },
         { path: '/x/Broken.mailarc', summary: null, problem: 'The index cannot be read.' },
@@ -49,7 +56,7 @@ describe('Archives', () => {
   it('verifies an archive with live progress and says every message is intact, at the level reached', async () => {
     const user = userEvent.setup()
     let finish: (value: unknown) => void = () => undefined
-    const fake = renderWithShell(<ArchivesScreen />, {
+    const fake = renderWithShell(<ArchivesScreen onRestore={() => {}} />, {
       list_archives: () => known,
       verify_archive: () => new Promise((resolve) => (finish = resolve)),
     })
@@ -75,7 +82,7 @@ describe('Archives', () => {
 
   it('tells damaged and missing messages apart and says plainly that nothing is repaired (A23)', async () => {
     const user = userEvent.setup()
-    renderWithShell(<ArchivesScreen />, { list_archives: () => known, verify_archive: () => backup.verifyDamaged })
+    renderWithShell(<ArchivesScreen onRestore={() => {}} />, { list_archives: () => known, verify_archive: () => backup.verifyDamaged })
     await user.click(await screen.findByRole('button', { name: 'Verify Ada.mailarc' }))
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent('Some stored messages are damaged or missing')
@@ -90,7 +97,7 @@ describe('Archives', () => {
 
   it('says when an archive cannot be checked', async () => {
     const user = userEvent.setup()
-    renderWithShell(<ArchivesScreen />, {
+    renderWithShell(<ArchivesScreen onRestore={() => {}} />, {
       list_archives: () => known,
       verify_archive: () => Promise.reject(shellError('archiveFailed', 'The archive is locked.')),
     })
@@ -102,7 +109,7 @@ describe('Archives', () => {
     const user = userEvent.setup()
     const other = { ...backup.archiveSummary, path: '/media/usb/Old.mailarc' }
     const answers = ['/media/usb/Old.mailarc', null, '/home/ada']
-    const fake = renderWithShell(<ArchivesScreen />, {
+    const fake = renderWithShell(<ArchivesScreen onRestore={() => {}} />, {
       choose_folder: () => answers.shift(),
       inspect_archive: (args) => (args?.path === '/home/ada' ? Promise.reject(backup.errorNotAnArchive) : other),
     })
@@ -121,7 +128,7 @@ describe('Archives', () => {
   })
 
   it('says when the archives cannot be listed', async () => {
-    renderWithShell(<ArchivesScreen />, {
+    renderWithShell(<ArchivesScreen onRestore={() => {}} />, {
       list_archives: () => Promise.reject(shellError('databaseFailed', 'MailSave could not open its database.')),
     })
     expect(await screen.findByRole('alert')).toHaveTextContent('MailSave could not open its database.')

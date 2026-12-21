@@ -301,6 +301,12 @@ impl Worker<'_> {
         (self.engine.clock)()
     }
 
+    /// The data folder, which holds the application lock and the spool of
+    /// a direct migration.
+    pub fn data_dir(&self) -> &Path {
+        &self.engine.data_dir
+    }
+
     /// Runs `work` with the account service. The service asks the job
     /// records whether an account is in use, so an account with a running
     /// job cannot be removed (AC-6).

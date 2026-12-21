@@ -13,7 +13,7 @@ What is really built and tested, as of 21 December 2026. The [specification](SPE
 | M2 Backup | Engine, command line and desktop done on Linux | See "M2 in detail" below. The gate (A02, A07, A23, A30) has evidence on Linux only |
 | M3 Restore and migration via archive | Engine and command line done | See "M3 in detail" below. The tests that need no mail server passed in CI on Linux, Windows and macOS; the Dovecot half of the gate (A03, A04, A05) has evidence on Linux only. No desktop screens (they are M5) |
 | M4 Resilience and reruns | Engine and command line done on Linux, merged | See "M4 in detail" below. Every test of the gate has evidence on Linux; the ones that need a real server ran against Dovecot only. The tests that need no mail server also passed in CI on Windows and macOS. No desktop screens (they are M5) |
-| M5 Direct mode, full UI, OAuth | Direct mode done in the engine and on the command line, on Linux. The rest not started | See "M5 in detail" below. A31 passed against in-memory accounts, the tests' own servers and Dovecot. Not built yet: the restore and migration screens, report export from the window (A19), Microsoft 365 sign-in (A04 for Microsoft 365, A18), the usability walkthrough |
+| M5 Direct mode, full UI, OAuth | Direct mode done in the engine and on the command line. Restore and migration screens built and tested below the window, on Linux; not yet run by hand in the real window. OAuth not started | See "M5 in detail" below. A31 passed against in-memory accounts, the tests' own servers and Dovecot. Not built yet: Microsoft 365 sign-in (A04 for Microsoft 365, A18). Not done: a run of the new screens in the real window, the usability walkthrough |
 | M6 Release candidate | Not started | |
 
 ## What exists
@@ -38,6 +38,7 @@ What is really built and tested, as of 21 December 2026. The [specification](SPE
 | `mailsave` CLI, M4: `jobs resume` for restore jobs, `--sync-flags` and `--no-flag-sync`, flag sync on by default in `migrate` | Built | 5 new tests through the real program against the tests' own servers (12 in all), 4 tests that kill the real program in the middle of a restore, and 1 new test against the local Dovecot (4 in all) |
 | `mailsave-core::restore::direct`, M5: direct migration through a bounded spool; `BackupLimits::run_byte_budget`; `StopSignal::child` | Built | 8 use-case tests against in-memory accounts (A31, reruns and flag sync, a full destination, a folder the destination refuses, a pause, a lost destination, mail left out by choice, a message deleted at the destination and starting over), and unit tests of the budget, the totals and the removal of spool files |
 | `mailsave` CLI, M5: `migrate --direct`, `--spool-size`, `--start-over` | Built | 4 tests through the real program against the tests' own servers, 1 test that kills it at four moments, 1 test against Dovecot (A31 with the 1,023-message corpus), 3 unit tests of the summary |
+| Desktop restore and migration, M5: the Restore and Migrate screens, restore jobs in the Jobs screen, and the commands `plan_restore`, `start_restore`, `get_restore_report`, `plan_migration`, `run_migration` | Built | 4 command tests against IMAP servers inside the test (with a canary password; a restore, a folder conflict, a full destination, a pause, migrations through an archive and direct, a stopped migration, refusals); 36 new UI tests fed with what those commands really answered. Not run in the real window |
 | `xtask`: changelog, version, release, licences, `latest.json` | Built | 42 tests. A release cut was rehearsed in a throwaway copy |
 | Desktop shell: Tauri window, navigation, settings, themes, update policy | Built | Ran as a real window under Xvfb |
 | Desktop accounts: Accounts screen, the account and folder commands, one data folder with the command line | Built | 44 Rust unit tests and 3 command tests against in-process servers (with a canary password); 109 UI tests on fixtures written from real engine output; the real window driven under Xvfb against a local Dovecot (below) |
@@ -45,7 +46,7 @@ What is really built and tested, as of 21 December 2026. The [specification](SPE
 | IMAP client library choice | Decided | [ADR 0001](adr/0001-imap-client-library.md), from experiments against Dovecot 2.3.21 |
 | TLS backends and security profiles | Decided | [ADR 0002](adr/0002-tls-backends-and-security-profiles.md), from about 50 connection cases on Linux |
 
-Whole workspace on Linux, 21 December 2026, at the end of M5's direct mode: `cargo fmt`, `cargo clippy -D warnings` and all tests pass. The numbers are in "Check results" at the end.
+Whole workspace on Linux, 21 December 2026, at the end of M5's restore and migration screens: `cargo fmt`, `cargo clippy -D warnings` and all tests pass. The numbers are in "Check results" at the end.
 
 ## M1 in detail
 
@@ -286,7 +287,7 @@ Open in M4:
 - [ ] **A dry run of `migrate` plans the restore from the archive as it is**, so flag changes and new mail the backup would bring are not in its numbers. The real run plans after the backup and is right.
 - [ ] **Flag sync reads the flags of the messages to change in batches and then changes them one by one.** Not measured on a large mailbox with many changed flags.
 - [ ] **Messages restored before M4 have no record of the flags last seen at the destination.** Flag sync falls back to the flags that were set, so on a server that dropped a keyword such a message is reported as changed by somebody else and left alone.
-- [ ] **No desktop screens**, and no TypeScript bindings for the restore types (M5).
+- [x] **Desktop screens** and TypeScript bindings for the restore types: built in M5, see "M5 in detail".
 
 Where the specification is underspecified for M4, and what was built:
 
@@ -303,7 +304,7 @@ Where the specification is underspecified for M4, and what was built:
 
 ## M5 in detail
 
-M5 is "direct mode, full UI, OAuth". Only **direct mode** is built so far, in the engine and on the command line. [command-line.md](command-line.md) has a real transcript and [ADR 0009](adr/0009-direct-migration-through-a-spool.md) says why it is built this way.
+M5 is "direct mode, full UI, OAuth". **Direct mode** is built in the engine and on the command line, and the **restore and migration screens** are built in the desktop app (further down). Microsoft 365 sign-in is not started. [command-line.md](command-line.md) has a real transcript and [ADR 0009](adr/0009-direct-migration-through-a-spool.md) says why it is built this way.
 
 What a person can do now:
 
@@ -332,7 +333,8 @@ Open in M5's direct mode:
 - [ ] **`--dry-run` with `--direct` shows the source side only.** Where folders go is worked out when the first round is delivered.
 - [ ] **The "no room" ending was not provoked on a real full disk.** The budget arithmetic has unit tests.
 - [ ] **Not measured:** a mailbox larger than about 10 MB, the time each round spends reading the spool's index, memory.
-- [ ] **No desktop screen.** The engine entry point (`migrate_direct`) takes events and is not tied to a terminal.
+- [x] **Desktop screen:** the Migrate screen offers direct mode (below).
+- [x] **Windows.** The first CI run on Windows overflowed the main thread's 1 MB stack in four direct-migration tests. The backup and restore futures inside a direct migration are now on the heap, and the command line and the desktop engine run their work on a thread with an 8 MiB stack. Reproduced and checked on Linux with `ulimit -s 1024`, `512` and `256`.
 
 Where the specification is underspecified for direct mode, and what was built:
 
@@ -343,7 +345,46 @@ Where the specification is underspecified for direct mode, and what was built:
 | "Equivalent reports" (A31) | The totals of the direct migration's summary equal the totals of the restore report of a migration via archive |
 | Whether direct mode is one job | Each fetch and each delivery is an ordinary job |
 
-Still to do in M5, each in its own pull request: the restore and migration screens of the desktop app with report export (A19), and Microsoft 365 sign-in (A04 for Microsoft 365, A18), which needs a registered Microsoft app and a test mailbox from the owner.
+### The restore and migration screens
+
+[ADR 0010](adr/0010-desktop-restore-and-migration-commands.md) says how the window drives them. In short: the window starts the same jobs the command line starts, and a migration is those jobs one after the other, not a job of its own.
+
+What a person can do in the desktop app now:
+
+- **Restore an archive** from the Restore screen, the Dashboard, or "Restore from this archive" on the Archives screen. Choose the account to restore into, every folder or some, and where folders go: under a new folder, to the destination's own Sent, Drafts and Trash, or by rules. The plan shows each folder, where it lands, whether it exists, and what the destination cannot do (no UIDPLUS, same mailbox as the source). Making the plan only reads.
+- **Be stopped before a collision.** When two folders would land in one, the plan says which, and Start is refused until the rules are changed and a new plan made (A24 in the window's commands).
+- **Follow, pause, continue and cancel a restore**, and read its report: per folder, every message not restored with its reason, the verification levels really reached, the commands sent. Save it as JSON or CSV.
+- **Migrate** from the Migrate screen: through an archive that is kept, or directly. The window names the running step and shows that step's job. A migration run again copies only what is new.
+- **See restores in Jobs** next to backups, and resume one that stopped or needs attention.
+
+| | |
+|---|---|
+| ![The plan of a restore: a Plaintext warning, the estimate, two notes to read, and where each folder goes](images/m5-restore-plan-preview.png) | ![The plan of a migration: the source side and the destination side](images/m5-migration-plan-preview.png) |
+| The restore plan | The migration plan |
+
+These two pictures are the real screens in a browser, fed with answers recorded from the commands by the tests. They are **not** the real window.
+
+What the tests show (`src-tauri/tests/transfer_commands.rs`, against small IMAP servers inside the test, and the UI tests):
+
+- **The whole journey with a canary password (A17):** plan, start, progress events, report, export, plan again (nothing left to add), a conflict, a full destination, migrations through an archive and directly, a rerun, starting over, a stopped migration. The canary is in no answer, error, event or exported file, and in no file of the data folder.
+- **A full destination** stops the restore as "needs attention" with nothing added; the same job is resumed once there is room and adds every message once.
+- **A pause** takes effect after the message in hand; the continued job ends with every message at the destination exactly once.
+- **The destination rule:** the destination servers saw no command outside reading, `CREATE`, `APPEND` and flag sync's `STORE`.
+- **Screens against real answers:** the UI tests render what the commands really returned (`ui/src/test/fixtures/transfer.json`, written by the Rust test), so a changed answer breaks a screen test.
+
+Open for the screens:
+
+- [ ] **Never run in the real window.** Everything above ran below the window (the commands) and above it (the screens in jsdom and once in a browser). Nobody has pressed these buttons in the Tauri app. A19 stays "part" until that is done.
+- [ ] **Linux only.**
+- [ ] **A migration's plan shows the destination side only when the archive already holds that source's mail.** The first run through a new archive, and direct mode, show the source side only. The migration plans each half when its turn comes.
+- [ ] **A migration has no row of its own in Jobs** and no single report. Its jobs are listed one by one; in direct mode that is two per round.
+- [ ] **Pausing a migration's running job ends the migration.** It is continued by running the migration again from the Migrate screen, not from Jobs.
+- [ ] **A restore's plan is not shown again in the job's detail** once it runs. The report is.
+- [ ] **The direct spool size cannot be chosen in the window** (the engine's 2 GiB default, lowered when the disk is short).
+- [ ] **Report export from the window** opens the system's save dialog, which the tests replace. It ran at the command layer only.
+- [ ] **No usability walkthrough.**
+
+Still to do in M5: a run of these screens in the real window, the usability walkthrough, and Microsoft 365 sign-in (A04 for Microsoft 365, A18), which needs a registered Microsoft app and a test mailbox from the owner.
 
 ## Open items for M0
 
@@ -400,9 +441,9 @@ No acceptance test that needs a real mail server has been run on Windows or macO
 | A13 Clear errors (subset) | Invalid certificate: passed. Locked or missing keyring: passed, the account falls back to asking each time and says why | Engine with fake and in-process servers; real program for certificates; headless GNOME Keyring for the store | Quota, oversize, permission, expired OAuth, disk full |
 | A14 Pause and cancel during an upload | Passed: after a pause or a cancel no further `APPEND` was sent, no intent was left open, and nothing that was added was removed. The paused job was continued under the same ID with its stored plan and sent only what was left. "Stop now" during an `APPEND` let that `APPEND` finish, recorded it as acknowledged only, and the continued job checked it | Engine and use case against in-memory accounts; `jobs resume` through the real program after "needs attention" and after a kill | Ctrl-C and `jobs pause` on a running restore through the real program. The desktop |
 | A15 Queue and one runner (part) | A second `mailsave backup` started while one runs waits and then runs; two jobs started together in one program run one after the other in start order; a job cannot be resumed while another program runs jobs. In the desktop commands a second backup waits, says so (`waitingBehind`), refuses Pause while it waits and can be cancelled. A restore started while another job holds the lock waits, says so, and then runs (use-case test) | Real program (two processes, backups), engine, desktop commands | A queued restore through the real program. Reordering the queue (not built). Desktop and command line together. Connection limits |
-| A19 Wizard, progress, pause and resume, report export (part) | The backup flow, live progress, pause, resume and the report ran in the real window; export ran at the command layer | Real window on Linux, once, by hand; desktop commands; UI tests | Export from the real window, archive reopen, Windows and macOS |
+| A19 Wizard, progress, pause and resume, report export (part) | The backup flow, live progress, pause, resume and the report ran in the real window; export ran at the command layer. The restore and migration flows, a restore's progress, pause, resume, report and export ran at the command layer and in the UI tests, not in the real window | Real window on Linux, once, by hand (backup only); desktop commands; UI tests | The restore and migration screens in the real window, export from the real window, archive reopen, Windows and macOS |
 | A16 Hostile archives (part) | Passed | Archive tests | The rest of A16 |
-| A17 Canary secrets (part) | A canary password is in no output, error, report or data-folder file, and in no tracing event; in no response, error or event of any desktop command, the backup commands and their events included. After a backup it is also in no file of the application database folder (job records, plans, reports) and in no file of the archive. After the real-window run, the synthetic password was in no file of the data folder, the archives, the app's standard output or its `MailSave.log` | Engine, real program, desktop commands (below the window), the real window once | Other platforms' log folders |
+| A17 Canary secrets (part) | A canary password is in no output, error, report or data-folder file, and in no tracing event; in no response, error or event of any desktop command, the backup, restore and migration commands and their events included. After a backup it is also in no file of the application database folder (job records, plans, reports) and in no file of the archive. After the real-window run, the synthetic password was in no file of the data folder, the archives, the app's standard output or its `MailSave.log` | Engine, real program, desktop commands (below the window), the real window once | Other platforms' log folders |
 | A20 Memory bounds (part) | Passed: planning a 100,000-message folder costs 1.2 MiB more than a 1,000-message one; six 16 MiB messages cost twice one message on top of the baseline; a full 100,000-message backup peaked at 54.6 MiB (run by hand) | Real program, peak resident memory from the kernel, Linux | "UI stays responsive": no desktop backup yet. Windows and macOS |
 | A21 Source changes during a job (restore part) | Passed: mail a backup adds to the archive after a restore's plan was made is left for the next restore; the run handles exactly the inventory its plan captured, and the next restore adds the late message | Engine against in-memory accounts | Through the real program. On a real server |
 | A21 Source changes during a job (backup part) | Passed: mail added, flagged and deleted on Dovecot between runs: only the two new messages were fetched, one flag update recorded, the deleted message kept and marked as gone. Arrivals, deletions and a renumbered folder between plan and run, and a folder renumbered during a run: each handled as section 9.6 says and reported | Engine against Dovecot (between runs); engine against an in-memory account (during a run) | Renames. Changes during a run on a real server |
@@ -426,11 +467,30 @@ M3's gate is "A03, A04 (Dovecot), A05, A24, A29". A03, A04 and A05 passed throug
 
 M4's gate is "A06, A08 to A12, A14, A15, A21, A22, A28". Each has evidence on Linux as its row says. A06, A11, A22 and A28 passed through the real program against Dovecot 2.3.21, with both accounts read by raw IMAP and the commands read from the server's logs. A08, A09 and A10 need a connection lost or a process killed at an exact moment; they passed through the real program against the tests' own IMAP server and with real `SIGKILL`s, not against Dovecot. A12 was already met in M3. A14, A15 and A21 for restores have evidence at the engine and use-case layers; the command line adds `jobs resume`. The tests that need no mail server also passed in CI on Windows and macOS (CI run [50704259594](https://github.com/markcastle/mailsave/actions/runs/50704259594) on commit `766a16d`); the Dovecot and kill tests have run on Linux only.
 
-M5's gate is "A04 (Microsoft 365), A17 to A19, A31, usability walkthrough". Only A31 has evidence so far, with A17 extended to direct migrations. A04 for Microsoft 365 and A18 need a registered Microsoft app and a test mailbox; A19 and the walkthrough need the screens that are not built.
+M5's gate is "A04 (Microsoft 365), A17 to A19, A31, usability walkthrough". A31 has evidence, and A17 is extended to direct migrations and to the desktop's restore and migration commands. A19 has evidence below the window for restore and migration; the real window and the walkthrough are not done. A04 for Microsoft 365 and A18 need a registered Microsoft app and a test mailbox.
 
 ## Check results
 
-Run on 21 December 2026, Linux x64, at the end of M5's direct mode (debug builds with `CARGO_PROFILE_DEV_DEBUG=0`):
+Run on 21 December 2026, Linux x64, at the end of M5's restore and migration screens (debug builds with `CARGO_PROFILE_DEV_DEBUG=0`):
+
+| Check | Result |
+|---|---|
+| `cargo fmt --all -- --check` | Passed |
+| `cargo clippy --workspace --all-targets -- -D warnings` | Passed (also with `-p mailsave-cli --features test-hooks`) |
+| `cargo test --workspace` | 993 passed, 0 failed, 21 ignored (they need a real server, a real keyring, or five minutes) |
+| `cli_restore` with the main thread's stack limited (`ulimit -s 1024`, `512`, `256`) | 16 passed each time. Before the stack fix, 3 failed at 1024 and all 16 below 704 |
+| The Dovecot tests with `--ignored` (`imap_dovecot`, `cli_dovecot`, `backup_dovecot`, `cli_backup_dovecot`, `cli_restore_dovecot`) | 8, 2, 2, 1 and 5 passed, against Dovecot 2.3.21. The 100,000-message memory test passed too. The two operating-system keyring tests failed: this container has no keyring |
+| The kill tests (`--features test-hooks --test cli_backup_crash --test cli_restore_crash`) | 4 and 5 passed |
+| `cargo llvm-cov --workspace --exclude mailsave-app --fail-under-lines 90 --summary-only` | Passed: 95.55% of lines (without the Dovecot and kill tests) |
+| `RUSTDOCFLAGS="-D warnings" cargo doc -p mailsave-core -p mailsave-cli --no-deps` | Passed |
+| `cargo xtask licences --check` | Passed (no dependency changed) |
+| `npm run lint`, `npm run ui:build`, `npm run ui:unit` | Passed; 208 UI tests in 22 files (36 new) |
+| The generated TypeScript types | Regenerated: the restore and migration types were added |
+| `npx tauri build`, the real window | Not run this time |
+
+### At the end of M5's direct mode
+
+Run on 21 December 2026, Linux x64 (debug builds with `CARGO_PROFILE_DEV_DEBUG=0`):
 
 | Check | Result |
 |---|---|

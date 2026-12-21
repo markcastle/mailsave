@@ -40,6 +40,7 @@ pub const RESTORE_PLAN_VERSION: u32 = 1;
 /// archive recorded; the source server is not contacted (journey 4.3).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ArchivedSource {
     /// The account's ID at the time of the backup.
     pub id: String,
@@ -56,6 +57,7 @@ pub struct ArchivedSource {
 /// What the person chose (PL-1, PL-5).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct RestorePolicies {
     /// The folders asked for by name. Empty means every archived folder,
     /// minus Trash and Junk unless included below.
@@ -107,6 +109,7 @@ impl Default for RestorePolicies {
 /// One archived folder and where it goes.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct PlannedRestoreFolder {
     /// The archived folder's exact name, in hex.
     pub source_wire_name_hex: String,
@@ -159,6 +162,7 @@ pub struct PlannedRestoreFolder {
 /// An archived folder that is not restored, and why.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct UnselectedFolder {
     /// Its name for people.
     pub display_name: String,
@@ -171,6 +175,7 @@ pub struct UnselectedFolder {
 /// The plan's totals. All of them are estimates.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct RestoreEstimate {
     /// Always true: see the module notes.
     pub is_estimate: bool,
@@ -200,6 +205,7 @@ pub struct RestoreEstimate {
 /// Something the person should know before running the plan.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct RestoreWarning {
     /// A stable identifier.
     pub code: String,
@@ -210,6 +216,7 @@ pub struct RestoreWarning {
 /// The plan of one restore.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct RestorePlan {
     /// [`RESTORE_PLAN_VERSION`].
     pub plan_version: u32,

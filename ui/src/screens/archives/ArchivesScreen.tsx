@@ -38,7 +38,14 @@ function ArchiveDetails({ summary }: { summary: ArchiveSummary }) {
   )
 }
 
-function ArchiveCard({ path, summary, problem }: { path: string; summary: ArchiveSummary | null; problem: string | null }) {
+interface ArchiveCardProps {
+  path: string
+  summary: ArchiveSummary | null
+  problem: string | null
+  onRestore(path: string): void
+}
+
+function ArchiveCard({ path, summary, problem, onRestore }: ArchiveCardProps) {
   const name = archiveName(path)
   return (
     <article aria-labelledby={`archive-${path}`} className="rounded-lg border border-line bg-surface px-5 py-4">
@@ -53,7 +60,12 @@ function ArchiveCard({ path, summary, problem }: { path: string; summary: Archiv
         </Notice>
       )}
       {summary && (
-        <div className="mt-4">
+        <div className="mt-4 flex flex-col gap-4">
+          <div>
+            <Button aria-label={`Restore from ${name}`} onClick={() => onRestore(path)}>
+              Restore from this archive
+            </Button>
+          </div>
           <VerifyPanel path={path} label={name} />
         </div>
       )}
@@ -63,10 +75,11 @@ function ArchiveCard({ path, summary, problem }: { path: string; summary: Archiv
 
 /**
  * Archives: the ones this computer's backups wrote to, each with what it
- * holds, whether it is complete, and Verify. An archive made elsewhere is
- * opened with the system's folder picker. There is no message viewer.
+ * holds, whether it is complete, Verify and Restore. An archive made
+ * elsewhere is opened with the system's folder picker. There is no message
+ * viewer.
  */
-export function ArchivesScreen() {
+export function ArchivesScreen({ onRestore }: { onRestore(path: string): void }) {
   const api = useApi()
   const [loaded, setLoaded] = useState<Loaded>({ state: 'loading' })
   const [opened, setOpened] = useState<ArchiveSummary[]>([])
@@ -125,17 +138,16 @@ export function ArchivesScreen() {
           <ul aria-label="Archives" className="flex flex-col gap-4">
             {extra.map((summary) => (
               <li key={summary.path}>
-                <ArchiveCard path={summary.path} summary={summary} problem={null} />
+                <ArchiveCard path={summary.path} summary={summary} problem={null} onRestore={onRestore} />
               </li>
             ))}
             {known.map((archive) => (
               <li key={archive.path}>
-                <ArchiveCard path={archive.path} summary={archive.summary} problem={archive.problem} />
+                <ArchiveCard path={archive.path} summary={archive.summary} problem={archive.problem} onRestore={onRestore} />
               </li>
             ))}
           </ul>
         )}
-        <p className="text-sm text-muted-fg">Restoring from an archive arrives in a later version.</p>
       </div>
     </>
   )

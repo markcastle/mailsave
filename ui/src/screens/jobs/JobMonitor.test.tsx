@@ -5,6 +5,7 @@ import { JOB_FINISHED, JOB_PROGRESS, JOB_STATE } from '../../api'
 import { backup, copyingProgress } from '../../test/backupFixtures'
 import { shellError } from '../../test/fakeTransport'
 import { renderWithShell } from '../../test/render'
+import { transfer } from '../../test/transferFixtures'
 import { JobMonitor } from './JobMonitor'
 
 const started = backup.jobStarted
@@ -52,7 +53,7 @@ describe('JobMonitor: a job this window runs', () => {
     expect(screen.getByText('Loading the job.')).toBeInTheDocument()
     await waitFor(() => expect(fake.listening(JOB_STATE)).toBe(1))
     act(() => fake.emit(JOB_STATE, waiting))
-    expect(await screen.findByText('Waiting: another backup is running. This one starts when it finishes.')).toBeInTheDocument()
+    expect(await screen.findByText('Waiting: another job is running. This one starts when it finishes.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Pause' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Cancel backup' })).toHaveAccessibleDescription(
       /Neither removes anything already in the archive/,
@@ -170,5 +171,77 @@ describe('JobMonitor: a job opened from the list', () => {
     })
     await user.click(await screen.findByRole('button', { name: 'Pause' }))
     expect(await screen.findByText('The job is paused.')).toBeInTheDocument()
+  })
+})
+
+describe('JobMonitor: a restore job', () => {
+  const restore = transfer.restoreJobDetail.job
+  const stopped = { ...restore, state: 'needs_attention' as const, resumable: true, errorMessage: 'The destination mailbox is full.' }
+
+  it('shows the restore\'s own report, in a restore\'s words, and never asks for a backup report', async () => {
+    const fake = renderWithShell(<JobMonitor jobId={restore.id} />, {
+      get_job: () => transfer.restoreJobDetail,
+      get_restore_report: () => transfer.restoreReport,
+    })
+    expect(await screen.findByRole('region', { name: 'Restore into Ada at work' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'The restore completed.' })).toBeInTheDocument()
+    expect(screen.getByText('Ada.mailarc into Ada at work')).toBeInTheDocument()
+    expect(screen.getAllByText(/created by this restore/)).toHaveLength(2)
+    expect(fake.calls.some((call) => call.command === 'get_report')).toBe(false)
+  })
+
+  it('resumes a restore that stopped for the person, and cancels one in a restore\'s words', async () => {
+    const user = userEvent.setup()
+    const fake = renderWithShell(<JobMonitor jobId={restore.id} initial={stopped} />, {
+      get_job: () => ({ ...transfer.restoreJobDetail, job: stopped }),
+      get_restore_report: () => ({ ...transfer.restoreReport, outcome: 'needs_attention' }),
+      resume_job: () => ({ ...restore, state: 'queued', resumable: false }),
+      cancel_job: () => ({ immediate: false, job: { ...restore, state: 'running', requested: 'cancel' } }),
+    })
+    expect(await screen.findByRole('heading', { name: 'The restore stopped for something only you can settle.' })).toBeInTheDocument()
+    expect(screen.getByText('The destination mailbox is full.')).toBeInTheDocument()
+    expect(screen.getByText(/Neither removes anything from the destination\./)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Resume' }))
+    expect(await screen.findByText('Resumed. Each message is looked for at the destination first; nothing is added twice.')).toBeInTheDocument()
+    expect(fake.calls.find((call) => call.command === 'resume_job')?.args).toEqual({ jobId: restore.id })
+    await user.click(screen.getByRole('button', { name: 'Cancel restore' }))
+    expect(await screen.findByText('Stopping after the message being added. What was added stays at the destination.')).toBeInTheDocument()
+  })
+
+  it('lists what could not be added and what is uncertain, and says a broken destination rule out loud', async () => {
+    const note = { folder: 'INBOX', archiveUid: 2, objectHash: 'ab'.repeat(32), code: 'append_refused', reason: 'The server refused it.' }
+    renderWithShell(<JobMonitor jobId={restore.id} />, {
+      get_job: () => transfer.restoreJobDetail,
+      get_restore_report: () => ({
+        ...transfer.restoreReport,
+        outcome: 'completed_with_warnings',
+        failures: [note],
+        failuresNotListed: 2,
+        unresolved: [{ ...note, archiveUid: 3, code: 'unknown_outcome', reason: 'The connection dropped while it was sent.' }],
+        warnings: ['The destination does not keep custom marks.'],
+        commands: { ...transfer.restoreReport.commands, withinDestinationRule: false, violations: ['EXPUNGE'] },
+      }),
+    })
+    expect(await screen.findByRole('heading', { name: 'The restore completed with warnings. Read them below.' })).toBeInTheDocument()
+    expect(screen.getByText('3 messages could not be added')).toBeInTheDocument()
+    expect(screen.getByText('1 message is uncertain')).toBeInTheDocument()
+    expect(screen.getByText('INBOX, archived message 2: The server refused it.')).toBeInTheDocument()
+    expect(screen.getByText('INBOX, archived message 3: The connection dropped while it was sent.')).toBeInTheDocument()
+    expect(screen.getByText(/2 more are not listed here/)).toBeInTheDocument()
+    expect(screen.getByText('The destination does not keep custom marks.')).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent('MailSave sent a command a restore must never send')
+    expect(screen.getByRole('alert')).toHaveTextContent('EXPUNGE')
+  })
+
+  it('exports a restore\'s report through the same save dialog', async () => {
+    const user = userEvent.setup()
+    const fake = renderWithShell(<JobMonitor jobId={restore.id} />, {
+      get_job: () => transfer.restoreJobDetail,
+      get_restore_report: () => transfer.restoreReport,
+      export_report: () => ({ ...backup.exportedJson, path: '/home/ada/restore.csv', format: 'csv' }),
+    })
+    await user.click(await screen.findByRole('button', { name: 'Export report as CSV' }))
+    expect(await screen.findByText('Saved the report as CSV to /home/ada/restore.csv.')).toBeInTheDocument()
+    expect(fake.calls.find((call) => call.command === 'export_report')?.args).toEqual({ jobId: restore.id, format: 'csv' })
   })
 })

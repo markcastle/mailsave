@@ -1,6 +1,7 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
+import { backup } from '../test/backupFixtures'
 import { engine } from '../test/engineFixtures'
 import { shellError } from '../test/fakeTransport'
 import { renderWithShell } from '../test/render'
@@ -15,22 +16,55 @@ describe('App frame', () => {
     expect(screen.getByRole('button', { name: 'Dashboard' })).toHaveAttribute('aria-current', 'page')
   })
 
-  it('shows Migrate and Restore as unavailable, reachable and explained, and Back up as needing an account', async () => {
+  it('shows Back up, Migrate and Restore as needing accounts, reachable and explained, when none is saved', async () => {
     const user = userEvent.setup()
     renderWithShell(<App />)
     await screen.findByRole('heading', { name: 'No accounts yet' })
-    for (const name of ['Migrate', 'Restore']) {
-      const button = screen.getByRole('button', { name })
+    const main = within(screen.getByRole('main'))
+    for (const [name, why] of [
+      ['Back up', /Add an account first/],
+      ['Migrate', /needs two saved accounts/],
+      ['Restore', /Add an account first/],
+    ] as const) {
+      const button = main.getByRole('button', { name })
       expect(button).toHaveAttribute('aria-disabled', 'true')
-      expect(button).toHaveAccessibleDescription(/Not built yet/)
+      expect(button).toHaveAccessibleDescription(why)
       expect(button).not.toBeDisabled()
       await user.click(button)
     }
-    const backUp = screen.getByRole('button', { name: 'Back up' })
-    expect(backUp).toHaveAttribute('aria-disabled', 'true')
-    expect(backUp).toHaveAccessibleDescription('Add an account first to back it up.')
-    await user.click(backUp)
     expect(screen.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeInTheDocument()
+  })
+
+  it('leads Migrate and Restore on the Dashboard to their screens, and an archive to its restore', async () => {
+    const user = userEvent.setup()
+    renderWithShell(<App />, {
+      list_accounts: () => engine.accountListMixed,
+      list_archives: () => backup.archiveList,
+      inspect_archive: () => backup.archiveSummary,
+      list_folders: () => engine.foldersListed,
+    })
+    const main = within(screen.getByRole('main'))
+    await user.click(await main.findByRole('button', { name: 'Migrate' }))
+    expect(await screen.findByRole('heading', { name: 'Migrate a mailbox' })).toHaveFocus()
+    await user.click(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('button', { name: 'Dashboard' }))
+    await user.click(await main.findByRole('button', { name: 'Restore' }))
+    expect(await screen.findByRole('heading', { name: 'Restore from an archive' })).toHaveFocus()
+    expect(screen.getByLabelText('Archive folder')).toHaveValue('')
+    await user.click(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('button', { name: 'Archives' }))
+    await user.click(await screen.findByRole('button', { name: 'Restore from Ada.mailarc' }))
+    expect(await screen.findByLabelText('Archive folder')).toHaveValue('/home/ada/Mail/Ada.mailarc')
+    expect(await screen.findByText(/Ada at home \(ada at 127\.0\.0\.1:11143\): 3 folders\./)).toBeInTheDocument()
+  })
+
+  it('says what Restore and Migrate need when there are too few accounts', async () => {
+    const user = userEvent.setup()
+    renderWithShell(<App />, { list_accounts: () => engine.accountListMixed.slice(0, 1) })
+    const nav = within(screen.getByRole('navigation', { name: 'Main' }))
+    await user.click(nav.getByRole('button', { name: 'Migrate' }))
+    expect(await screen.findByRole('heading', { name: 'A migration needs two accounts' })).toBeInTheDocument()
+    expect(screen.getByText(/One account is saved so far\./)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Add account' }))
+    expect(screen.getByRole('heading', { level: 1, name: 'Accounts' })).toBeInTheDocument()
   })
 
   it('leads Back up on the Dashboard to choosing an account', async () => {
