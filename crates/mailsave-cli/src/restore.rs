@@ -14,13 +14,21 @@
 //! and checked first. A second one does not wait for reads; a message
 //! that is already on its way is still sent in full, because cutting it
 //! off would leave it unknown whether the destination has it. A restore
-//! that stopped is finished by running the same command again: messages
-//! that are already there are found and not added twice.
+//! that stopped is continued with `mailsave jobs resume` (the same job,
+//! the same plan, one report) or finished by running the same command
+//! again (a new plan). Either way, messages that are already there are
+//! found and not added twice.
+//!
+//! # Flag sync
+//!
+//! `migrate` asks the engine to make the flags of messages it added
+//! follow the archive on a rerun; `restore` does so only with
+//! `--sync-flags`. `--no-flag-sync` turns it off for both.
 
 use mailsave_core::accounts::Account;
 use mailsave_core::backup::{
     AccountConnector, BackupLimits, BackupRequest, DestinationAccountConnector, FailureClass, FolderSelection, Runtime,
-    StopSignal, SystemTime,
+    ServiceError, StopSignal, SystemTime,
 };
 use mailsave_core::jobs::{JobRecord, JobState, JobSummary};
 use mailsave_core::restore::migration::{backup_is_fit_to_restore, check_accounts};
@@ -33,7 +41,7 @@ use crate::World;
 use crate::accounts::resolve;
 use crate::app::{HOW_TO_GIVE_A_PASSWORD, Storage};
 use crate::backup::{Display, Never, exit_for, reply_for, service_error, stop_requests_saying};
-use crate::cli::{MigrateArgs, RestoreArgs, RestoreChoices};
+use crate::cli::{MigrateArgs, RestoreArgs, RestoreChoices, ResumeArgs};
 use crate::exit::Exit;
 use crate::output::{Output, Reply};
 use crate::show::{bytes, duration, messages, plural};
@@ -43,13 +51,17 @@ async fn stop_requests(stop: StopSignal) -> Never {
         stop,
         "Stopping after the message being added; it is finished and checked first. Press Ctrl-C again to stop \
          sooner.",
-        "Stopping now. What was added is on record; run the same command again to finish.",
+        "Stopping now. What was added is on record; continue with `mailsave jobs resume` or run the same command \
+         again.",
     )
     .await
 }
 
-/// The policies the options ask for.
-fn policies(choices: &RestoreChoices) -> Result<RestorePolicies, Reply> {
+/// The policies the options ask for. `sync_flags_by_default` is what
+/// the command does when neither `--sync-flags` nor `--no-flag-sync` is
+/// given: a migration syncs flags on its reruns (FS-1), a plain restore
+/// does not.
+fn policies(choices: &RestoreChoices, sync_flags_by_default: bool) -> Result<RestorePolicies, Reply> {
     let mut map = Vec::with_capacity(choices.map.len());
     for rule in &choices.map {
         map.push(ExplicitMap::parse(rule).map_err(|problem| Reply::failed(format!("{problem}.")))?);
@@ -63,6 +75,7 @@ fn policies(choices: &RestoreChoices) -> Result<RestorePolicies, Reply> {
         root: choices.root.clone(),
         map,
         use_roles: !choices.no_role_mapping,
+        sync_flags: choices.sync_flags || (sync_flags_by_default && !choices.no_flag_sync),
     })
 }
 
@@ -96,6 +109,28 @@ pub fn plan_text(plan: &RestorePlan, dry_run: bool) -> String {
         estimate.already_restored,
         estimate.messages_to_add_at_most
     ));
+    if estimate.to_copy_again > 0 {
+        lines.push(format!(
+            "{} that MailSave restored earlier {} no longer at the destination and will be copied again.",
+            messages(estimate.to_copy_again),
+            if estimate.to_copy_again == 1 { "is" } else { "are" }
+        ));
+    }
+    if plan.policies.sync_flags {
+        lines.push(match estimate.flags_to_sync {
+            0 => "Flag sync is on: no message MailSave added earlier has other flags in the archive now, so no flag \
+                  will be changed. --no-flag-sync turns it off."
+                .to_owned(),
+            count => format!(
+                "Flag sync is on: {} that MailSave added earlier {} other flags in the archive now and will be \
+                 updated, unless somebody changed {} at the destination. Mail that was already there is never \
+                 touched. --no-flag-sync turns this off.",
+                messages(count),
+                if count == 1 { "has" } else { "have" },
+                if count == 1 { "it" } else { "them" }
+            ),
+        });
+    }
     for folder in &plan.folders {
         let place = if folder.destination_exists {
             format!("exists, {} there now", messages(folder.destination_messages))
@@ -168,9 +203,12 @@ fn progress_text(progress: &RestoreProgress) -> String {
         parts.push(folder.clone());
     }
     parts.push(format!("{} added ({})", counts.added, bytes(counts.bytes_added)));
-    let there = counts.already_restored + counts.matched_existing;
+    let there = counts.already_restored + counts.matched_existing + counts.adopted;
     if there > 0 {
         parts.push(format!("{there} already there"));
+    }
+    if counts.flags_updated > 0 {
+        parts.push(format!("{} flags updated", counts.flags_updated));
     }
     if counts.failed + counts.unresolved > 0 {
         parts.push(format!("{} not restored", counts.failed + counts.unresolved));
@@ -189,13 +227,20 @@ pub fn report_text(report: &RestoreReport) -> String {
         match report.outcome.as_str() {
             "completed" => "The restore completed.",
             "completed_with_warnings" => "The restore completed, with warnings.",
-            "paused" | "cancelled" => "The restore was stopped. Run the same command again to finish it.",
+            "paused" => "The restore was paused.",
+            "cancelled" => "The restore was cancelled. What it added stays; run the same command again to finish it.",
             "needs_attention" => "The restore stopped and needs you.",
             "interrupted" => "MailSave ended while this restore was running.",
             _ => "The restore failed.",
         }
         .to_owned(),
     ];
+    if matches!(report.outcome.as_str(), "paused" | "needs_attention" | "interrupted") {
+        lines.push(format!(
+            "Continue it with: mailsave jobs resume {}",
+            report.job_id.get(..8).unwrap_or(&report.job_id)
+        ));
+    }
     if let Some(error) = &report.error {
         lines.push(format!("{} {}", error.message, error.remedy));
     }
@@ -216,6 +261,26 @@ pub fn report_text(report: &RestoreReport) -> String {
         totals.failed,
         totals.unresolved
     ));
+    if totals.adopted > 0 {
+        lines.push(format!(
+            "{} found there after an upload whose answer was lost, and not sent again.",
+            messages(totals.adopted)
+        ));
+    }
+    if totals.verified_later > 0 {
+        lines.push(format!(
+            "{} that an earlier part of the work had added without checking {} checked now.",
+            messages(totals.verified_later),
+            if totals.verified_later == 1 { "was" } else { "were" }
+        ));
+    }
+    let flag_sync = totals.flags_updated + totals.flags_changed_elsewhere + totals.flags_refused > 0;
+    if flag_sync {
+        lines.push(format!(
+            "Flag sync: {} updated, {} left alone because their flags were changed at the destination, {} refused.",
+            totals.flags_updated, totals.flags_changed_elsewhere, totals.flags_refused
+        ));
+    }
     for folder in &report.folders {
         let state = match folder.state.as_str() {
             "completed" => String::new(),
@@ -228,7 +293,7 @@ pub fn report_text(report: &RestoreReport) -> String {
             if folder.created { " (created)" } else { "" },
             counts.in_scope,
             counts.added,
-            counts.already_restored + counts.matched_existing,
+            counts.already_restored + counts.matched_existing + counts.adopted,
             counts.failed + counts.unresolved
         ));
         if let Some(error) = &folder.error {
@@ -257,15 +322,24 @@ pub fn report_text(report: &RestoreReport) -> String {
         }
     }
     lines.push(format!("Verification: {}", report.verification.summary));
-    lines.push(if report.commands.within_destination_rule {
-        "At the destination MailSave only read, created folders and added messages. Nothing was deleted or \
-         changed."
-            .to_owned()
-    } else {
+    lines.push(if !report.commands.within_destination_rule {
         format!(
             "MailSave sent commands a destination must never get: {}. Please report this.",
             report.commands.violations.join(", ")
         )
+    } else if report
+        .commands
+        .sent
+        .iter()
+        .any(|entry| entry.command.ends_with("STORE"))
+    {
+        "At the destination MailSave only read, created folders, added messages and changed flags of messages it \
+         had added itself. Nothing was deleted, and no other message was changed."
+            .to_owned()
+    } else {
+        "At the destination MailSave only read, created folders and added messages. Nothing was deleted or \
+         changed."
+            .to_owned()
     });
     for warning in &report.warnings {
         lines.push(format!("Note: {warning}"));
@@ -386,7 +460,7 @@ pub fn run(world: &World<'_>, storage: &Storage, args: &RestoreArgs, output: &mu
         Ok(account) => account,
         Err(reply) => return reply,
     };
-    let policies = match policies(&args.choices) {
+    let policies = match policies(&args.choices, false) {
         Ok(policies) => policies,
         Err(reply) => return reply,
     };
@@ -461,6 +535,69 @@ async fn restore_into(
     }
 }
 
+/// `mailsave jobs resume` for a restore job: the same job continues with
+/// the plan it was started with.
+pub fn resume(
+    world: &World<'_>,
+    storage: &Storage,
+    job: &JobRecord,
+    args: &ResumeArgs,
+    output: &mut Output<'_>,
+) -> Reply {
+    if job.state.is_final() {
+        // Said before a password is asked for: there is nothing to sign in for.
+        return Reply::needs_attention(format!(
+            "Job {} is finished ({}) and cannot be continued. To restore again, run: mailsave restore {} --to \
+             \"{}\". It looks for each message at the destination first and adds nothing twice.",
+            job.id,
+            job.state.label(),
+            job.archive_path,
+            job.account_name
+        ));
+    }
+    let destination = match crate::backup::account_of(world, storage, job) {
+        Ok(account) => account,
+        Err(reply) => return reply,
+    };
+    // The plan carries the size limit the job was started with.
+    let mut limits = BackupLimits::default();
+    if let Ok(Some(plan)) = storage.restores().plan_of(&job.id.to_string()) {
+        limits.max_message_bytes = plan.max_message_bytes;
+        limits.in_flight_budget_bytes = plan.max_message_bytes.saturating_mul(2);
+    }
+    let live = world.terminal.live_progress() && !output.is_json();
+    let id = job.id;
+    let done = storage.with_backup(world, args.password_stdin, limits, async |_jobs, connector, secrets| {
+        let service = storage.restores();
+        let stop = StopSignal::new();
+        let mut target = DestinationAccountConnector::new(connector, destination.clone(), secrets);
+        let mut time = SystemTime::new();
+        let runtime = Runtime {
+            connector: &mut target,
+            time: &mut time,
+            stop: &stop,
+        };
+        let mut display = Display {
+            output,
+            live,
+            folders_done: 0,
+        };
+        let outcome = tokio::select! {
+            outcome = service.resume(id, &destination, runtime, &mut display) => outcome,
+            never = stop_requests(stop.clone()) => match never {},
+        };
+        display.output.end_live();
+        match outcome {
+            Ok(outcome) => restore_reply(&outcome),
+            Err(error @ ServiceError::WrongState { .. }) => {
+                Reply::needs_attention(crate::capitalised(&format!("{error}.")))
+            }
+            Err(error) => service_error(&error),
+        }
+    });
+    done.unwrap_or_else(Reply::failed)
+}
+
 /// The exit of a migration: the restore's, unless the restore was clean
 /// and the backup had warnings worth reading.
 fn migration_exit(backup: Exit, restore: Exit) -> Exit {
@@ -495,7 +632,7 @@ pub fn migrate(world: &World<'_>, storage: &Storage, args: &MigrateArgs, output:
     if let Err(refused) = check_accounts(&source, &destination) {
         return Reply::needs_attention(crate::capitalised(&format!("{refused}.")));
     }
-    let policies = match policies(&args.choices) {
+    let policies = match policies(&args.choices, true) {
         Ok(policies) => policies,
         Err(reply) => return reply,
     };
@@ -660,13 +797,24 @@ mod tests {
             only_present: true,
             dry_run: false,
             max_message_size: Some(1 << 20),
+            sync_flags: false,
+            no_flag_sync: false,
         };
-        let read = policies(&choices).ok().unwrap();
+        let read = policies(&choices, false).ok().unwrap();
         assert_eq!(read.map[0].destination, "New");
         assert!(read.include_trash && read.only_present && !read.use_roles);
+        // Flag sync: off for a restore unless asked for, on for a
+        // migration unless refused.
+        assert!(!read.sync_flags);
+        assert!(policies(&choices, true).ok().unwrap().sync_flags);
+        choices.no_flag_sync = true;
+        assert!(!policies(&choices, true).ok().unwrap().sync_flags);
+        choices.no_flag_sync = false;
+        choices.sync_flags = true;
+        assert!(policies(&choices, false).ok().unwrap().sync_flags);
         assert_eq!(limits(&choices).effective_max_message_bytes(), 1 << 20);
         choices.map = vec!["no equals sign".into()];
-        let refused = policies(&choices).err().unwrap();
+        let refused = policies(&choices, false).err().unwrap();
         assert_eq!(refused.exit(), Exit::Failed);
         assert!(refused.text().contains("is not a folder mapping"));
         choices.max_message_size = None;

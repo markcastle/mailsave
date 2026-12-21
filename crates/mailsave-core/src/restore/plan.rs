@@ -76,6 +76,13 @@ pub struct RestorePolicies {
     pub map: Vec<ExplicitMap>,
     /// Whether folder roles pre-fill the mapping (IM-12).
     pub use_roles: bool,
+    /// Flag sync (FS-1): on a rerun, bring the flags of messages MailSave
+    /// itself added in line with the archive's. Never touches a message
+    /// that was already there, one whose flags somebody changed at the
+    /// destination, or `\\Deleted`. A plan stored before this existed
+    /// reads as "off".
+    #[serde(default)]
+    pub sync_flags: bool,
 }
 
 impl Default for RestorePolicies {
@@ -92,6 +99,7 @@ impl Default for RestorePolicies {
             root: None,
             map: Vec::new(),
             use_roles: true,
+            sync_flags: false,
         }
     }
 }
@@ -136,6 +144,16 @@ pub struct PlannedRestoreFolder {
     pub skipped_not_present: u64,
     /// In scope but larger than the destination accepts.
     pub over_limit: u64,
+    /// Restored earlier by MailSave and no longer in the destination
+    /// folder: they are copied again (MT-7).
+    #[serde(default)]
+    pub to_copy_again: u64,
+    /// Added earlier by MailSave, with other flags in the archive now
+    /// than MailSave set: candidates for flag sync, if it is on (FS-1).
+    /// Those whose flags were changed at the destination are skipped when
+    /// the plan is run, so this is an upper limit.
+    #[serde(default)]
+    pub flags_to_sync: u64,
 }
 
 /// An archived folder that is not restored, and why.
@@ -171,6 +189,12 @@ pub struct RestoreEstimate {
     pub folders_to_create: u64,
     /// In-scope messages over the destination's size limit.
     pub over_limit: u64,
+    /// Restored earlier and gone from the destination since: copied again.
+    #[serde(default)]
+    pub to_copy_again: u64,
+    /// Messages whose flags a flag sync would look at (an upper limit).
+    #[serde(default)]
+    pub flags_to_sync: u64,
 }
 
 /// Something the person should know before running the plan.
@@ -405,6 +429,8 @@ pub(crate) mod tests {
                 skipped_deleted: 0,
                 skipped_not_present: 0,
                 over_limit: 0,
+                to_copy_again: 0,
+                flags_to_sync: 0,
             }],
             unselected_folders: vec![],
             conflicts: vec![],

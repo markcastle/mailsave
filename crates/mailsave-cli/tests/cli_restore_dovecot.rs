@@ -1,7 +1,8 @@
 //! `mailsave restore` and `mailsave migrate` end to end against a real
 //! mail server: the local, throwaway Dovecot of `tests/servers/dovecot`
 //! (acceptance tests A03, A04 on Dovecot, A05, and A29 for restore and
-//! migrate, through the real program).
+//! migrate, and A06, A11, A22 and A28 for reruns and flag sync, through
+//! the real program).
 //!
 //! Marked `#[ignore]`: a plain `cargo test` reports them as ignored, never
 //! as passed. Run them with:
@@ -556,4 +557,220 @@ fn a_message_with_a_nul_byte_is_sent_as_it_is_and_what_the_server_made_of_it_is_
     assert_eq!(again.code, 0, "{again:?}");
     assert_eq!(again.json()["report"]["totals"]["added"], 0);
     assert_eq!(whole_account(&mut ken)["INBOX"].len(), 2);
+}
+
+/// Deletes a folder and makes it again, empty and with a new
+/// UIDVALIDITY. The folder is closed first: Dovecot hangs up on a
+/// session whose open folder is deleted.
+fn recreate(raw: &mut RawImap, wire_name: &str) {
+    raw.command("UNSELECT");
+    let before = uid_validity(raw, wire_name);
+    raw.command(&format!("DELETE \"{wire_name}\""));
+    raw.command(&format!("CREATE \"{wire_name}\""));
+    assert_ne!(uid_validity(raw, wire_name), before, "the folder is a new one");
+}
+
+fn uid_validity(raw: &mut RawImap, wire_name: &str) -> String {
+    raw.command(&format!("STATUS \"{wire_name}\" (UIDVALIDITY)"))
+        .into_iter()
+        .find(|line| line.contains("UIDVALIDITY"))
+        .unwrap_or_else(|| panic!("no UIDVALIDITY for {wire_name}"))
+}
+
+/// A22 for a destination of a run that syncs flags, from the server's
+/// side: reading, `CREATE`, `APPEND`, and on top `SELECT` and
+/// `UID STORE` that adds or removes named flags and never names
+/// `\Deleted`. Returns how many `APPEND`s and `UID STORE`s were sent.
+fn assert_flag_sync_rule(user: &str, before: &[PathBuf]) -> (usize, usize) {
+    let verbs = verbs_since(user, before);
+    for verb in &verbs {
+        assert!(
+            corpus::READING_COMMANDS.contains(&verb.as_str())
+                || ["CREATE", "APPEND", "SELECT", "UID STORE"].contains(&verb.as_str()),
+            "{verb} was sent to the destination"
+        );
+    }
+    for log in session_logs(&run_dir(), user)
+        .into_iter()
+        .filter(|log| !before.contains(log))
+    {
+        let text = String::from_utf8_lossy(&std::fs::read(&log).unwrap()).to_ascii_uppercase();
+        for line in text.lines().filter(|line| line.contains(" UID STORE ")) {
+            assert!(!line.contains("\\DELETED"), "a flag change named \\Deleted: {line}");
+            assert!(
+                line.contains(" +FLAGS.SILENT ") || line.contains(" -FLAGS.SILENT "),
+                "a flag change that is not add or remove: {line}"
+            );
+        }
+    }
+    (
+        verbs.iter().filter(|verb| *verb == "APPEND").count(),
+        verbs.iter().filter(|verb| *verb == "UID STORE").count(),
+    )
+}
+
+#[test]
+#[ignore = "needs the local test Dovecot: tests/servers/dovecot/start.sh, then MAILSAVE_TEST_DOVECOT=127.0.0.1:11143"]
+fn a06_a11_a22_a28_a_migration_rerun_adds_only_new_mail_and_syncs_flags_only_where_it_may() {
+    const A: &[u8] = b"Message-ID: <a@example.test>\r\nSubject: a\r\n\r\nRead at first.\r\n";
+    const B: &[u8] = b"Message-ID: <b@example.test>\r\nSubject: b\r\n\r\nChanged on both sides.\r\n";
+    const C: &[u8] = b"Message-ID: <c@example.test>\r\nSubject: c\r\n\r\nAlready at the destination.\r\n";
+    const D: &[u8] = b"Message-ID: <d@example.test>\r\nSubject: d\r\n\r\nIn another folder.\r\n";
+    const E: &[u8] = b"Message-ID: <e@example.test>\r\nSubject: e\r\n\r\nArrives later.\r\n";
+    let uid_of = |truth: &[Truth], bytes: &[u8]| truth.iter().find(|message| message.bytes == bytes).unwrap().uid;
+    let flags_of = |truth: &[Truth], bytes: &[u8]| -> Vec<String> {
+        truth
+            .iter()
+            .find(|message| message.bytes == bytes)
+            .unwrap()
+            .flags
+            .clone()
+    };
+
+    let mut laura = sign_in("laura");
+    laura.empty_the_account();
+    laura.append("INBOX", "\\Seen", A);
+    laura.append("INBOX", "", B);
+    laura.append("INBOX", "\\Flagged", C);
+    laura.command("CREATE \"Work\"");
+    laura.append("Work", "$Label1", D);
+    let mut mike = sign_in("mike");
+    mike.empty_the_account();
+    mike.append("INBOX", "", C);
+
+    let mailsave = Mailsave::new();
+    add_account(&mailsave, "Laura", "laura");
+    add_account(&mailsave, "Mike", "mike");
+    let dir = tempfile::tempdir().unwrap();
+    let archive_text = dir.path().join("Laura.mailarc").to_string_lossy().into_owned();
+    let passwords = format!("{}\n{}\n", password("laura"), password("mike"));
+    let migrate = |extra: &[&str]| {
+        let mut args = vec![
+            "migrate",
+            "Laura",
+            "Mike",
+            "--archive",
+            &archive_text,
+            "--password-stdin",
+            "--json",
+        ];
+        args.extend_from_slice(extra);
+        let run = mailsave.run_with_stdin(&args, &passwords);
+        assert!(run.code == 0 || run.code == 1, "{run:?}");
+        run.json()["restore"]["report"].clone()
+    };
+    let laura_logs = session_logs(&run_dir(), "laura");
+    let mike_logs = session_logs(&run_dir(), "mike");
+
+    // The first migration: three added, one found there.
+    let first = migrate(&[]);
+    assert_eq!(
+        (
+            first["totals"]["added"].as_u64(),
+            first["totals"]["matchedExisting"].as_u64()
+        ),
+        (Some(3), Some(1))
+    );
+    let (appends, _) = assert_destination_rule("mike", &mike_logs);
+    assert_eq!(appends, 3, "a first run changes no flag and opens nothing for writing");
+
+    // Time passes. At the source: E arrives, A is no longer read but
+    // flagged, B is answered, C is read. At the destination: somebody
+    // flags B.
+    let source = laura.truth("INBOX");
+    laura.append("INBOX", "", E);
+    laura.set_flags("INBOX", uid_of(&source, A), "\\Flagged");
+    laura.set_flags("INBOX", uid_of(&source, B), "\\Answered");
+    laura.set_flags("INBOX", uid_of(&source, C), "\\Flagged \\Seen");
+    let there = mike.truth("INBOX");
+    mike.set_flags("INBOX", uid_of(&there, B), "\\Flagged");
+    let source_before = whole_account(&mut laura);
+    let c_before = mike
+        .truth("INBOX")
+        .into_iter()
+        .find(|message| message.bytes == C)
+        .unwrap();
+    let mike_logs = session_logs(&run_dir(), "mike");
+
+    let second = migrate(&[]);
+    println!("---- totals of the rerun ----\n{}", second["totals"]);
+    // A06: only the new message is added.
+    assert_eq!(second["totals"]["added"], 1, "{second}");
+    assert_eq!(
+        second["totals"]["alreadyRestored"], 4,
+        "three it added and the one it had found there"
+    );
+    // A28: A follows the source; B was changed by somebody and is left;
+    // C was never MailSave's and is exactly as it was.
+    assert_eq!(second["totals"]["flagsUpdated"], 1, "{second}");
+    assert_eq!(second["totals"]["flagsChangedElsewhere"], 1, "{second}");
+    let after = mike.truth("INBOX");
+    assert_eq!(flags_of(&after, A), ["\\Flagged"]);
+    assert_eq!(flags_of(&after, B), ["\\Flagged"]);
+    assert!(
+        after.contains(&c_before),
+        "the message that was already there is untouched"
+    );
+    assert_eq!(after.len(), 4);
+    // The source received no write: it is as it was, and its sessions
+    // only read.
+    assert_eq!(whole_account(&mut laura), source_before);
+    for verb in verbs_since("laura", &laura_logs) {
+        assert!(
+            corpus::READING_COMMANDS.contains(&verb.as_str()),
+            "{verb} was sent to the source"
+        );
+    }
+    // A22, from the destination server's own logs.
+    let (appends, stores) = assert_flag_sync_rule("mike", &mike_logs);
+    assert_eq!(appends, 1);
+    assert!(
+        (1..=2).contains(&stores),
+        "one message, flags added and removed: {stores}"
+    );
+    assert_eq!(second["commands"]["withinDestinationRule"], true);
+
+    // Once more: nothing to add, nothing to change, nothing written.
+    let mike_logs = session_logs(&run_dir(), "mike");
+    let third = migrate(&[]);
+    assert_eq!(
+        (
+            third["totals"]["added"].as_u64(),
+            third["totals"]["flagsUpdated"].as_u64()
+        ),
+        (Some(0), Some(0))
+    );
+    assert_eq!(
+        third["totals"]["flagsChangedElsewhere"], 1,
+        "B is still somebody else's"
+    );
+    let (appends, stores) = assert_flag_sync_rule("mike", &mike_logs);
+    assert_eq!((appends, stores), (0, 0));
+    assert_eq!(mike.truth("INBOX"), after);
+
+    // A11: the destination folder "Work" is deleted and made again, so
+    // its UIDVALIDITY is new and the old place of D means nothing. With D
+    // put back by hand it is found by content; nothing is added twice.
+    let work_before = mike.truth("Work");
+    assert_eq!(work_before.len(), 1);
+    recreate(&mut mike, "Work");
+    mike.append("Work", "", D);
+    let fourth = migrate(&[]);
+    assert_eq!(fourth["totals"]["added"], 0, "{fourth}");
+    assert_eq!(mike.truth("Work").len(), 1, "D is there once");
+    // Emptied instead: D is copied again, once.
+    recreate(&mut mike, "Work");
+    let fifth = migrate(&[]);
+    assert_eq!(fifth["totals"]["added"], 1, "{fifth}");
+    let work = mike.truth("Work");
+    assert_eq!(work.len(), 1);
+    assert_eq!(work[0].bytes, D);
+
+    // A11 at the source: "Work" is deleted and made again there with the
+    // same message. Every UID is new; the mail is not copied again.
+    recreate(&mut laura, "Work");
+    laura.append("Work", "$Label1", D);
+    let sixth = migrate(&[]);
+    assert_eq!(sixth["totals"]["added"], 0, "{sixth}");
+    assert_eq!(mike.truth("Work").len(), 1, "D is still there once");
 }

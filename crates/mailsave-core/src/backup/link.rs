@@ -261,6 +261,17 @@ impl<'a, C: SourceConnector, T: TimeSource> Link<'a, C, T> {
         }
     }
 
+    /// Waits as long as before a first retry. For the moment after a
+    /// write whose answer was lost: the server may still be finishing
+    /// what it received, and looking too early would miss it.
+    pub(crate) async fn settle(&mut self) -> Result<(), ReadFailure> {
+        let jitter = self.time.jitter();
+        match self.retry.delay(1, jitter) {
+            Some(delay) => self.wait(delay).await,
+            None => Ok(()),
+        }
+    }
+
     /// Opens `folder` read-only and remembers it, so that it is opened
     /// again after a reconnect. `expected` is the UIDVALIDITY the caller is
     /// working under, if it already has one: a different answer fails with

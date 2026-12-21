@@ -395,7 +395,7 @@ A job is in one of these states:
 | `paused` | Paused by you. `mailsave jobs resume` continues it |
 | `cancelled` | Stopped by you for good |
 | `interrupted` | MailSave ended while it was running. `mailsave jobs resume` continues it |
-| `needs attention` | Stopped by something only you can settle, such as a refused password |
+| `needs attention` | Stopped by something only you can settle, such as a refused password, or a message that may or may not have reached the destination. `mailsave jobs resume` continues it |
 
 `mailsave jobs show <job>` adds the plan and the folders. `mailsave report <job>` prints the job's report, the same text a backup ends with. For another program, ask for it as JSON or CSV:
 
@@ -485,7 +485,7 @@ Copy an archive only while no backup is writing to it. [ARCHIVE_FORMAT.md](ARCHI
 A restore puts the mail of an archive into an account. Three things are worth knowing before the first one:
 
 - **The archive is only read, and the account it came from is not contacted.** An archive copied to another computer restores there, with the old server switched off.
-- **At the destination MailSave only reads, creates folders and adds messages.** Nothing is deleted, moved, re-flagged or marked as read, ever. The program cannot send those commands to a destination.
+- **At the destination MailSave only reads, creates folders and adds messages.** Nothing is deleted, moved or marked as read, ever, and no message MailSave did not add is changed. The program cannot send those commands to a destination. The one exception is [flag sync](#running-it-again-new-mail-and-flag-sync) on a rerun, which changes the flags of messages MailSave added itself and nothing else.
 - **What is already there is not added again.** MailSave recognises a message by its content, not by its name or number. Run a restore twice and the second run adds nothing. If the archive holds the same message three times in a folder, the folder ends up with three.
 
 ```mermaid
@@ -578,12 +578,33 @@ Some servers change what they are given. Dovecot, for example, keeps ordinary ma
 | The message is already in the destination folder | Recognises it by content, records that, and leaves it exactly as it is, including its flags |
 | The destination refuses one message (too large, or it cannot take that message) | Reports that message with the reason and goes on. Exit code 1 |
 | The destination is full | Stops: every further message would fail the same way. Exit code 3. Nothing that was added is removed |
-| The connection drops while a message is being added | **Does not send it again.** The message may or may not have arrived. The job ends as "needs attention" (exit code 3) and says to run the restore again. The next run looks first, finds the message if it arrived, and adds it only if it did not |
+| The connection drops while a message is being added | **Does not send it again on a guess.** It connects again, waits a moment and looks in the folder, above the last message that was there before. Found once: that is the upload, and it is not sent again (the report counts it as "found there after an upload whose answer was lost", exit code 1). Not found: it is sent once more. Still unknown (the server stays unreachable, the answer is lost a second time, or several look-alikes appeared): the job ends as "needs attention" (exit code 3), with that message listed under "Outcome unknown" |
 | The server does not say where it put a new message | Looks at what arrived in the folder and compares by content. Exactly one match is taken; none or several is reported as uncertain, not guessed |
 | A message file in the archive is damaged or missing | That message is reported as not restored. `mailsave verify` shows the same |
-| Ctrl-C | Stops after the message being added. Run the restore again to finish; it adds nothing twice |
+| Ctrl-C | Pauses after the message being added, which is finished and checked first. A second Ctrl-C does not wait for the check; a message that is on its way is still sent in full |
+| MailSave or the computer stops in the middle | The job shows as `interrupted`. The message that was being added may or may not be there; nothing assumes either. Continuing looks first |
 
-`mailsave jobs resume` is for backups. A restore that stopped is finished by running the same `mailsave restore` again.
+### Stopping and continuing
+
+A restore that was paused, was interrupted or needs you can be continued:
+
+```sh
+mailsave jobs resume 9181399a
+```
+
+It is the same job with the plan it was started with, it asks for the destination's password like `restore` does, and at the end there is one report for the whole job. Before it adds anything it looks at what is already there:
+
+```mermaid
+flowchart TD
+    S[Continue the job] --> E{For each message<br/>of the plan}
+    E -- "recorded as added<br/>and still there" --> K[Counted, not sent.<br/>Checked now if the stop<br/>cut its check short]
+    E -- "announced, outcome<br/>never recorded" --> L{Look in the folder<br/>by content}
+    L -- there --> A[Taken as that upload,<br/>not sent again]
+    L -- not there --> W[Added once]
+    E -- "not started" --> W
+```
+
+You never have to resume. Running the same `mailsave restore` again makes a new plan and a new job and is just as safe: everything is found by content and nothing is added twice. `mailsave jobs cancel` ends a job for good; what it added stays in the account.
 
 ## Migrating one account into another
 
@@ -625,9 +646,45 @@ At the destination MailSave only read, created folders and added messages. Nothi
 The archive /tmp/Frank.mailarc is kept: it is your backup of "Frank". MailSave changed no DNS or MX record; mail that arrives at the source later is copied by running this command again.
 ```
 
-`migrate` takes the same options as `restore` for choosing and mapping folders, and `--dry-run` shows the backup's plan and, when the archive already exists, the restore's plan too.
+`migrate` takes the same options as `restore` for choosing and mapping folders, and `--dry-run` shows the backup's plan and, when the archive already exists, the restore's plan too. That second plan is made from the archive as it is before the backup, so new mail and flag changes the backup would bring are not in its numbers yet.
 
-Mail keeps arriving at the old address until you point your domain at the new server. MailSave does not do that. Run the same `migrate` again afterwards: it fetches what is new and adds only that.
+### Running it again: new mail and flag sync
+
+Mail keeps arriving at the old address until you point your domain at the new server. MailSave does not do that. Run the same `migrate` again afterwards, as often as you like:
+
+- **Only new mail is copied.** What MailSave added before is known by its place at the destination; anything else is compared by content.
+- **Flags follow the source, for messages MailSave added.** If you read, answer, flag or label a message at the old address after it was migrated, the rerun gives its copy the same state. This is called flag sync.
+- **Your own mail and your own changes are left alone.** A message that was in the new account before MailSave came is never touched, even when the same message has other flags at the source. A message whose flags somebody changed in the new account since MailSave added it is skipped and counted. No message is ever marked as deleted, and a message deleted at the source stays in the new account.
+- **A message that has gone from the new account is copied again**, and the plan says how many.
+
+This rerun, against a local test server, found one new message and two messages whose flags had changed at the source:
+
+```text
+Step 2 of 2: restoring the archive into the destination.
+Restoring "Laura" (laura on 127.0.0.1) from /tmp/demo/Laura.mailarc into "Mike".
+Estimate: 5 messages in 4 folders, about 357 bytes. Already restored there by MailSave: 4. At most 1 will be added; messages found at the destination by their content are not added again.
+Flag sync is on: 2 messages that MailSave added earlier have other flags in the archive now and will be updated, unless somebody changed them at the destination. Mail that was already there is never touched. --no-flag-sync turns this off.
+  Work: 1 message (exists, 1 message there now)
+  INBOX: 4 messages (exists, 3 messages there now)
+  ...
+The restore completed.
+From /tmp/demo/Laura.mailarc into "Mike", in 0 s.
+5 messages in scope: 1 added (65 bytes), 4 already restored earlier, 0 found already there and left as they are, 0 not restored, 0 with an unknown outcome.
+Flag sync: 2 updated, 0 left alone because their flags were changed at the destination, 0 refused.
+  Work: 1 in scope, 0 added, 1 already there, 0 not restored
+  INBOX: 4 in scope, 1 added, 3 already there, 0 not restored
+Verification: All 1 added messages were fetched back and are exact copies (V4).
+At the destination MailSave only read, created folders, added messages and changed flags of messages it had added itself. Nothing was deleted, and no other message was changed.
+```
+
+| Option | What it does |
+|---|---|
+| `--no-flag-sync` | Never change a flag at the destination. For `migrate`, where flag sync is on unless you say this |
+| `--sync-flags` | Sync flags in a plain `mailsave restore`, where it is off unless you say this |
+
+How MailSave knows that "somebody changed them": it remembers the flags each message had at the destination when it last looked. If they are different now, it did not do that, so it keeps its hands off. A server that cannot store a label (a keyword) is not mistaken for a person: the report then says the message "did not keep all the flags" and the run ends with warnings.
+
+The source is still only read. Flag sync writes to the destination, never to the source.
 
 ## The other account commands
 

@@ -222,6 +222,58 @@ async fn a_source_session_refuses_every_changing_command_before_sending_it() {
 }
 
 #[tokio::test]
+async fn a_destination_session_changes_flags_only_by_uid_only_by_name_and_never_deleted() {
+    use imap_types::flag::{StoreResponse, StoreType};
+    let (mut driver, server) = connect(&script("")).await;
+    driver.restrict_to_destination_commands();
+    let one = SequenceSet::try_from("7").unwrap();
+    let store = |kind, flags: Vec<Flag<'static>>, uid| {
+        CommandBody::store(one.clone(), kind, StoreResponse::Silent, flags, uid).unwrap()
+    };
+    let forbidden = [
+        // Without UID: a sequence number may mean another message.
+        store(StoreType::Add, vec![Flag::Seen], false),
+        // Replacing the whole list would wipe flags nobody named.
+        store(StoreType::Replace, vec![Flag::Seen], true),
+        // \Deleted is never set and never cleared.
+        store(StoreType::Add, vec![Flag::Deleted], true),
+        store(StoreType::Remove, vec![Flag::Seen, Flag::Deleted], true),
+    ];
+    for body in forbidden {
+        assert!(matches!(
+            driver.run(body, Wait::Total).await,
+            Err(ImapError::ForbiddenOnDestination { verb: "STORE" })
+        ));
+    }
+    for body in [
+        CommandBody::Expunge,
+        CommandBody::Close,
+        CommandBody::delete("Old").unwrap(),
+        CommandBody::copy(one.clone(), "Other", true).unwrap(),
+    ] {
+        let verb = body.name();
+        match driver.run(body, Wait::Total).await {
+            Err(ImapError::ForbiddenOnDestination { verb: refused }) => assert_eq!(refused, verb),
+            other => panic!("{verb} was not refused: {other:?}"),
+        }
+    }
+    // What flag sync does send goes through.
+    for body in [
+        CommandBody::select("INBOX").unwrap(),
+        store(StoreType::Add, vec![Flag::Seen], true),
+        store(StoreType::Remove, vec![Flag::Flagged], true),
+    ] {
+        assert_eq!(
+            driver.run(body, Wait::Total).await.unwrap().completion.kind,
+            CompletionKind::Ok
+        );
+    }
+    assert_eq!(driver.audit().verbs(), ["SELECT", "UID STORE", "UID STORE"]);
+    drop(driver);
+    assert_eq!(server.finish().await.verbs(), ["SELECT", "UID STORE", "UID STORE"]);
+}
+
+#[tokio::test]
 async fn the_audit_records_what_is_sent_including_uid_forms_and_violations() {
     let (mut driver, _server) = connect(&script("")).await;
     let all = SequenceSet::try_from("1:*").unwrap();

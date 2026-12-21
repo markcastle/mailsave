@@ -400,7 +400,7 @@ fn a_database_from_before_jobs_is_copied_aside_and_upgraded_without_losing_anyth
     }
     let db = AppDatabase::open(dir.path(), Box::new(clock.clone())).unwrap();
     assert_eq!(db.schema_version().unwrap(), LATEST_SCHEMA_VERSION);
-    assert_eq!(LATEST_SCHEMA_VERSION, 4);
+    assert_eq!(LATEST_SCHEMA_VERSION, 5);
     assert!(
         !db.settings().is_unsaved().unwrap(),
         "the settings survived the upgrade"

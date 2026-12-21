@@ -33,9 +33,11 @@ Restore and migration, from the command line (the desktop screens come later):
 
 - ✅ Restore an archive into any account with `mailsave restore <archive> --to <account>`. The old server is not needed: an archive copied to another computer restores there.
 - ✅ Migrate one account into another through an archive with `mailsave migrate <source> <destination> --archive <folder>.mailarc`. The archive stays behind as your backup.
-- ✅ Nothing at the destination is deleted or changed. MailSave only reads there, creates folders and adds messages; what is already there is recognised by its content and not added twice.
+- ✅ Nothing at the destination is deleted, and nothing MailSave did not put there is changed. It reads, creates folders and adds messages; what is already there is recognised by its content and not added twice. The one thing it ever changes is the flags of messages it added itself, on a rerun of a migration.
 - ✅ See first where every folder would go with `--dry-run`. When two folders would land in one, MailSave stops before writing and asks you to decide.
-- ✅ Every added message is fetched back and compared, and the report says whether it came back exact or only equivalent. If a connection drops while a message is being added, MailSave does not send it again on a guess; the next run checks first.
+- ✅ Every added message is fetched back and compared, and the report says whether it came back exact or only equivalent. If a connection drops while a message is being added, MailSave does not send it again on a guess: it looks first, and sends it once more only if it is not there.
+- ✅ Stop a restore and continue it later with `mailsave jobs resume`, even after a crash or a kill in the middle of a message. Nothing ends up in the account twice.
+- ✅ Run a migration again while mail still arrives at the old address: only new mail is copied, and messages MailSave added follow the read and flagged state of the source. Mail that was already in the new account, and anything you changed there, is left alone.
 
 The desktop app and the command line share one data folder, so an account added in one is there in the other. Only one backup runs at a time; another one waits its turn and says so.
 

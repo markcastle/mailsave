@@ -52,7 +52,7 @@ use crate::clock::Timestamp;
 pub const SCHEMA_MAJOR: u32 = 1;
 
 /// The newest schema version (number of migrations) this build creates.
-pub const LATEST_SCHEMA_VERSION: u32 = 4;
+pub const LATEST_SCHEMA_VERSION: u32 = 5;
 
 /// Version 1: the database's identity and saved accounts (milestone M1).
 const MIGRATION_1: &str = r"
@@ -217,7 +217,20 @@ CREATE TABLE transfer_mappings (
 ) STRICT;
 ";
 
-const MIGRATIONS: &[&str] = &[MIGRATION_1, MIGRATION_2, MIGRATION_3, MIGRATION_4];
+/// Version 5 (M4, flag sync): what the destination showed as a message's
+/// flags when MailSave last looked, next to `flags_set`, which is what
+/// MailSave last asked for. The two differ on a server that cannot keep a
+/// keyword. A later run compares the destination's flags with this
+/// column: if they still match, nobody else has touched the message and
+/// its flags may follow the source's (FS-2).
+///
+/// Additive, as every migration within a major version must be (RP-7): an
+/// older build ignores the column.
+const MIGRATION_5: &str = r"
+ALTER TABLE transfer_mappings ADD COLUMN flags_seen TEXT;
+";
+
+const MIGRATIONS: &[&str] = &[MIGRATION_1, MIGRATION_2, MIGRATION_3, MIGRATION_4, MIGRATION_5];
 
 /// The tables and columns this build reads and writes.
 const REQUIRED_COLUMNS: &[(&str, &[&str])] = &[
@@ -332,6 +345,7 @@ const REQUIRED_COLUMNS: &[(&str, &[&str])] = &[
             "object_hash",
             "origin",
             "flags_set",
+            "flags_seen",
             "verification_level",
             "verified_at",
             "job_id",

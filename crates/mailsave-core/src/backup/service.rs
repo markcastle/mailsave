@@ -639,14 +639,15 @@ impl<'a> BackupService<'a> {
         let store = self.store();
         let record = store.get(job)?;
         if record.kind != JobKind::Backup {
-            // A restore is finished by a new restore job, which looks at
-            // the destination first; continuing one in place is a later
-            // milestone, and a backup must never run on a restore's row.
+            // A backup must never run on a restore's row. A restore is
+            // continued by `RestoreService::resume`, which writes to the
+            // destination under the restore's own rules.
             return Err(ServiceError::WrongState {
                 id: job,
                 state: record.state.label(),
-                why: "it is a restore, and a restore is finished by running the restore again. \
-                      It looks for each message at the destination first and adds nothing twice",
+                why: "it is a restore, and this is where backups are continued. A restore is continued with \
+                      `mailsave jobs resume`, or finished by running the restore again; either looks for each \
+                      message at the destination first and adds nothing twice",
             });
         }
         if !record.state.is_resumable() {

@@ -147,6 +147,19 @@ pub struct RestoreChoices {
     #[arg(long)]
     pub only_present: bool,
 
+    /// On a rerun, make the read, answered, flagged and draft state and
+    /// the labels of messages MailSave added follow the archive. Messages
+    /// that were already at the destination, and messages whose flags
+    /// somebody changed there, are left alone. `migrate` does this unless
+    /// told not to; `restore` only when asked.
+    #[arg(long, conflicts_with = "no_flag_sync")]
+    pub sync_flags: bool,
+
+    /// Never change a flag at the destination, not even on messages
+    /// MailSave added.
+    #[arg(long)]
+    pub no_flag_sync: bool,
+
     /// Show what would happen and stop: where each folder goes, how many
     /// messages, what needs a decision. Nothing is created or added.
     #[arg(long)]

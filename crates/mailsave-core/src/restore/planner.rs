@@ -9,11 +9,12 @@
 //! The source server is never contacted: everything about the source
 //! comes from the archive (journey 4.3, acceptance test A03).
 
+use std::collections::HashSet;
 use std::path::Path;
 
 use crate::accounts::Account;
 use crate::archive::SourcePresence;
-use crate::archive::{ArchiveError, ArchiveReader, ArchivedAccount, FolderRecord, FolderWireName, SpecialUse};
+use crate::archive::{ArchiveError, ArchiveReader, ArchivedAccount, Flags, FolderRecord, FolderWireName, SpecialUse};
 use crate::backup::link::{Link, ReadFailure};
 use crate::backup::{
     AccountSnapshot, FailureClass, RetryPolicy, RunFailure, SourceConnector, StopRequest, StopSignal, TimeSource,
@@ -22,9 +23,11 @@ use crate::clock::Clock;
 use crate::connection::{CommandReport, QuirkCount};
 use crate::ids::LocalUid;
 use crate::imap::{DESTINATION_WRITE_VERBS, FolderListing, MailboxReader, NameEncoding, display_name};
-use crate::persistence::{PersistenceError, Relationship, TransferStore};
+use crate::persistence::{MappingOrigin, PersistenceError, Relationship, TransferStore};
 
+use super::engine::flags_to_send;
 use super::mapping::{DestinationFolder, DestinationLayout, FolderMapping, MappingRules, SourceFolder, map_folders};
+use super::matching::same_flags;
 use super::plan::{
     ArchivedSource, PlannedRestoreFolder, RESTORE_PLAN_VERSION, RestoreEstimate, RestorePlan, RestorePlanStale,
     RestorePolicies, RestoreWarning, UnselectedFolder,
@@ -422,6 +425,8 @@ where
         destination_messages: sum(|folder| folder.destination_messages),
         folders_to_create: folders.iter().filter(|folder| !folder.destination_exists).count() as u64,
         over_limit: sum(|folder| folder.over_limit),
+        to_copy_again: sum(|folder| folder.to_copy_again),
+        flags_to_sync: sum(|folder| folder.flags_to_sync),
     };
     let security = link.security().cloned().ok_or_else(|| {
         RestoreError::Destination(RunFailure {
@@ -496,6 +501,8 @@ where
         skipped_deleted: 0,
         skipped_not_present: 0,
         over_limit: 0,
+        to_copy_again: 0,
+        flags_to_sync: 0,
     };
     if mapping.exists {
         let wire: &FolderWireName = &mapping.destination_wire;
@@ -519,6 +526,31 @@ where
         folder.wire_name.as_bytes(),
         mapping.destination_wire.as_bytes(),
     )?;
+    // A rerun: which of the messages MailSave put here are still here?
+    // Only asked when there is earlier work to check (MT-7), and only by
+    // reading: EXAMINE and a list of UIDs.
+    let still_there: Option<HashSet<u32>> = if mapping.exists && !known.is_empty() {
+        let wire: &FolderWireName = &mapping.destination_wire;
+        let what = format!(
+            "The destination folder \"{}\" could not be looked at",
+            mapping.destination_display
+        );
+        let examined = link
+            .open_folder(wire, None)
+            .await
+            .map_err(|failure| read_failed(failure, &what))?;
+        let uids = if examined.exists == Some(0) {
+            Vec::new()
+        } else {
+            link.read(async |session: &mut C::Session| session.list_uids().await)
+                .await
+                .map_err(|failure| read_failed(failure, &what))?
+        };
+        link.leave_folder();
+        Some(uids.into_iter().map(|uid| uid.get()).collect())
+    } else {
+        None
+    };
     let mut after: Option<LocalUid> = None;
     loop {
         let page = archive.messages(folder.id, after, ARCHIVE_PAGE)?;
@@ -535,15 +567,37 @@ where
                     if message.byte_length > limit {
                         planned.over_limit += 1;
                     }
-                    let earlier = known.get(&(folder.local_uidvalidity.get(), message.local_uid.get()));
-                    if earlier.is_some_and(|earlier| Some(earlier.epoch) == planned.destination_epoch) {
-                        planned.already_restored += 1;
+                    let earlier = known
+                        .get(&(folder.local_uidvalidity.get(), message.local_uid.get()))
+                        .filter(|earlier| Some(earlier.epoch) == planned.destination_epoch);
+                    let Some(earlier) = earlier else { continue };
+                    if still_there.as_ref().is_some_and(|there| !there.contains(&earlier.uid)) {
+                        planned.to_copy_again += 1;
+                        continue;
+                    }
+                    planned.already_restored += 1;
+                    if policies.sync_flags
+                        && earlier.origin == MappingOrigin::Created
+                        && flags_differ(earlier.flags_set.as_deref(), &message.flags)
+                    {
+                        planned.flags_to_sync += 1;
                     }
                 }
             }
         }
     }
     Ok(planned)
+}
+
+/// True if the flags MailSave last set on a message it added (as stored
+/// with the mapping) are not what the archive would have it send now.
+/// A stored value that cannot be read counts as different: the run then
+/// looks at the message itself.
+pub(crate) fn flags_differ(set: Option<&str>, archived: &Flags) -> bool {
+    match set.map(Flags::parse_text) {
+        Some(Ok(set)) => !same_flags(&set, &flags_to_send(archived)),
+        _ => true,
+    }
 }
 
 fn warnings_for(plan: &RestorePlan) -> Vec<RestoreWarning> {
