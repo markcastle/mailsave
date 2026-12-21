@@ -370,25 +370,30 @@ fn a05_a_migration_into_a_partly_filled_account_keeps_every_copy_and_touches_not
     const THIRD: &[u8] = b"Subject: no message id\r\n\r\nNothing to go by but the bytes.\r\n";
     const THEIRS: &[u8] = b"Message-ID: <theirs@example.test>\r\nSubject: theirs\r\n\r\nNever in the archive.\r\n";
 
+    // Every message gets the same chosen arrival time. Left to the server,
+    // the two accounts' copies can fall either side of a second, and the
+    // run then reports one more "different metadata" than this test says.
+    const ARRIVED: &str = "01-Dec-2026 10:00:00 +0000";
+
     let mut ivan = sign_in("ivan");
     ivan.empty_the_account();
-    ivan.append("INBOX", "\\Seen", TWICE);
-    ivan.append("INBOX", "\\Seen", TWICE);
-    ivan.append("INBOX", "\\Flagged", ONCE);
-    ivan.append("INBOX", "", THIRD);
+    ivan.append_dated("INBOX", "\\Seen", ARRIVED, TWICE);
+    ivan.append_dated("INBOX", "\\Seen", ARRIVED, TWICE);
+    ivan.append_dated("INBOX", "\\Flagged", ARRIVED, ONCE);
+    ivan.append_dated("INBOX", "", ARRIVED, THIRD);
     ivan.command("CREATE \"Projects\"");
-    ivan.append("Projects", "\\Answered", ONCE);
+    ivan.append_dated("Projects", "\\Answered", ARRIVED, ONCE);
     let source = whole_account(&mut ivan);
 
     // The destination already has one of the two copies, a message of the
     // archive under other flags, mail of its own, and a folder of its own.
     let mut judy = sign_in("judy");
     judy.empty_the_account();
-    judy.append("INBOX", "\\Seen", TWICE);
-    judy.append("INBOX", "\\Seen $Mine", THIRD);
-    judy.append("INBOX", "\\Flagged", THEIRS);
+    judy.append_dated("INBOX", "\\Seen", ARRIVED, TWICE);
+    judy.append_dated("INBOX", "\\Seen $Mine", ARRIVED, THIRD);
+    judy.append_dated("INBOX", "\\Flagged", ARRIVED, THEIRS);
     judy.command("CREATE \"Keep\"");
-    judy.append("Keep", "", THEIRS);
+    judy.append_dated("Keep", "", ARRIVED, THEIRS);
     let before = whole_account(&mut judy);
 
     let mailsave = Mailsave::new();

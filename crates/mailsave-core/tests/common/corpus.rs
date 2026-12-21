@@ -490,10 +490,24 @@ impl RawImap {
         }
     }
 
-    /// Appends one message to a folder.
+    /// Appends one message to a folder. The server stamps it with the
+    /// time it arrived.
     pub fn append(&mut self, wire_name: &str, flags: &str, bytes: &[u8]) {
+        self.append_with_date(wire_name, flags, None, bytes);
+    }
+
+    /// Appends one message with a chosen internal date, written as IMAP
+    /// writes it (`"21-Dec-2026 10:00:00 +0000"` without the quotes). A
+    /// test that compares the dates of two accounts needs this: two
+    /// appends stamped by the server can fall either side of a second.
+    pub fn append_dated(&mut self, wire_name: &str, flags: &str, date: &str, bytes: &[u8]) {
+        self.append_with_date(wire_name, flags, Some(date), bytes);
+    }
+
+    fn append_with_date(&mut self, wire_name: &str, flags: &str, date: Option<&str>, bytes: &[u8]) {
         let tag = self.tag();
-        self.send(format!("{tag} APPEND \"{wire_name}\" ({flags}) {{{}+}}\r\n", bytes.len()).as_bytes());
+        let date = date.map(|date| format!(" \"{date}\"")).unwrap_or_default();
+        self.send(format!("{tag} APPEND \"{wire_name}\" ({flags}){date} {{{}+}}\r\n", bytes.len()).as_bytes());
         self.send(bytes);
         self.send(b"\r\n");
         loop {
