@@ -61,7 +61,7 @@ async fn stop_requests(stop: StopSignal) -> Never {
 /// the command does when neither `--sync-flags` nor `--no-flag-sync` is
 /// given: a migration syncs flags on its reruns (FS-1), a plain restore
 /// does not.
-fn policies(choices: &RestoreChoices, sync_flags_by_default: bool) -> Result<RestorePolicies, Reply> {
+pub(crate) fn policies(choices: &RestoreChoices, sync_flags_by_default: bool) -> Result<RestorePolicies, Reply> {
     let mut map = Vec::with_capacity(choices.map.len());
     for rule in &choices.map {
         map.push(ExplicitMap::parse(rule).map_err(|problem| Reply::failed(format!("{problem}.")))?);
@@ -79,7 +79,7 @@ fn policies(choices: &RestoreChoices, sync_flags_by_default: bool) -> Result<Res
     })
 }
 
-fn limits(choices: &RestoreChoices) -> BackupLimits {
+pub(crate) fn limits(choices: &RestoreChoices) -> BackupLimits {
     let mut limits = BackupLimits::default();
     if let Some(bytes) = choices.max_message_size {
         limits.max_message_bytes = bytes;
@@ -189,7 +189,7 @@ pub fn plan_text(plan: &RestorePlan, dry_run: bool) -> String {
 }
 
 /// One line of progress.
-fn progress_text(progress: &RestoreProgress) -> String {
+pub(crate) fn progress_text(progress: &RestoreProgress) -> String {
     let counts = &progress.counts;
     let mut parts = vec![match progress.phase {
         "connecting" => "Connecting".to_owned(),
@@ -300,27 +300,7 @@ pub fn report_text(report: &RestoreReport) -> String {
             lines.push(format!("    {error}"));
         }
     }
-    for (title, notes, more) in [
-        ("Not restored", &report.failures, report.failures_not_listed),
-        ("Outcome unknown", &report.unresolved, report.unresolved_not_listed),
-    ] {
-        if notes.is_empty() {
-            continue;
-        }
-        lines.push(format!("{title}:"));
-        for note in notes.iter().take(20) {
-            lines.push(format!(
-                "  {} archive UID {}: {}",
-                note.folder, note.archive_uid, note.reason
-            ));
-        }
-        let unlisted = notes.len().saturating_sub(20) as u64 + more;
-        if unlisted > 0 {
-            lines.push(format!(
-                "  and {unlisted} more; `mailsave report` with --format csv lists them"
-            ));
-        }
-    }
+    lines.extend(listed_notes(report, "Not restored", "archive UID"));
     lines.push(format!("Verification: {}", report.verification.summary));
     lines.push(if !report.commands.within_destination_rule {
         format!(
@@ -348,6 +328,36 @@ pub fn report_text(report: &RestoreReport) -> String {
         lines.push("Note: the connection to the destination does not protect the password well.".to_owned());
     }
     lines.join("\n")
+}
+
+/// The messages a report names one by one: those that were not added
+/// (under `not_added`, the words for it in the command at hand) and those
+/// with an unknown outcome. `numbered` is what a message's number is
+/// called: "archive UID" where the person has an archive to look it up in.
+pub(crate) fn listed_notes(report: &RestoreReport, not_added: &str, numbered: &str) -> Vec<String> {
+    let mut lines = Vec::new();
+    for (title, notes, more) in [
+        (not_added, &report.failures, report.failures_not_listed),
+        ("Outcome unknown", &report.unresolved, report.unresolved_not_listed),
+    ] {
+        if notes.is_empty() {
+            continue;
+        }
+        lines.push(format!("{title}:"));
+        for note in notes.iter().take(20) {
+            lines.push(format!(
+                "  {} {numbered} {}: {}",
+                note.folder, note.archive_uid, note.reason
+            ));
+        }
+        let unlisted = notes.len().saturating_sub(20) as u64 + more;
+        if unlisted > 0 {
+            lines.push(format!(
+                "  and {unlisted} more; `mailsave report` with --format csv lists them"
+            ));
+        }
+    }
+    lines
 }
 
 /// Shows a restore job's progress in the terminal.
@@ -383,7 +393,7 @@ impl RestoreEvents for Display<'_, '_> {
 }
 
 /// The reply for a restore job that was worked on in this terminal.
-fn restore_reply(outcome: &RestoreOutcome) -> Reply {
+pub(crate) fn restore_reply(outcome: &RestoreOutcome) -> Reply {
     let job = &outcome.job;
     let text = match (&outcome.report, &outcome.plan, &job.error_message) {
         (Some(report), _, _) => report_text(report),
@@ -600,7 +610,7 @@ pub fn resume(
 
 /// The exit of a migration: the restore's, unless the restore was clean
 /// and the backup had warnings worth reading.
-fn migration_exit(backup: Exit, restore: Exit) -> Exit {
+pub(crate) fn migration_exit(backup: Exit, restore: Exit) -> Exit {
     match (backup, restore) {
         (Exit::Warnings, Exit::Success) => Exit::Warnings,
         (_, restore) => restore,
@@ -610,16 +620,18 @@ fn migration_exit(backup: Exit, restore: Exit) -> Exit {
 /// `mailsave migrate`.
 pub fn migrate(world: &World<'_>, storage: &Storage, args: &MigrateArgs, output: &mut Output<'_>) -> Reply {
     if args.direct {
+        return crate::direct::migrate(world, storage, args, output);
+    }
+    if args.spool_size.is_some() || args.start_over {
         return Reply::needs_attention(
-            "Direct migration, without keeping an archive, is not built yet. Leave out --direct and give \
-             --archive <folder>.mailarc: the migration then goes through an archive, which you keep as a backup \
-             of the source.",
+            "--spool-size and --start-over belong to a direct migration. Add --direct, or leave them out.",
         );
     }
     let Some(archive) = &args.archive else {
         return Reply::needs_attention(
-            "A migration goes through an archive, and MailSave does not choose where to put your mail. Add \
-             --archive <folder>.mailarc, on a disk with room for the whole mailbox.",
+            "Say how the mail should travel. With --archive <folder>.mailarc the migration goes through an \
+             archive on a disk with room for the whole mailbox, and you keep it as a backup of the source. With \
+             --direct no archive is kept and little disk space is needed, and no backup results.",
         );
     };
     let (source, destination) = match (

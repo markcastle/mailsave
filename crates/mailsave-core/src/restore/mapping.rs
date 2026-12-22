@@ -102,6 +102,7 @@ pub struct DestinationLayout {
 /// One explicit rule: this archived folder goes to that destination name.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ExplicitMap {
     /// The archived folder's display name, in full.
     pub source: String,
@@ -204,6 +205,7 @@ pub struct FolderMapping {
 /// The kind of a mapping problem.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub enum ConflictKind {
     /// A part of the path contains the destination's delimiter.
     NameContainsDelimiter,
@@ -249,6 +251,7 @@ impl ConflictKind {
 /// explicit rule settles it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct MappingConflict {
     /// What kind of problem.
     pub kind: ConflictKind,

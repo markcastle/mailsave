@@ -6,7 +6,7 @@ import { Notice } from '../components/Notice'
 import { PageHeader } from '../components/PageHeader'
 import { Section } from '../components/Section'
 import { StateBadge } from './jobs/StateBadge'
-import { archiveName, whenText } from './jobs/jobText'
+import { jobRoute, whenText } from './jobs/jobText'
 
 interface DashboardProps {
   /** Go to the Accounts screen with the Add account form open. */
@@ -15,13 +15,26 @@ interface DashboardProps {
   onOpenAccounts(): void
   /** Go to the Accounts screen to choose the account to back up. */
   onBackUp(): void
+  /** Go to the Migrate screen. */
+  onMigrate(): void
+  /** Go to the Restore screen. */
+  onRestore(): void
   /** Go to the Jobs screen. */
   onOpenJobs(): void
 }
 
+interface ActionsProps {
+  onBackUp(): void
+  onMigrate(): void
+  onRestore(): void
+  /** How many accounts are saved: each action needs some. */
+  accounts: number
+}
+
 type Loaded<T> = { state: 'loading' } | { state: 'ready'; value: T } | { state: 'failed'; error: MailSaveError }
 
-function Actions({ onBackUp, canBackUp }: { onBackUp(): void; canBackUp: boolean }) {
+function Actions({ onBackUp, onMigrate, onRestore, accounts }: ActionsProps) {
+  const canBackUp = accounts > 0
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap gap-3">
@@ -33,20 +46,33 @@ function Actions({ onBackUp, canBackUp }: { onBackUp(): void; canBackUp: boolean
         >
           Back up
         </Button>
-        {['Migrate', 'Restore'].map((action) => (
-          <Button key={action} variant="primary" unavailable aria-describedby="actions-not-built">
-            {action}
-          </Button>
-        ))}
+        <Button
+          variant="primary"
+          unavailable={accounts < 2}
+          aria-describedby={accounts < 2 ? 'migrate-needs-accounts' : undefined}
+          onClick={onMigrate}
+        >
+          Migrate
+        </Button>
+        <Button
+          variant="primary"
+          unavailable={!canBackUp}
+          aria-describedby={canBackUp ? undefined : 'backup-needs-account'}
+          onClick={onRestore}
+        >
+          Restore
+        </Button>
       </div>
       {!canBackUp && (
         <p id="backup-needs-account" className="text-sm text-muted-fg">
-          Add an account first to back it up.
+          Add an account first: to back it up, or to restore an archive into it.
         </p>
       )}
-      <p id="actions-not-built" className="text-sm text-muted-fg">
-        Not built yet. Migrate and Restore arrive in a later version.
-      </p>
+      {accounts < 2 && (
+        <p id="migrate-needs-accounts" className="text-sm text-muted-fg">
+          A migration copies one account into another, so it needs two saved accounts.
+        </p>
+      )}
     </div>
   )
 }
@@ -74,10 +100,10 @@ function useLoad<T>(load: () => Promise<T>): Loaded<T> {
 /**
  * The first screen: the real account count and the latest jobs, a banner
  * for jobs that need the person, and Back up. With no accounts, a calm
- * empty state leads to adding one. Migrate and Restore are shown so people
- * can see what MailSave will do, but are marked unavailable with the reason.
+ * empty state leads to adding one. Back up, Migrate and Restore are always
+ * shown; one that needs more accounts than are saved says so.
  */
-export function Dashboard({ onAddAccount, onOpenAccounts, onBackUp, onOpenJobs }: DashboardProps) {
+export function Dashboard({ onAddAccount, onOpenAccounts, onBackUp, onMigrate, onRestore, onOpenJobs }: DashboardProps) {
   const api = useApi()
   const [loaders] = useState(() => ({ accounts: () => api.listAccounts(), jobs: () => api.listJobs() }))
   const loaded = useLoad<AccountSummary[]>(loaders.accounts)
@@ -121,7 +147,7 @@ export function Dashboard({ onAddAccount, onOpenAccounts, onBackUp, onOpenJobs }
                   Add account
                 </Button>
               </div>
-              <Actions onBackUp={onBackUp} canBackUp={false} />
+              <Actions onBackUp={onBackUp} onMigrate={onMigrate} onRestore={onRestore} accounts={0} />
             </div>
           }
         >
@@ -145,13 +171,13 @@ export function Dashboard({ onAddAccount, onOpenAccounts, onBackUp, onOpenJobs }
           </Section>
           <Section title="Recent jobs">
             {jobs.length === 0 ? (
-              <p className="text-sm text-fg">No backups yet.</p>
+              <p className="text-sm text-fg">No jobs yet.</p>
             ) : (
               <ul aria-label="Recent jobs" className="flex flex-col gap-2 text-sm">
                 {jobs.slice(0, 3).map((job) => (
                   <li key={job.id} className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-fg">
-                      {job.accountName} into {archiveName(job.archivePath)}.{' '}
+                      {jobRoute(job)}.{' '}
                       <span className="text-muted-fg">{whenText(job)}.</span>
                     </span>
                     <StateBadge state={job.state} />
@@ -163,7 +189,7 @@ export function Dashboard({ onAddAccount, onOpenAccounts, onBackUp, onOpenJobs }
               <Button onClick={onOpenJobs}>Open Jobs</Button>
             </div>
           </Section>
-          <Actions onBackUp={onBackUp} canBackUp />
+          <Actions onBackUp={onBackUp} onMigrate={onMigrate} onRestore={onRestore} accounts={accounts.length} />
         </div>
       )}
     </>

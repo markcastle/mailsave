@@ -2306,3 +2306,1037 @@ messagesChecked: number,
  * Messages the index refers to.
  */
 messagesTotal: number, };
+
+/**
+ * One explicit rule: this archived folder goes to that destination name.
+ */
+export type ExplicitMap = { 
+/**
+ * The archived folder's display name, in full.
+ */
+source: string, 
+/**
+ * The destination folder's name, in full, as the destination spells
+ * it (with the destination's delimiter).
+ */
+destination: string, };
+
+/**
+ * Where restored folders go and which mail is left out. The choices of
+ * spec 4.3 steps 3 and 5; the engine's defaults are all `false`, no root,
+ * no rules, and `useRoles` on.
+ */
+export type MappingForm = { 
+/**
+ * A new folder to put everything under, such as "Restored Mail".
+ * Empty or absent keeps the original names.
+ */
+root: string | null, 
+/**
+ * "This archived folder goes to that destination folder". A rule
+ * settles a mapping conflict and overrides everything else.
+ */
+rules: Array<ExplicitMap>, 
+/**
+ * Sent, Drafts, Trash and the like go to the destination's own folder
+ * of that role, whatever it is called there (IM-12).
+ */
+useRoles: boolean, 
+/**
+ * Restore the Trash folder too.
+ */
+includeTrash: boolean, 
+/**
+ * Restore the Junk folder too.
+ */
+includeJunk: boolean, 
+/**
+ * Restore messages that were marked as deleted too.
+ */
+includeDeleted: boolean, 
+/**
+ * Only mail that was still on the source at the last backup.
+ */
+onlyPresent: boolean, 
+/**
+ * Bring the flags of mail restored earlier up to date (FS-1).
+ */
+syncFlags: boolean, };
+
+/**
+ * What `plan_restore` takes.
+ */
+export type RestoreForm = { 
+/**
+ * The archive folder, as a full path.
+ */
+archivePath: string, 
+/**
+ * Which archived account, by its ID in the archive. Needed only when
+ * the archive holds several.
+ */
+archivedAccount: string | null, 
+/**
+ * The saved account to restore into.
+ */
+destinationAccountId: string, 
+/**
+ * The archived folders to restore, by name; `null` for all.
+ */
+folders: Array<string> | null, 
+/**
+ * Where they go.
+ */
+mapping: MappingForm, };
+
+/**
+ * The archived account a restore reads from. It is described by what the
+ * archive recorded; the source server is not contacted (journey 4.3).
+ */
+export type ArchivedSource = { 
+/**
+ * The account's ID at the time of the backup.
+ */
+id: string, 
+/**
+ * Its label.
+ */
+name: string, 
+/**
+ * Its server.
+ */
+host: string, 
+/**
+ * Its port.
+ */
+port: number, 
+/**
+ * Its user name.
+ */
+username: string, };
+
+/**
+ * What the person chose (PL-1, PL-5).
+ */
+export type RestorePolicies = { 
+/**
+ * The folders asked for by name. Empty means every archived folder,
+ * minus Trash and Junk unless included below.
+ */
+folders: Array<string>, 
+/**
+ * Restore the Trash folder too.
+ */
+includeTrash: boolean, 
+/**
+ * Restore the Junk folder too.
+ */
+includeJunk: boolean, 
+/**
+ * Restore messages that were marked `\Deleted` when backed up. The
+ * mark itself is never set at a destination (IM-10).
+ */
+includeDeleted: boolean, 
+/**
+ * Restore only messages that were still on the source at the last
+ * backup. By default every preserved message is restored.
+ */
+onlyPresent: boolean, 
+/**
+ * Put everything under this new top-level folder.
+ */
+root: string | null, 
+/**
+ * Explicit folder rules, as given.
+ */
+map: Array<ExplicitMap>, 
+/**
+ * Whether folder roles pre-fill the mapping (IM-12).
+ */
+useRoles: boolean, 
+/**
+ * Flag sync (FS-1): on a rerun, bring the flags of messages MailSave
+ * itself added in line with the archive's. Never touches a message
+ * that was already there, one whose flags somebody changed at the
+ * destination, or `\\Deleted`. A plan stored before this existed
+ * reads as "off".
+ */
+syncFlags: boolean, };
+
+/**
+ * One archived folder and where it goes.
+ */
+export type PlannedRestoreFolder = { 
+/**
+ * The archived folder's exact name, in hex.
+ */
+sourceWireNameHex: string, 
+/**
+ * Its name for people.
+ */
+sourceDisplayName: string, 
+/**
+ * The archive's own UIDVALIDITY for the folder.
+ */
+sourceUidValidity: number, 
+/**
+ * The highest archive UID at planning time: the captured inventory.
+ */
+sourceHighestUid: number, 
+/**
+ * The destination folder's exact name, in hex.
+ */
+destinationWireNameHex: string, 
+/**
+ * Its name for people.
+ */
+destinationDisplayName: string, 
+/**
+ * Whether the destination folder exists already. If not, it is
+ * created when the plan is run, never before.
+ */
+destinationExists: boolean, 
+/**
+ * How the destination was chosen: `explicit`, `role`, `name` and so
+ * on.
+ */
+mappedBy: string, 
+/**
+ * The destination folder's UIDVALIDITY when the plan was made.
+ */
+destinationEpoch: number | null, 
+/**
+ * Messages in the destination folder when the plan was made.
+ */
+destinationMessages: number, 
+/**
+ * Archived messages in scope.
+ */
+messages: number, 
+/**
+ * Their bytes.
+ */
+bytes: number, 
+/**
+ * Of those, the ones an earlier restore already put there, as far as
+ * MailSave's own record goes.
+ */
+alreadyRestored: number, 
+/**
+ * Left out because they were marked `\Deleted` when backed up.
+ */
+skippedDeleted: number, 
+/**
+ * Left out because they were gone from the source at the last backup
+ * and only present ones were asked for.
+ */
+skippedNotPresent: number, 
+/**
+ * In scope but larger than the destination accepts.
+ */
+overLimit: number, 
+/**
+ * Restored earlier by MailSave and no longer in the destination
+ * folder: they are copied again (MT-7).
+ */
+toCopyAgain: number, 
+/**
+ * Added earlier by MailSave, with other flags in the archive now
+ * than MailSave set: candidates for flag sync, if it is on (FS-1).
+ * Those whose flags were changed at the destination are skipped when
+ * the plan is run, so this is an upper limit.
+ */
+flagsToSync: number, };
+
+/**
+ * An archived folder that is not restored, and why.
+ */
+export type UnselectedFolder = { 
+/**
+ * Its name for people.
+ */
+displayName: string, 
+/**
+ * `trash`, `junk`, `all_mail` or `not_selected`.
+ */
+reason: string, 
+/**
+ * How many messages it holds.
+ */
+messages: number, };
+
+/**
+ * The kind of a mapping problem.
+ */
+export type ConflictKind = "name_contains_delimiter" | "hierarchy_not_representable" | "two_into_one" | "look_alike" | "destination_not_selectable" | "parent_cannot_hold_folders" | "name_not_readable" | "invalid_name" | "unknown_source";
+
+/**
+ * A mapping the rules cannot make safely. The plan does not run until an
+ * explicit rule settles it.
+ */
+export type MappingConflict = { 
+/**
+ * What kind of problem.
+ */
+kind: ConflictKind, 
+/**
+ * The archived folders concerned, by display name.
+ */
+folders: Array<string>, 
+/**
+ * What is wrong and what to do, as sentences.
+ */
+message: string, };
+
+/**
+ * The plan's totals. All of them are estimates.
+ */
+export type RestoreEstimate = { 
+/**
+ * Always true: see the module notes.
+ */
+isEstimate: boolean, 
+/**
+ * Archived messages in scope.
+ */
+messagesInScope: number, 
+/**
+ * Their bytes.
+ */
+bytesInScope: number, 
+/**
+ * Already restored by an earlier run, by MailSave's record.
+ */
+alreadyRestored: number, 
+/**
+ * The most that can be added: in scope minus already restored.
+ * Messages found at the destination by content reduce it further.
+ */
+messagesToAddAtMost: number, 
+/**
+ * Messages already in the destination folders that are used.
+ */
+destinationMessages: number, 
+/**
+ * Destination folders that will be created.
+ */
+foldersToCreate: number, 
+/**
+ * In-scope messages over the destination's size limit.
+ */
+overLimit: number, 
+/**
+ * Restored earlier and gone from the destination since: copied again.
+ */
+toCopyAgain: number, 
+/**
+ * Messages whose flags a flag sync would look at (an upper limit).
+ */
+flagsToSync: number, };
+
+/**
+ * Something the person should know before running the plan.
+ */
+export type RestoreWarning = { 
+/**
+ * A stable identifier.
+ */
+code: string, 
+/**
+ * The warning, as a sentence.
+ */
+message: string, };
+
+/**
+ * The plan of one restore.
+ */
+export type RestorePlan = { 
+/**
+ * [`RESTORE_PLAN_VERSION`].
+ */
+planVersion: number, 
+/**
+ * The plan's own ID.
+ */
+planId: string, 
+/**
+ * When it was made, RFC 3339.
+ */
+createdAt: string, 
+/**
+ * Where the archive is.
+ */
+archivePath: string, 
+/**
+ * The archive's ID. A run refuses another archive at the same path.
+ */
+archiveId: string, 
+/**
+ * The archived account that is restored.
+ */
+source: ArchivedSource, 
+/**
+ * The destination account, without secrets.
+ */
+destination: AccountSnapshot, 
+/**
+ * The security of the connection the plan was made over (SEC-5).
+ */
+security: SecurityUsed, 
+/**
+ * The destination's capabilities, upper case.
+ */
+capabilities: Array<string>, 
+/**
+ * The destination's hierarchy delimiter.
+ */
+destinationDelimiter: string | null, 
+/**
+ * What the person chose.
+ */
+policies: RestorePolicies, 
+/**
+ * The largest message the destination says it accepts
+ * (`APPENDLIMIT`), if it says.
+ */
+appendLimit: number | null, 
+/**
+ * The largest message MailSave handles in memory.
+ */
+maxMessageBytes: number, 
+/**
+ * What "verified" will mean at this destination, in words (VF-2).
+ */
+verificationTarget: string, 
+/**
+ * The folders, in the order they are restored.
+ */
+folders: Array<PlannedRestoreFolder>, 
+/**
+ * Archived folders that are not restored.
+ */
+unselectedFolders: Array<UnselectedFolder>, 
+/**
+ * Mappings that need an explicit decision. A plan with any does not
+ * run (acceptance test A24).
+ */
+conflicts: Array<MappingConflict>, 
+/**
+ * The totals.
+ */
+estimate: RestoreEstimate, 
+/**
+ * Things to know.
+ */
+warnings: Array<RestoreWarning>, };
+
+/**
+ * What `plan_restore` returns. A destination that cannot be reached is a
+ * result, not an error, as for a backup's plan.
+ */
+export type RestorePlanOutcome = { "outcome": "planned", 
+/**
+ * The plan: every folder's destination, the counts, the conflicts
+ * that need a decision and the warnings.
+ */
+plan: RestorePlan, 
+/**
+ * What planning sent to the destination: reading commands only.
+ */
+commands: CommandReport, } | { "outcome": "failed", 
+/**
+ * What went wrong and what to do.
+ */
+failure: PlanFailure, };
+
+/**
+ * What happened to the messages of a folder, or of the whole run.
+ */
+export type RestoreCounts = { 
+/**
+ * Archived messages in scope.
+ */
+inScope: number, 
+/**
+ * Added to the destination by this run.
+ */
+added: number, 
+/**
+ * Bytes of the added messages.
+ */
+bytesAdded: number, 
+/**
+ * Already put there by an earlier run and still there.
+ */
+alreadyRestored: number, 
+/**
+ * Found at the destination by content, left as they are.
+ */
+matchedExisting: number, 
+/**
+ * Of the matched ones, those whose flags or date differ from the
+ * archive's. Reported, never changed.
+ */
+matchedWithDifferentMetadata: number, 
+/**
+ * Left out: marked `\Deleted` when backed up.
+ */
+skippedDeleted: number, 
+/**
+ * Left out: gone from the source at the last backup.
+ */
+skippedNotPresent: number, 
+/**
+ * Not restored. Each is listed in the report.
+ */
+failed: number, 
+/**
+ * Sent, with an outcome nobody knows. Never retried blindly.
+ */
+unresolved: number, 
+/**
+ * Added and fetched back with the same bytes (V4).
+ */
+verifiedExact: number, 
+/**
+ * Added and fetched back equivalent by signature (V3).
+ */
+verifiedEquivalent: number, 
+/**
+ * Added and seen with the expected date and flags only (V2).
+ */
+verifiedMetadata: number, 
+/**
+ * Added, and nothing beyond the server's OK is known (V1).
+ */
+acknowledgedOnly: number, 
+/**
+ * Added, but the flags or the date came back different.
+ */
+metadataNotPreserved: number, 
+/**
+ * Found at the destination after an upload whose answer never
+ * arrived, and taken as that upload instead of being sent again
+ * (9.5 step 5). Their origin is not certain, so they are treated
+ * like mail that was already there.
+ */
+adopted: number, 
+/**
+ * Accepted by an earlier run that was stopped before it could check
+ * them, and checked by this one.
+ */
+verifiedLater: number, 
+/**
+ * Flag sync: messages MailSave added whose flags it changed to
+ * follow the archive's.
+ */
+flagsUpdated: number, 
+/**
+ * Flag sync: messages left alone because their flags were changed at
+ * the destination by somebody else (FS-2).
+ */
+flagsChangedElsewhere: number, 
+/**
+ * Flag sync: messages that did not keep every flag that was set.
+ */
+flagsNotKept: number, 
+/**
+ * Flag sync: changes the destination refused.
+ */
+flagsRefused: number, };
+
+/**
+ * A snapshot of a running restore, for a progress display (RL-8).
+ */
+export type RestoreProgress = { 
+/**
+ * The job.
+ */
+jobId: string, 
+/**
+ * Goes up with every snapshot; drop late ones by it.
+ */
+revision: number, 
+/**
+ * `connecting`, `copying` or `finishing`.
+ */
+phase: string, 
+/**
+ * Folders in the plan.
+ */
+foldersTotal: number, 
+/**
+ * Folders finished.
+ */
+foldersDone: number, 
+/**
+ * The folder in hand, by its archived name.
+ */
+currentFolder: string | null, 
+/**
+ * What happened so far.
+ */
+counts: RestoreCounts, 
+/**
+ * Messages in scope by the plan's estimate.
+ */
+messagesExpected: number, 
+/**
+ * Bytes in scope by the plan's estimate.
+ */
+bytesExpected: number, 
+/**
+ * Always true: the totals come from the plan (PL-3).
+ */
+totalsAreEstimates: boolean, 
+/**
+ * Upload speed over the last seconds, once it can be measured.
+ */
+bytesPerSecond: number | null, 
+/**
+ * Seconds since the run started.
+ */
+secondsElapsed: number, };
+
+/**
+ * The payload of [`RESTORE_PROGRESS_EVENT`]: a snapshot of a running
+ * restore. Real counts; the totals come from the plan and say so (UI-1).
+ */
+export type RestoreProgressEvent = { 
+/**
+ * Increasing across every job event of this process.
+ */
+revision: number, 
+/**
+ * The snapshot. It names its job.
+ */
+progress: RestoreProgress, };
+
+/**
+ * One folder of the run.
+ */
+export type RestoreFolderReport = { 
+/**
+ * The archived folder.
+ */
+sourceDisplayName: string, 
+/**
+ * The destination folder.
+ */
+destinationDisplayName: string, 
+/**
+ * The destination folder's exact name, in hex.
+ */
+destinationWireNameHex: string, 
+/**
+ * `completed`, `failed`, `stopped` or `not_reached`.
+ */
+state: string, 
+/**
+ * Whether this run created the destination folder.
+ */
+created: boolean, 
+/**
+ * The destination folder's UIDVALIDITY during the run.
+ */
+destinationEpoch: number | null, 
+/**
+ * What happened to its messages.
+ */
+counts: RestoreCounts, 
+/**
+ * Why the folder failed or stopped, if it did.
+ */
+error: string | null, };
+
+/**
+ * One message that needs a person's eye.
+ */
+export type RestoreNote = { 
+/**
+ * The archived folder.
+ */
+folder: string, 
+/**
+ * The message's UID in the archive.
+ */
+archiveUid: number, 
+/**
+ * The hash of its bytes.
+ */
+objectHash: string, 
+/**
+ * A stable identifier of what happened.
+ */
+code: string, 
+/**
+ * What happened, as a sentence.
+ */
+reason: string, };
+
+/**
+ * The commands the run sent to the destination.
+ */
+export type DestinationCommands = { 
+/**
+ * Each command name with how often it was sent. Names only.
+ */
+sent: Array<CommandSent>, 
+/**
+ * True if nothing but reading, `CREATE` and `APPEND` was sent, and,
+ * only in a run that was asked to sync flags, `SELECT` and
+ * `UID STORE` adding or removing flags of messages MailSave added.
+ * Nothing was deleted or expunged, and no message MailSave did not
+ * add was changed.
+ */
+withinDestinationRule: boolean, 
+/**
+ * Commands that broke the rule. Empty unless MailSave has a bug.
+ */
+violations: Array<string>, };
+
+/**
+ * What the verification of the run amounts to.
+ */
+export type RestoreVerification = { 
+/**
+ * The version of the equivalence signature used for V3.
+ */
+signatureVersion: number, 
+/**
+ * Whether the destination kept the bytes of the messages that were
+ * checked: `yes`, `no`, `mostly` (some came back changed, VF-6) or
+ * `unknown` when nothing was fetched back.
+ */
+bytePreserving: string, 
+/**
+ * The level every added message reached at least, as a word:
+ * `exact`, `equivalent`, `metadata`, `acknowledged` or `none` when
+ * nothing was added.
+ */
+lowestLevel: string, 
+/**
+ * True only under the conditions of VF-5 (see the module notes).
+ */
+fullyVerified: boolean, 
+/**
+ * The verdict, as a sentence for the person.
+ */
+summary: string, };
+
+/**
+ * The report of one restore run.
+ */
+export type RestoreReport = { 
+/**
+ * [`RESTORE_REPORT_VERSION`].
+ */
+reportVersion: number, 
+/**
+ * Always `restore`, so a reader can tell the report kinds apart.
+ */
+kind: string, 
+/**
+ * The job.
+ */
+jobId: string, 
+/**
+ * `completed`, `completed_with_warnings`, `paused`, `cancelled`,
+ * `failed` or `needs_attention`.
+ */
+outcome: string, 
+/**
+ * Where the archive is.
+ */
+archivePath: string, 
+/**
+ * The archive's ID.
+ */
+archiveId: string, 
+/**
+ * The archived account that was restored.
+ */
+source: ArchivedSource, 
+/**
+ * The destination account.
+ */
+destination: AccountSnapshot, 
+/**
+ * When the run started, RFC 3339.
+ */
+startedAt: string, 
+/**
+ * When it ended.
+ */
+finishedAt: string, 
+/**
+ * How long it took.
+ */
+secondsElapsed: number, 
+/**
+ * The security of the last connection (SEC-5).
+ */
+security: SecurityUsed | null, 
+/**
+ * True if the connection does not protect the password well.
+ */
+weakSecurity: boolean, 
+/**
+ * The totals over all folders.
+ */
+totals: RestoreCounts, 
+/**
+ * The folders, in plan order.
+ */
+folders: Array<RestoreFolderReport>, 
+/**
+ * Messages that were not restored, up to [`MAX_LISTED`].
+ */
+failures: Array<RestoreNote>, 
+/**
+ * How many more failed than are listed.
+ */
+failuresNotListed: number, 
+/**
+ * Messages whose outcome is unknown, up to [`MAX_LISTED`].
+ */
+unresolved: Array<RestoreNote>, 
+/**
+ * How many more are unresolved than are listed.
+ */
+unresolvedNotListed: number, 
+/**
+ * Server oddities met.
+ */
+quirks: Array<QuirkSeen>, 
+/**
+ * The commands sent to the destination.
+ */
+commands: DestinationCommands, 
+/**
+ * Connections, retries and throttling.
+ */
+connection: ConnectionStats, 
+/**
+ * What the verification amounts to.
+ */
+verification: RestoreVerification, 
+/**
+ * Things to know.
+ */
+warnings: Array<string>, 
+/**
+ * Why the run ended early, if it did.
+ */
+error: ReportError | null, };
+
+/**
+ * How the mail travels in a migration (spec 4.4 step 2).
+ */
+export type MigrationRoute = { "mode": "viaArchive", 
+/**
+ * The archive: a new one, or one from an earlier pass.
+ */
+archive: ArchiveChoice, } | { "mode": "direct", 
+/**
+ * Forget what earlier direct migrations between these two accounts
+ * fetched, and look at every message again.
+ */
+startOver: boolean, };
+
+/**
+ * What `plan_migration` and `run_migration` take.
+ */
+export type MigrationForm = { 
+/**
+ * The saved account to copy from.
+ */
+sourceAccountId: string, 
+/**
+ * The saved account to copy into.
+ */
+destinationAccountId: string, 
+/**
+ * How the mail travels.
+ */
+route: MigrationRoute, 
+/**
+ * The source folders to migrate, by name; `null` for all.
+ */
+folders: Array<string> | null, 
+/**
+ * Where they go.
+ */
+mapping: MappingForm, };
+
+/**
+ * Which of the two servers a result is about.
+ */
+export type Side = "source" | "destination";
+
+/**
+ * What `plan_migration` returns.
+ */
+export type MigrationPlanOutcome = { "outcome": "planned", 
+/**
+ * What would be fetched from the source.
+ */
+source: PlanSummary, 
+/**
+ * What planning sent to the source: reading commands only.
+ */
+commands: CommandReport, 
+/**
+ * Where each folder would go, when it can be known already: the
+ * migration goes through an archive that exists and holds this
+ * source. Otherwise `null`: the mapping is worked out from the
+ * mail once it is fetched, and a conflict stops the migration
+ * before anything is added.
+ */
+destination: RestorePlan | null, 
+/**
+ * For a direct migration, the most that is kept on this computer
+ * at a time.
+ */
+spoolBytes: number | null, } | { "outcome": "failed", 
+/**
+ * Which one.
+ */
+side: Side, 
+/**
+ * What went wrong and what to do.
+ */
+failure: PlanFailure, };
+
+/**
+ * The part of a migration that is in hand.
+ */
+export type MigrationStep = { "step": "backingUp" } | { "step": "restoring" } | { "step": "deliveringLeftover" } | { "step": "fetching", 
+/**
+ * The round, from 1.
+ */
+round: number, 
+/**
+ * The most this round stores on this computer.
+ */
+budgetBytes: number, } | { "step": "delivering", 
+/**
+ * The round, from 1.
+ */
+round: number, } | { "step": "removed", 
+/**
+ * Message files removed.
+ */
+messages: number, 
+/**
+ * Their size.
+ */
+bytes: number, 
+/**
+ * Message files kept because they are not safely delivered yet.
+ */
+keptMessages: number, };
+
+/**
+ * The payload of [`MIGRATION_STEP_EVENT`]. A hint: the jobs and what
+ * `run_migration` returns are the truth.
+ */
+export type MigrationStepEvent = { 
+/**
+ * The ID the window gave `run_migration`.
+ */
+operationId: string, 
+/**
+ * Increasing across every event of this process.
+ */
+revision: number, 
+/**
+ * The part in hand.
+ */
+step: MigrationStep, 
+/**
+ * The job doing this part, once it exists: the event is sent again
+ * with it. Open that job to follow, pause or cancel the migration.
+ */
+jobId: string | null, };
+
+/**
+ * How a migration ended.
+ */
+export type MigrationEnd = "completed" | "completed_with_warnings" | "stopped_at_source" | "stopped_at_destination" | "no_room";
+
+/**
+ * The figures of a direct migration.
+ */
+export type DirectSummary = { 
+/**
+ * Rounds of fetch and deliver.
+ */
+rounds: number, 
+/**
+ * Messages fetched from the source by this run.
+ */
+fetchedMessages: number, 
+/**
+ * Their size.
+ */
+fetchedBytes: number, 
+/**
+ * What happened at the destination, over all rounds.
+ */
+delivered: RestoreCounts, 
+/**
+ * Message files removed from this computer after safe delivery.
+ */
+removedMessages: number, 
+/**
+ * Message files still on this computer, because they are not safely
+ * delivered. The next run delivers them first.
+ */
+keptMessages: number, 
+/**
+ * Their size.
+ */
+keptBytes: number, 
+/**
+ * Free disk space when a round had no room, else `null`.
+ */
+freeBytes: number | null, 
+/**
+ * What a round needed when it had no room, else `null`.
+ */
+neededBytes: number | null, 
+/**
+ * Anything sent to the destination that the destination rule does not
+ * allow. Always empty; listed so that it would be seen.
+ */
+violations: Array<string>, };
+
+/**
+ * What `run_migration` returns.
+ */
+export type MigrationOutcome = { 
+/**
+ * How it ended.
+ */
+end: MigrationEnd, 
+/**
+ * Why it stopped, in the engine's words, if it did not complete.
+ */
+reason: string | null, 
+/**
+ * The (last) job that read the source.
+ */
+backupJob: JobSummary | null, 
+/**
+ * The (last) job that wrote to the destination.
+ */
+restoreJob: JobSummary | null, 
+/**
+ * The archive that is kept, for a migration via an archive.
+ */
+archivePath: string | null, 
+/**
+ * The figures of a direct migration.
+ */
+direct: DirectSummary | null, };

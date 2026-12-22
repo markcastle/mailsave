@@ -2,7 +2,18 @@ import { describe, expect, it, vi } from 'vitest'
 import { fakeTransport, shellError } from '../test/fakeTransport'
 import { backup } from '../test/backupFixtures'
 import { engine } from '../test/engineFixtures'
-import { createApi, INVENTORY_PROGRESS, JOB_FINISHED, JOB_PROGRESS, JOB_STATE, UPDATE_AVAILABLE, VERIFY_PROGRESS } from './client'
+import { transfer } from '../test/transferFixtures'
+import {
+  createApi,
+  INVENTORY_PROGRESS,
+  JOB_FINISHED,
+  JOB_PROGRESS,
+  JOB_STATE,
+  MIGRATION_STEP,
+  RESTORE_PROGRESS,
+  UPDATE_AVAILABLE,
+  VERIFY_PROGRESS,
+} from './client'
 import { MailSaveError, describeError, toMailSaveError } from './errors'
 import type { InventoryProgressEvent, UpdateAvailableEvent } from './types'
 
@@ -285,5 +296,63 @@ describe('createApi: backups, jobs and archives', () => {
     ]) {
       expect(toMailSaveError(error).code).toBe(error.code)
     }
+  })
+})
+
+describe('createApi: restore and migration', () => {
+  it('calls the restore and migration commands by their exact names with camelCase arguments', async () => {
+    const commands = ['plan_restore', 'start_restore', 'get_restore_report', 'plan_migration', 'run_migration']
+    const fake = fakeTransport(Object.fromEntries(commands.map((command) => [command, () => ({})])))
+    const api = createApi(fake.transport)
+    const mapping = {
+      root: null,
+      rules: [],
+      useRoles: true,
+      includeTrash: false,
+      includeJunk: false,
+      includeDeleted: false,
+      onlyPresent: false,
+      syncFlags: false,
+    }
+    const restore = { archivePath: '/a.mailarc', archivedAccount: null, destinationAccountId: 'a-2', folders: null, mapping }
+    const migration = {
+      sourceAccountId: 'a-1',
+      destinationAccountId: 'a-2',
+      route: { mode: 'direct' as const, startOver: false },
+      folders: ['INBOX'],
+      mapping,
+    }
+    await api.planRestore(restore)
+    await api.startRestore('p-1')
+    await api.getRestoreReport('j-1')
+    await api.planMigration(migration)
+    await api.runMigration(migration, 'migration-1')
+    expect(fake.calls).toEqual([
+      { command: 'plan_restore', args: { form: restore } },
+      { command: 'start_restore', args: { planId: 'p-1' } },
+      { command: 'get_restore_report', args: { jobId: 'j-1' } },
+      { command: 'plan_migration', args: { form: migration } },
+      { command: 'run_migration', args: { form: migration, operationId: 'migration-1' } },
+    ])
+  })
+
+  it('passes on restore progress and migration steps that match the contract and drops the rest', async () => {
+    const fake = fakeTransport()
+    const api = createApi(fake.transport)
+    const progress = vi.fn<(event: unknown) => void>()
+    const step = vi.fn<(event: unknown) => void>()
+    const stops = [await api.onRestoreProgress(progress), await api.onMigrationStep(step)]
+    for (const bad of [null, 'x', { revision: 1 }, { revision: 1, progress: { jobId: 'x', revision: 1, phase: 'copying' } }]) {
+      fake.emit(RESTORE_PROGRESS, bad)
+      fake.emit(MIGRATION_STEP, bad)
+    }
+    fake.emit(MIGRATION_STEP, { ...transfer.eventMigrationStep, step: 'delivering' })
+    fake.emit(MIGRATION_STEP, { ...transfer.eventMigrationStep, operationId: 7 })
+    fake.emit(RESTORE_PROGRESS, transfer.eventRestoreProgress)
+    fake.emit(MIGRATION_STEP, transfer.eventMigrationStep)
+    expect(progress.mock.calls).toEqual([[transfer.eventRestoreProgress]])
+    expect(step.mock.calls).toEqual([[transfer.eventMigrationStep]])
+    stops.forEach((stop) => stop())
+    expect(fake.listening(RESTORE_PROGRESS) + fake.listening(MIGRATION_STEP)).toBe(0)
   })
 })

@@ -12,6 +12,12 @@
 //!
 //! A request can only get stronger: a pause can become a cancel, never the
 //! other way round.
+//!
+//! A signal can have a *child* ([`StopSignal::child`]). The child sees
+//! everything asked of its parent, and can be asked more on its own without
+//! the parent hearing of it. A direct migration uses this: it pauses each
+//! fetching round when the spool is full, and that must not look like the
+//! person pressing Pause.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
@@ -38,6 +44,8 @@ struct Inner {
     level: AtomicU8,
     now: AtomicBool,
     wake: Notify,
+    /// The signal this one also listens to, if it is a child.
+    parent: Option<StopSignal>,
 }
 
 /// A request to stop, shared by cloning.
@@ -49,6 +57,16 @@ impl StopSignal {
     #[must_use]
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// A signal that also hears every request made of this one. A request
+    /// made of the child stays with the child.
+    #[must_use]
+    pub fn child(&self) -> Self {
+        Self(Arc::new(Inner {
+            parent: Some(self.clone()),
+            ..Inner::default()
+        }))
     }
 
     /// Asks for a pause at the next safe boundary (between two messages).
@@ -72,27 +90,47 @@ impl StopSignal {
     /// What has been asked for so far.
     #[must_use]
     pub fn requested(&self) -> StopRequest {
-        match self.0.level.load(Ordering::SeqCst) {
+        let own = match self.0.level.load(Ordering::SeqCst) {
             NONE => StopRequest::None,
             PAUSE => StopRequest::Pause,
             _ => StopRequest::Cancel,
+        };
+        match &self.0.parent {
+            Some(parent) => own.max(parent.requested()),
+            None => own,
         }
     }
 
     /// True once [`StopSignal::stop_now`] was called.
     #[must_use]
     pub fn is_stop_now(&self) -> bool {
-        self.0.now.load(Ordering::SeqCst)
+        self.0.now.load(Ordering::SeqCst) || self.0.parent.as_ref().is_some_and(StopSignal::is_stop_now)
     }
 
     /// Completes when [`StopSignal::stop_now`] is called; at once if it
     /// already was.
     pub async fn stopped_now(&self) {
+        match &self.0.parent {
+            // Boxed because a child waits on its parent, which may itself
+            // be a child.
+            Some(parent) => {
+                let parent = Box::pin(parent.stopped_now());
+                tokio::select! {
+                    () = self.own_stop_now() => {}
+                    () = parent => {}
+                }
+            }
+            None => self.own_stop_now().await,
+        }
+    }
+
+    /// Completes when `stop_now` is called on this very signal.
+    async fn own_stop_now(&self) {
         loop {
             // Register for the wake-up before looking at the flag, so a
             // call between the two is not missed.
             let woken = self.0.wake.notified();
-            if self.is_stop_now() {
+            if self.0.now.load(Ordering::SeqCst) {
                 return;
             }
             woken.await;
@@ -103,6 +141,44 @@ impl StopSignal {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn a_child_hears_its_parent_and_keeps_its_own_requests_to_itself() {
+        let parent = StopSignal::new();
+        let child = parent.child();
+        child.request_pause();
+        assert_eq!(child.requested(), StopRequest::Pause);
+        assert_eq!(
+            parent.requested(),
+            StopRequest::None,
+            "the parent never hears the child"
+        );
+        parent.request_cancel();
+        assert_eq!(child.requested(), StopRequest::Cancel, "the stronger of the two");
+
+        // A stop-now of the parent wakes a waiter on the child, and one on
+        // a child of the child.
+        let parent = StopSignal::new();
+        let child = parent.child();
+        let grandchild = child.child();
+        let waiter = tokio::spawn({
+            let grandchild = grandchild.clone();
+            async move { grandchild.stopped_now().await }
+        });
+        tokio::task::yield_now().await;
+        assert!(!waiter.is_finished());
+        parent.stop_now();
+        waiter.await.unwrap();
+        assert!(child.is_stop_now() && grandchild.is_stop_now());
+
+        // A stop-now of the child stays with the child.
+        let parent = StopSignal::new();
+        let child = parent.child();
+        child.stop_now();
+        child.stopped_now().await;
+        assert!(child.is_stop_now());
+        assert!(!parent.is_stop_now());
+    }
 
     #[test]
     fn a_request_only_gets_stronger() {

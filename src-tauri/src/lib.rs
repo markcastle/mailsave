@@ -34,6 +34,7 @@ pub mod error;
 pub mod runner;
 pub mod settings;
 pub mod state;
+pub mod transfer;
 pub mod update;
 pub mod work;
 
@@ -115,6 +116,11 @@ pub fn run() {
             commands::list_archives,
             commands::inspect_archive,
             commands::verify_archive,
+            commands::plan_restore,
+            commands::start_restore,
+            commands::get_restore_report,
+            commands::plan_migration,
+            commands::run_migration,
         ])
         .run(tauri::generate_context!());
     if let Err(error) = result {

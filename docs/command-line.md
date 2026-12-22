@@ -614,7 +614,7 @@ mailsave migrate "Old" "New" --archive ~/Mail/Old.mailarc
 
 A migration is a backup of the source into the archive, then a restore of that archive into the destination. The source is only read. The archive is kept: it is your backup of the source, and it is why a migration that stops half way loses nothing.
 
-`--archive` is required. MailSave does not choose a place for a copy of your whole mailbox; put it on a disk with room for it. Migrating without an archive (`--direct`) is not built yet.
+Say how the mail should travel: `--archive` as here, or `--direct` ([without an archive](#migrating-without-an-archive)). MailSave does not choose a place for a copy of your whole mailbox; put the archive on a disk with room for it.
 
 Passwords: at the keyboard you are asked for each. With `--password-stdin`, the source's password is the first line of standard input and the destination's the second.
 
@@ -685,6 +685,68 @@ At the destination MailSave only read, created folders, added messages and chang
 How MailSave knows that "somebody changed them": it remembers the flags each message had at the destination when it last looked. If they are different now, it did not do that, so it keeps its hands off. A server that cannot store a label (a keyword) is not mistaken for a person: the report then says the message "did not keep all the flags" and the run ends with warnings.
 
 The source is still only read. Flag sync writes to the destination, never to the source.
+
+## Migrating without an archive
+
+```sh
+mailsave migrate "Old" "New" --direct
+```
+
+A direct migration keeps no archive. Use it when you have no disk with room for the whole mailbox, or do not want a copy of it on this computer. **No backup results**; if you want one, migrate through an archive instead.
+
+The mail travels in rounds through a small temporary store under MailSave's own data folder:
+
+```mermaid
+flowchart LR
+    S[(Old account)] -- "1. fetch until the<br/>store is full" --> P[/Temporary store<br/>2 GB at most/]
+    P -- "2. deliver and<br/>check each message" --> D[(New account)]
+    D -. "3. safely there?<br/>remove it here" .-> P
+    P -- "4. next round" --> S
+```
+
+Everything else is as in a migration via archive, because the same two jobs do the work: the source is only read, nothing at the destination is deleted or changed, every added message is fetched back and compared, mail that is already there is found by its content and not added twice, and a rerun copies new mail and keeps flags current.
+
+This run moved the same synthetic mailbox of 1,023 messages between two accounts on a local test server, through a store of 2 MB:
+
+```text
+Migrating "Nina" into "Peggy" directly. No archive is kept, so no backup results.
+Round 1: fetching from the source, up to 2.0 MB at a time.
+The source has 1023 messages to fetch, about 10.1 MB, in 12 folders.
+...
+Round 1: delivering to the destination.
+...
+Delivered and removed from this computer: 951 messages (2.0 MB).
+Round 2: fetching from the source, up to 2.0 MB at a time.
+...
+Delivered and removed from this computer: 2 messages (1.0 MB).
+The direct migration completed.
+From "Nina" into "Peggy", in 4 rounds.
+1023 messages in scope: 1023 added (10.1 MB), 0 already migrated earlier, 0 found already there and left as they are, 0 not migrated, 0 with an unknown outcome.
+Of the added messages, 1023 were fetched back and are exactly the same, 0 are equivalent, 0 were checked by date and flags only and 0 are only acknowledged by the server.
+The source was only read. At the destination MailSave only read, created folders, added messages and, where flag sync applies, changed flags of messages it had added itself. Nothing was deleted anywhere.
+Nothing of the mail is left on this computer.
+No archive was kept, so this migration is not a backup. MailSave changed no DNS or MX record; mail that arrives at the source later is copied by running this command again.
+```
+
+| Option | What it does |
+|---|---|
+| `--spool-size 500M` | The most mail held on this computer at once (default 2G). One message larger than this still passes: a round ends after the message that crosses the line |
+| `--start-over` | Forget what earlier direct migrations between these two accounts fetched and look at everything again |
+| `--dry-run` | Read the source and say how much there is. Nothing is created or added |
+
+The options of `mailsave restore` that choose folders and where they go (`--folder`, `--map`, `--root`, `--include-trash` and so on) work here too.
+
+What can happen, and what MailSave does:
+
+| What happens | What MailSave does |
+|---|---|
+| You press Ctrl-C, the connection is lost, or the computer goes off | Run the same command again. Mail that was fetched and not delivered is still in the store and goes first. Nothing is fetched or added twice |
+| The new mailbox is full | The migration stops and says so. No further round is fetched. Make room and run the command again |
+| The new server refuses one message | The others go through. The refused message is named in the summary, stays in the store, and is tried again by every later run |
+| This computer's disk is nearly full | Each round takes only what is free beyond a reserve of 256 MB. With less than one message's worth, the migration stops and says how much it needs |
+| A migrated message is deleted in the new account later | A plain rerun cannot send it again, because no copy was kept, and says so. `--start-over` fetches everything again, finds what is there by content and adds only what is missing |
+
+Each round is an ordinary backup job and an ordinary restore job, so `mailsave jobs list` shows them all and `mailsave report <job>` has the details of each. The summary the command prints adds them up.
 
 ## The other account commands
 

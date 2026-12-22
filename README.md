@@ -10,7 +10,7 @@
 
 MailSave is a free, open-source desktop tool that backs up, restores and migrates email over IMAP. It runs on your own computer. There is no account to create, no subscription and no telemetry.
 
-> 🚧 **MailSave is still being built.** It can back up a mailbox, from the desktop app or the command line, and restore or migrate one from the command line. Nothing has been released, and restore has only met one server product so far. [docs/STATUS.md](docs/STATUS.md) says exactly what exists and what has been tested. Please do not rely on it as your only copy of mail you care about until a release says you can.
+> 🚧 **MailSave is still being built.** It can back up, restore and migrate a mailbox, from the desktop app or the command line. Nothing has been released, and restore has only met one server product so far. [docs/STATUS.md](docs/STATUS.md) says exactly what exists and what has been tested. Please do not rely on it as your only copy of mail you care about until a release says you can.
 
 ## What works today
 
@@ -29,10 +29,11 @@ Backup, in the desktop app and from the command line:
 - ✅ Read the report: per folder, every failure with its reason, the verification level the run really reached, and the commands that were sent. Save it as JSON or CSV.
 - ✅ Verify an archive: every stored message is read back and checked against its SHA-256, and damaged and missing messages are listed separately. MailSave repairs nothing.
 
-Restore and migration, from the command line (the desktop screens come later):
+Restore and migration, from the command line or the desktop app's Restore and Migrate screens:
 
 - ✅ Restore an archive into any account with `mailsave restore <archive> --to <account>`. The old server is not needed: an archive copied to another computer restores there.
 - ✅ Migrate one account into another through an archive with `mailsave migrate <source> <destination> --archive <folder>.mailarc`. The archive stays behind as your backup.
+- ✅ Or migrate directly with `mailsave migrate <source> <destination> --direct`: no archive is kept, the mail passes through a small temporary store and little disk space is needed. No backup results, and MailSave says so.
 - ✅ Nothing at the destination is deleted, and nothing MailSave did not put there is changed. It reads, creates folders and adds messages; what is already there is recognised by its content and not added twice. The one thing it ever changes is the flags of messages it added itself, on a rerun of a migration.
 - ✅ See first where every folder would go with `--dry-run`. When two folders would land in one, MailSave stops before writing and asks you to decide.
 - ✅ Every added message is fetched back and compared, and the report says whether it came back exact or only equivalent. If a connection drops while a message is being added, MailSave does not send it again on a guess: it looks first, and sends it once more only if it is not there.
@@ -50,7 +51,7 @@ The desktop app and the command line share one data folder, so an account added 
 
 ![The Accounts screen with a Plaintext account and its warning badge](docs/images/m1-accounts-list-weak-badge.png)
 
-Not yet: restore and migration in the desktop app, migrating without an archive, keeping flags in step on later runs, and Microsoft 365 sign-in. So far this has run against one server product (Dovecot), on Linux only; see [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md). An archive is not encrypted: keep it on a disk you trust.
+Not yet: Microsoft 365 sign-in. The Restore and Migrate screens are new and have only been run by automated tests so far, not by hand in the real window. So far this has run against one server product (Dovecot), on Linux only; see [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md). An archive is not encrypted: keep it on a disk you trust.
 
 [docs/command-line.md](docs/command-line.md) shows how to use it.
 

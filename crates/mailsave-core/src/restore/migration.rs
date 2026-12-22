@@ -12,7 +12,9 @@
 //!   restore from ([`backup_is_fit_to_restore`]).
 //!
 //! MailSave does not promise zero downtime and changes no DNS or MX
-//! record (MG-1). Direct migration, without an archive, is milestone M5.
+//! record (MG-1). Direct migration, without an archive, is in
+//! [`super::direct`]; it runs the same two halves a spoolful at a time and
+//! uses the same checks.
 
 use crate::accounts::Account;
 use crate::backup::BackupReport;

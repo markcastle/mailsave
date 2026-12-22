@@ -64,6 +64,13 @@ pub fn system_clock() -> ClockSource {
 /// Most characters in an operation ID the window chooses.
 const MAX_OPERATION_ID: usize = 64;
 
+/// The stack an engine thread gets, in bytes.
+///
+/// A backup, restore or migration is one large future. A debug build of
+/// one needs most of a megabyte, so the thread is given room to spare
+/// instead of the platform's default.
+const WORK_STACK_BYTES: usize = 8 * 1024 * 1024;
+
 /// What every job shares. Cheap to clone: everything is behind an `Arc`.
 #[derive(Clone)]
 pub struct Engine {
@@ -120,6 +127,7 @@ impl Engine {
         let (send, receive) = tokio::sync::oneshot::channel();
         std::thread::Builder::new()
             .name("mailsave-engine".into())
+            .stack_size(WORK_STACK_BYTES)
             .spawn(move || {
                 let result = AppDatabase::open(&engine.data_dir, (engine.clock)())
                     .map_err(|error| {
@@ -291,6 +299,12 @@ impl Worker<'_> {
     /// acknowledgement).
     pub fn clock(&self) -> Box<dyn Clock> {
         (self.engine.clock)()
+    }
+
+    /// The data folder, which holds the application lock and the spool of
+    /// a direct migration.
+    pub fn data_dir(&self) -> &Path {
+        &self.engine.data_dir
     }
 
     /// Runs `work` with the account service. The service asks the job

@@ -1,0 +1,1437 @@
+{
+  "eventMigrationStep": {
+    "jobId": "00000000-0000-4000-8000-000000000001",
+    "operationId": "migration-3",
+    "revision": 1,
+    "step": {
+      "round": 1,
+      "step": "delivering"
+    }
+  },
+  "eventRestoreFinished": {
+    "hasReport": true,
+    "job": {
+      "accountId": "00000000-0000-4000-8000-000000000002",
+      "accountName": "Ada at work",
+      "archivePath": "/home/ada/Mail/Ada.mailarc",
+      "createdAt": "2026-12-19T10:00:00Z",
+      "errorCode": null,
+      "errorMessage": null,
+      "finishedAt": "2026-12-19T10:00:00Z",
+      "id": "00000000-0000-4000-8000-000000000003",
+      "kind": "restore",
+      "queuePosition": null,
+      "requested": null,
+      "resumable": false,
+      "startedAt": "2026-12-19T10:00:00Z",
+      "state": "completed"
+    },
+    "problem": null,
+    "revision": 1
+  },
+  "eventRestoreProgress": {
+    "progress": {
+      "bytesExpected": 392,
+      "bytesPerSecond": null,
+      "counts": {
+        "acknowledgedOnly": 0,
+        "added": 4,
+        "adopted": 0,
+        "alreadyRestored": 0,
+        "bytesAdded": 392,
+        "failed": 0,
+        "flagsChangedElsewhere": 0,
+        "flagsNotKept": 0,
+        "flagsRefused": 0,
+        "flagsUpdated": 0,
+        "inScope": 4,
+        "matchedExisting": 0,
+        "matchedWithDifferentMetadata": 0,
+        "metadataNotPreserved": 0,
+        "skippedDeleted": 0,
+        "skippedNotPresent": 0,
+        "unresolved": 0,
+        "verifiedEquivalent": 0,
+        "verifiedExact": 4,
+        "verifiedLater": 0,
+        "verifiedMetadata": 0
+      },
+      "currentFolder": null,
+      "foldersDone": 3,
+      "foldersTotal": 3,
+      "jobId": "00000000-0000-4000-8000-000000000003",
+      "messagesExpected": 4,
+      "phase": "finishing",
+      "revision": 1,
+      "secondsElapsed": 1,
+      "totalsAreEstimates": true
+    },
+    "revision": 1
+  },
+  "migrationDirect": {
+    "archivePath": null,
+    "backupJob": {
+      "accountId": "00000000-0000-4000-8000-000000000004",
+      "accountName": "Linus at home",
+      "archivePath": "/home/ada/Mail/MailSave data/spool/00000000-0000-4000-8000-000000000004-to-00000000-0000-4000-8000-000000000006.mailarc",
+      "createdAt": "2026-12-19T10:00:00Z",
+      "errorCode": null,
+      "errorMessage": null,
+      "finishedAt": "2026-12-19T10:00:00Z",
+      "id": "00000000-0000-4000-8000-000000000005",
+      "kind": "backup",
+      "queuePosition": null,
+      "requested": null,
+      "resumable": false,
+      "startedAt": "2026-12-19T10:00:00Z",
+      "state": "completed"
+    },
+    "direct": {
+      "delivered": {
+        "acknowledgedOnly": 0,
+        "added": 4,
+        "adopted": 0,
+        "alreadyRestored": 0,
+        "bytesAdded": 392,
+        "failed": 0,
+        "flagsChangedElsewhere": 0,
+        "flagsNotKept": 0,
+        "flagsRefused": 0,
+        "flagsUpdated": 0,
+        "inScope": 4,
+        "matchedExisting": 0,
+        "matchedWithDifferentMetadata": 0,
+        "metadataNotPreserved": 0,
+        "skippedDeleted": 0,
+        "skippedNotPresent": 0,
+        "unresolved": 0,
+        "verifiedEquivalent": 0,
+        "verifiedExact": 4,
+        "verifiedLater": 0,
+        "verifiedMetadata": 0
+      },
+      "fetchedBytes": 392,
+      "fetchedMessages": 4,
+      "freeBytes": null,
+      "keptBytes": 0,
+      "keptMessages": 0,
+      "neededBytes": null,
+      "removedMessages": 4,
+      "rounds": 1,
+      "violations": []
+    },
+    "end": "completed",
+    "reason": null,
+    "restoreJob": {
+      "accountId": "00000000-0000-4000-8000-000000000006",
+      "accountName": "Linus at the club",
+      "archivePath": "/home/ada/Mail/MailSave data/spool/00000000-0000-4000-8000-000000000004-to-00000000-0000-4000-8000-000000000006.mailarc",
+      "createdAt": "2026-12-19T10:00:00Z",
+      "errorCode": null,
+      "errorMessage": null,
+      "finishedAt": "2026-12-19T10:00:00Z",
+      "id": "00000000-0000-4000-8000-000000000001",
+      "kind": "restore",
+      "queuePosition": null,
+      "requested": null,
+      "resumable": false,
+      "startedAt": "2026-12-19T10:00:00Z",
+      "state": "completed"
+    }
+  },
+  "migrationStopped": {
+    "archivePath": "/home/ada/Mail/Margaret.mailarc",
+    "backupJob": {
+      "accountId": "00000000-0000-4000-8000-000000000007",
+      "accountName": "Margaret at home",
+      "archivePath": "/home/ada/Mail/Margaret.mailarc",
+      "createdAt": "2026-12-19T10:00:00Z",
+      "errorCode": null,
+      "errorMessage": null,
+      "finishedAt": "2026-12-19T10:00:00Z",
+      "id": "00000000-0000-4000-8000-000000000008",
+      "kind": "backup",
+      "queuePosition": null,
+      "requested": null,
+      "resumable": false,
+      "startedAt": "2026-12-19T10:00:00Z",
+      "state": "completed"
+    },
+    "direct": null,
+    "end": "stopped_at_destination",
+    "reason": "The destination mailbox is full. The server said: Quota exceeded Make room at the destination or raise its quota, then continue the job or run the restore again. It does not repeat what is already there.",
+    "restoreJob": {
+      "accountId": "00000000-0000-4000-8000-000000000009",
+      "accountName": "Margaret at work",
+      "archivePath": "/home/ada/Mail/Margaret.mailarc",
+      "createdAt": "2026-12-19T10:00:00Z",
+      "errorCode": "destination_over_quota",
+      "errorMessage": "The destination mailbox is full. The server said: Quota exceeded Make room at the destination or raise its quota, then continue the job or run the restore again. It does not repeat what is already there.",
+      "finishedAt": null,
+      "id": "00000000-0000-4000-8000-000000000010",
+      "kind": "restore",
+      "queuePosition": null,
+      "requested": null,
+      "resumable": true,
+      "startedAt": "2026-12-19T10:00:00Z",
+      "state": "needs_attention"
+    }
+  },
+  "migrationViaArchive": {
+    "archivePath": "/home/ada/Mail/Linus.mailarc",
+    "backupJob": {
+      "accountId": "00000000-0000-4000-8000-000000000004",
+      "accountName": "Linus at home",
+      "archivePath": "/home/ada/Mail/Linus.mailarc",
+      "createdAt": "2026-12-19T10:00:00Z",
+      "errorCode": null,
+      "errorMessage": null,
+      "finishedAt": "2026-12-19T10:00:00Z",
+      "id": "00000000-0000-4000-8000-000000000011",
+      "kind": "backup",
+      "queuePosition": null,
+      "requested": null,
+      "resumable": false,
+      "startedAt": "2026-12-19T10:00:00Z",
+      "state": "completed"
+    },
+    "direct": null,
+    "end": "completed",
+    "reason": null,
+    "restoreJob": {
+      "accountId": "00000000-0000-4000-8000-000000000012",
+      "accountName": "Linus at work",
+      "archivePath": "/home/ada/Mail/Linus.mailarc",
+      "createdAt": "2026-12-19T10:00:00Z",
+      "errorCode": null,
+      "errorMessage": null,
+      "finishedAt": "2026-12-19T10:00:00Z",
+      "id": "00000000-0000-4000-8000-000000000013",
+      "kind": "restore",
+      "queuePosition": null,
+      "requested": null,
+      "resumable": false,
+      "startedAt": "2026-12-19T10:00:00Z",
+      "state": "completed"
+    }
+  },
+  "planMigrationAgain": {
+    "commands": {
+      "readOnly": true,
+      "sent": [
+        {
+          "command": "LOGIN",
+          "count": 1
+        },
+        {
+          "command": "LIST",
+          "count": 1
+        },
+        {
+          "command": "EXAMINE",
+          "count": 3
+        },
+        {
+          "command": "UID FETCH",
+          "count": 2
+        },
+        {
+          "command": "LOGOUT",
+          "count": 1
+        }
+      ],
+      "violations": []
+    },
+    "destination": {
+      "appendLimit": null,
+      "archiveId": "00000000-0000-4000-8000-000000000014",
+      "archivePath": "/home/ada/Mail/Linus.mailarc",
+      "capabilities": [
+        "IMAP4REV1"
+      ],
+      "conflicts": [],
+      "createdAt": "2026-12-19T10:00:00Z",
+      "destination": {
+        "host": "127.0.0.1",
+        "id": "00000000-0000-4000-8000-000000000012",
+        "name": "Linus at work",
+        "port": 11146,
+        "securityProfile": "plaintext",
+        "username": "ada"
+      },
+      "destinationDelimiter": "/",
+      "estimate": {
+        "alreadyRestored": 4,
+        "bytesInScope": 392,
+        "destinationMessages": 4,
+        "flagsToSync": 0,
+        "foldersToCreate": 0,
+        "isEstimate": true,
+        "messagesInScope": 4,
+        "messagesToAddAtMost": 0,
+        "overLimit": 0,
+        "toCopyAgain": 0
+      },
+      "folders": [
+        {
+          "alreadyRestored": 3,
+          "bytes": 297,
+          "destinationDisplayName": "INBOX",
+          "destinationEpoch": 7,
+          "destinationExists": true,
+          "destinationMessages": 3,
+          "destinationWireNameHex": "494e424f58",
+          "flagsToSync": 0,
+          "mappedBy": "inbox",
+          "messages": 3,
+          "overLimit": 0,
+          "skippedDeleted": 0,
+          "skippedNotPresent": 0,
+          "sourceDisplayName": "INBOX",
+          "sourceHighestUid": 3,
+          "sourceUidValidity": 1,
+          "sourceWireNameHex": "494e424f58",
+          "toCopyAgain": 0
+        },
+        {
+          "alreadyRestored": 1,
+          "bytes": 95,
+          "destinationDisplayName": "Sent",
+          "destinationEpoch": 101,
+          "destinationExists": true,
+          "destinationMessages": 1,
+          "destinationWireNameHex": "53656e74",
+          "flagsToSync": 0,
+          "mappedBy": "name",
+          "messages": 1,
+          "overLimit": 0,
+          "skippedDeleted": 0,
+          "skippedNotPresent": 0,
+          "sourceDisplayName": "Sent",
+          "sourceHighestUid": 1,
+          "sourceUidValidity": 1,
+          "sourceWireNameHex": "53656e74",
+          "toCopyAgain": 0
+        },
+        {
+          "alreadyRestored": 0,
+          "bytes": 0,
+          "destinationDisplayName": "Projects",
+          "destinationEpoch": 102,
+          "destinationExists": true,
+          "destinationMessages": 0,
+          "destinationWireNameHex": "50726f6a65637473",
+          "flagsToSync": 0,
+          "mappedBy": "name",
+          "messages": 0,
+          "overLimit": 0,
+          "skippedDeleted": 0,
+          "skippedNotPresent": 0,
+          "sourceDisplayName": "Projects",
+          "sourceHighestUid": 0,
+          "sourceUidValidity": 1,
+          "sourceWireNameHex": "50726f6a65637473",
+          "toCopyAgain": 0
+        }
+      ],
+      "maxMessageBytes": 67108864,
+      "planId": "00000000-0000-4000-8000-000000000015",
+      "planVersion": 1,
+      "policies": {
+        "folders": [],
+        "includeDeleted": false,
+        "includeJunk": false,
+        "includeTrash": false,
+        "map": [],
+        "onlyPresent": false,
+        "root": null,
+        "syncFlags": true,
+        "useRoles": true
+      },
+      "security": {
+        "cipherSuite": null,
+        "encrypted": false,
+        "profile": "plaintext",
+        "tlsVersion": null,
+        "transport": "plaintext"
+      },
+      "source": {
+        "host": "127.0.0.1",
+        "id": "00000000-0000-4000-8000-000000000004",
+        "name": "Linus at home",
+        "port": 11145,
+        "username": "ada"
+      },
+      "unselectedFolders": [],
+      "verificationTarget": "Every added message is fetched back and compared: exact (the same bytes) where the server keeps them, otherwise equivalent (signature v1).",
+      "warnings": [
+        {
+          "code": "weak_security",
+          "message": "The connection to the destination does not protect the password well."
+        },
+        {
+          "code": "no_uidplus",
+          "message": "The destination does not say where it puts an added message (no UIDPLUS). MailSave finds each one again by looking at the folder, which is slower, and cannot always tell its own message from one another program added at the same moment."
+        },
+        {
+          "code": "same_mailbox",
+          "message": "The destination is the mailbox this archive was made from. Messages that are still there are found by their content and not added again."
+        }
+      ]
+    },
+    "outcome": "planned",
+    "source": {
+      "account": {
+        "host": "127.0.0.1",
+        "id": "00000000-0000-4000-8000-000000000004",
+        "name": "Linus at home",
+        "port": 11145,
+        "securityProfile": "plaintext",
+        "username": "ada"
+      },
+      "archiveExists": true,
+      "archivePath": "/home/ada/Mail/Linus.mailarc",
+      "createdAt": "2026-12-19T10:00:00Z",
+      "estimate": {
+        "bytesToFetch": 0,
+        "diskSpace": "ok",
+        "freeDiskBytes": 500000000000,
+        "isEstimate": true,
+        "messagesAlreadyArchived": 4,
+        "messagesOnServer": 4,
+        "messagesOverLimit": 0,
+        "messagesToFetch": 0,
+        "messagesWithoutSize": 0
+      },
+      "folders": [
+        {
+          "alreadyArchived": 3,
+          "bytesToFetch": 0,
+          "displayName": "INBOX",
+          "messagesOnServer": 3,
+          "messagesOverLimit": 0,
+          "messagesToFetch": 0,
+          "messagesWithoutSize": 0,
+          "readOnlyConfirmed": true,
+          "specialUse": null
+        },
+        {
+          "alreadyArchived": 1,
+          "bytesToFetch": 0,
+          "displayName": "Sent",
+          "messagesOnServer": 1,
+          "messagesOverLimit": 0,
+          "messagesToFetch": 0,
+          "messagesWithoutSize": 0,
+          "readOnlyConfirmed": true,
+          "specialUse": null
+        },
+        {
+          "alreadyArchived": 0,
+          "bytesToFetch": 0,
+          "displayName": "Projects",
+          "messagesOnServer": 0,
+          "messagesOverLimit": 0,
+          "messagesToFetch": 0,
+          "messagesWithoutSize": 0,
+          "readOnlyConfirmed": true,
+          "specialUse": null
+        }
+      ],
+      "maxMessageBytes": 67108864,
+      "planId": "00000000-0000-4000-8000-000000000016",
+      "security": {
+        "cipherSuite": null,
+        "encrypted": false,
+        "profile": "plaintext",
+        "tlsVersion": null,
+        "transport": "plaintext"
+      },
+      "skippedFolders": [],
+      "warnings": [
+        {
+          "code": "weak_security",
+          "message": "This account uses the Plaintext profile. This connection is not encrypted. Your password and all of your mail cross the network in a form that anyone on the path can read. Use it only for a server with no working encryption, and change the account's password afterwards."
+        }
+      ],
+      "weakSecurity": true
+    },
+    "spoolBytes": null
+  },
+  "planMigrationDirect": {
+    "commands": {
+      "readOnly": true,
+      "sent": [
+        {
+          "command": "LOGIN",
+          "count": 1
+        },
+        {
+          "command": "LIST",
+          "count": 1
+        },
+        {
+          "command": "EXAMINE",
+          "count": 3
+        },
+        {
+          "command": "UID FETCH",
+          "count": 4
+        },
+        {
+          "command": "LOGOUT",
+          "count": 1
+        }
+      ],
+      "violations": []
+    },
+    "destination": null,
+    "outcome": "planned",
+    "source": {
+      "account": {
+        "host": "127.0.0.1",
+        "id": "00000000-0000-4000-8000-000000000004",
+        "name": "Linus at home",
+        "port": 11145,
+        "securityProfile": "plaintext",
+        "username": "ada"
+      },
+      "archiveExists": false,
+      "archivePath": "/home/ada/Mail/MailSave data/spool/00000000-0000-4000-8000-000000000004-to-00000000-0000-4000-8000-000000000006.mailarc",
+      "createdAt": "2026-12-19T10:00:00Z",
+      "estimate": {
+        "bytesToFetch": 392,
+        "diskSpace": "ok",
+        "freeDiskBytes": 500000000000,
+        "isEstimate": true,
+        "messagesAlreadyArchived": 0,
+        "messagesOnServer": 4,
+        "messagesOverLimit": 0,
+        "messagesToFetch": 4,
+        "messagesWithoutSize": 0
+      },
+      "folders": [
+        {
+          "alreadyArchived": 0,
+          "bytesToFetch": 297,
+          "displayName": "INBOX",
+          "messagesOnServer": 3,
+          "messagesOverLimit": 0,
+          "messagesToFetch": 3,
+          "messagesWithoutSize": 0,
+          "readOnlyConfirmed": true,
+          "specialUse": null
+        },
+        {
+          "alreadyArchived": 0,
+          "bytesToFetch": 95,
+          "displayName": "Sent",
+          "messagesOnServer": 1,
+          "messagesOverLimit": 0,
+          "messagesToFetch": 1,
+          "messagesWithoutSize": 0,
+          "readOnlyConfirmed": true,
+          "specialUse": null
+        },
+        {
+          "alreadyArchived": 0,
+          "bytesToFetch": 0,
+          "displayName": "Projects",
+          "messagesOnServer": 0,
+          "messagesOverLimit": 0,
+          "messagesToFetch": 0,
+          "messagesWithoutSize": 0,
+          "readOnlyConfirmed": true,
+          "specialUse": null
+        }
+      ],
+      "maxMessageBytes": 67108864,
+      "planId": "00000000-0000-4000-8000-000000000017",
+      "security": {
+        "cipherSuite": null,
+        "encrypted": false,
+        "profile": "plaintext",
+        "tlsVersion": null,
+        "transport": "plaintext"
+      },
+      "skippedFolders": [],
+      "warnings": [
+        {
+          "code": "weak_security",
+          "message": "This account uses the Plaintext profile. This connection is not encrypted. Your password and all of your mail cross the network in a form that anyone on the path can read. Use it only for a server with no working encryption, and change the account's password afterwards."
+        }
+      ],
+      "weakSecurity": true
+    },
+    "spoolBytes": 2147483648
+  },
+  "planMigrationFirst": {
+    "commands": {
+      "readOnly": true,
+      "sent": [
+        {
+          "command": "LOGIN",
+          "count": 1
+        },
+        {
+          "command": "LIST",
+          "count": 1
+        },
+        {
+          "command": "EXAMINE",
+          "count": 3
+        },
+        {
+          "command": "UID FETCH",
+          "count": 4
+        },
+        {
+          "command": "LOGOUT",
+          "count": 1
+        }
+      ],
+      "violations": []
+    },
+    "destination": null,
+    "outcome": "planned",
+    "source": {
+      "account": {
+        "host": "127.0.0.1",
+        "id": "00000000-0000-4000-8000-000000000004",
+        "name": "Linus at home",
+        "port": 11145,
+        "securityProfile": "plaintext",
+        "username": "ada"
+      },
+      "archiveExists": false,
+      "archivePath": "/home/ada/Mail/Linus.mailarc",
+      "createdAt": "2026-12-19T10:00:00Z",
+      "estimate": {
+        "bytesToFetch": 392,
+        "diskSpace": "ok",
+        "freeDiskBytes": 500000000000,
+        "isEstimate": true,
+        "messagesAlreadyArchived": 0,
+        "messagesOnServer": 4,
+        "messagesOverLimit": 0,
+        "messagesToFetch": 4,
+        "messagesWithoutSize": 0
+      },
+      "folders": [
+        {
+          "alreadyArchived": 0,
+          "bytesToFetch": 297,
+          "displayName": "INBOX",
+          "messagesOnServer": 3,
+          "messagesOverLimit": 0,
+          "messagesToFetch": 3,
+          "messagesWithoutSize": 0,
+          "readOnlyConfirmed": true,
+          "specialUse": null
+        },
+        {
+          "alreadyArchived": 0,
+          "bytesToFetch": 95,
+          "displayName": "Sent",
+          "messagesOnServer": 1,
+          "messagesOverLimit": 0,
+          "messagesToFetch": 1,
+          "messagesWithoutSize": 0,
+          "readOnlyConfirmed": true,
+          "specialUse": null
+        },
+        {
+          "alreadyArchived": 0,
+          "bytesToFetch": 0,
+          "displayName": "Projects",
+          "messagesOnServer": 0,
+          "messagesOverLimit": 0,
+          "messagesToFetch": 0,
+          "messagesWithoutSize": 0,
+          "readOnlyConfirmed": true,
+          "specialUse": null
+        }
+      ],
+      "maxMessageBytes": 67108864,
+      "planId": "00000000-0000-4000-8000-000000000018",
+      "security": {
+        "cipherSuite": null,
+        "encrypted": false,
+        "profile": "plaintext",
+        "tlsVersion": null,
+        "transport": "plaintext"
+      },
+      "skippedFolders": [],
+      "warnings": [
+        {
+          "code": "weak_security",
+          "message": "This account uses the Plaintext profile. This connection is not encrypted. Your password and all of your mail cross the network in a form that anyone on the path can read. Use it only for a server with no working encryption, and change the account's password afterwards."
+        }
+      ],
+      "weakSecurity": true
+    },
+    "spoolBytes": null
+  },
+  "planRestore": {
+    "commands": {
+      "readOnly": true,
+      "sent": [
+        {
+          "command": "LOGIN",
+          "count": 1
+        },
+        {
+          "command": "LIST",
+          "count": 1
+        },
+        {
+          "command": "STATUS",
+          "count": 1
+        },
+        {
+          "command": "LOGOUT",
+          "count": 1
+        }
+      ],
+      "violations": []
+    },
+    "outcome": "planned",
+    "plan": {
+      "appendLimit": null,
+      "archiveId": "00000000-0000-4000-8000-000000000019",
+      "archivePath": "/home/ada/Mail/Ada.mailarc",
+      "capabilities": [
+        "IMAP4REV1"
+      ],
+      "conflicts": [],
+      "createdAt": "2026-12-19T10:00:00Z",
+      "destination": {
+        "host": "127.0.0.1",
+        "id": "00000000-0000-4000-8000-000000000002",
+        "name": "Ada at work",
+        "port": 11144,
+        "securityProfile": "plaintext",
+        "username": "ada"
+      },
+      "destinationDelimiter": "/",
+      "estimate": {
+        "alreadyRestored": 0,
+        "bytesInScope": 392,
+        "destinationMessages": 0,
+        "flagsToSync": 0,
+        "foldersToCreate": 2,
+        "isEstimate": true,
+        "messagesInScope": 4,
+        "messagesToAddAtMost": 4,
+        "overLimit": 0,
+        "toCopyAgain": 0
+      },
+      "folders": [
+        {
+          "alreadyRestored": 0,
+          "bytes": 297,
+          "destinationDisplayName": "INBOX",
+          "destinationEpoch": 7,
+          "destinationExists": true,
+          "destinationMessages": 0,
+          "destinationWireNameHex": "494e424f58",
+          "flagsToSync": 0,
+          "mappedBy": "inbox",
+          "messages": 3,
+          "overLimit": 0,
+          "skippedDeleted": 0,
+          "skippedNotPresent": 0,
+          "sourceDisplayName": "INBOX",
+          "sourceHighestUid": 3,
+          "sourceUidValidity": 1,
+          "sourceWireNameHex": "494e424f58",
+          "toCopyAgain": 0
+        },
+        {
+          "alreadyRestored": 0,
+          "bytes": 95,
+          "destinationDisplayName": "Sent",
+          "destinationEpoch": null,
+          "destinationExists": false,
+          "destinationMessages": 0,
+          "destinationWireNameHex": "53656e74",
+          "flagsToSync": 0,
+          "mappedBy": "name",
+          "messages": 1,
+          "overLimit": 0,
+          "skippedDeleted": 0,
+          "skippedNotPresent": 0,
+          "sourceDisplayName": "Sent",
+          "sourceHighestUid": 1,
+          "sourceUidValidity": 1,
+          "sourceWireNameHex": "53656e74",
+          "toCopyAgain": 0
+        },
+        {
+          "alreadyRestored": 0,
+          "bytes": 0,
+          "destinationDisplayName": "Projects",
+          "destinationEpoch": null,
+          "destinationExists": false,
+          "destinationMessages": 0,
+          "destinationWireNameHex": "50726f6a65637473",
+          "flagsToSync": 0,
+          "mappedBy": "name",
+          "messages": 0,
+          "overLimit": 0,
+          "skippedDeleted": 0,
+          "skippedNotPresent": 0,
+          "sourceDisplayName": "Projects",
+          "sourceHighestUid": 0,
+          "sourceUidValidity": 1,
+          "sourceWireNameHex": "50726f6a65637473",
+          "toCopyAgain": 0
+        }
+      ],
+      "maxMessageBytes": 67108864,
+      "planId": "00000000-0000-4000-8000-000000000020",
+      "planVersion": 1,
+      "policies": {
+        "folders": [],
+        "includeDeleted": false,
+        "includeJunk": false,
+        "includeTrash": false,
+        "map": [],
+        "onlyPresent": false,
+        "root": null,
+        "syncFlags": false,
+        "useRoles": true
+      },
+      "security": {
+        "cipherSuite": null,
+        "encrypted": false,
+        "profile": "plaintext",
+        "tlsVersion": null,
+        "transport": "plaintext"
+      },
+      "source": {
+        "host": "127.0.0.1",
+        "id": "00000000-0000-4000-8000-000000000021",
+        "name": "Ada at home",
+        "port": 11143,
+        "username": "ada"
+      },
+      "unselectedFolders": [],
+      "verificationTarget": "Every added message is fetched back and compared: exact (the same bytes) where the server keeps them, otherwise equivalent (signature v1).",
+      "warnings": [
+        {
+          "code": "weak_security",
+          "message": "The connection to the destination does not protect the password well."
+        },
+        {
+          "code": "no_uidplus",
+          "message": "The destination does not say where it puts an added message (no UIDPLUS). MailSave finds each one again by looking at the folder, which is slower, and cannot always tell its own message from one another program added at the same moment."
+        },
+        {
+          "code": "same_mailbox",
+          "message": "The destination is the mailbox this archive was made from. Messages that are still there are found by their content and not added again."
+        }
+      ]
+    }
+  },
+  "planRestoreAgain": {
+    "commands": {
+      "readOnly": true,
+      "sent": [
+        {
+          "command": "LOGIN",
+          "count": 1
+        },
+        {
+          "command": "LIST",
+          "count": 1
+        },
+        {
+          "command": "STATUS",
+          "count": 3
+        },
+        {
+          "command": "EXAMINE",
+          "count": 2
+        },
+        {
+          "command": "UID FETCH",
+          "count": 2
+        },
+        {
+          "command": "LOGOUT",
+          "count": 1
+        }
+      ],
+      "violations": []
+    },
+    "outcome": "planned",
+    "plan": {
+      "appendLimit": null,
+      "archiveId": "00000000-0000-4000-8000-000000000019",
+      "archivePath": "/home/ada/Mail/Ada.mailarc",
+      "capabilities": [
+        "IMAP4REV1"
+      ],
+      "conflicts": [],
+      "createdAt": "2026-12-19T10:00:00Z",
+      "destination": {
+        "host": "127.0.0.1",
+        "id": "00000000-0000-4000-8000-000000000002",
+        "name": "Ada at work",
+        "port": 11144,
+        "securityProfile": "plaintext",
+        "username": "ada"
+      },
+      "destinationDelimiter": "/",
+      "estimate": {
+        "alreadyRestored": 4,
+        "bytesInScope": 392,
+        "destinationMessages": 4,
+        "flagsToSync": 0,
+        "foldersToCreate": 0,
+        "isEstimate": true,
+        "messagesInScope": 4,
+        "messagesToAddAtMost": 0,
+        "overLimit": 0,
+        "toCopyAgain": 0
+      },
+      "folders": [
+        {
+          "alreadyRestored": 3,
+          "bytes": 297,
+          "destinationDisplayName": "INBOX",
+          "destinationEpoch": 7,
+          "destinationExists": true,
+          "destinationMessages": 3,
+          "destinationWireNameHex": "494e424f58",
+          "flagsToSync": 0,
+          "mappedBy": "inbox",
+          "messages": 3,
+          "overLimit": 0,
+          "skippedDeleted": 0,
+          "skippedNotPresent": 0,
+          "sourceDisplayName": "INBOX",
+          "sourceHighestUid": 3,
+          "sourceUidValidity": 1,
+          "sourceWireNameHex": "494e424f58",
+          "toCopyAgain": 0
+        },
+        {
+          "alreadyRestored": 1,
+          "bytes": 95,
+          "destinationDisplayName": "Sent",
+          "destinationEpoch": 101,
+          "destinationExists": true,
+          "destinationMessages": 1,
+          "destinationWireNameHex": "53656e74",
+          "flagsToSync": 0,
+          "mappedBy": "name",
+          "messages": 1,
+          "overLimit": 0,
+          "skippedDeleted": 0,
+          "skippedNotPresent": 0,
+          "sourceDisplayName": "Sent",
+          "sourceHighestUid": 1,
+          "sourceUidValidity": 1,
+          "sourceWireNameHex": "53656e74",
+          "toCopyAgain": 0
+        },
+        {
+          "alreadyRestored": 0,
+          "bytes": 0,
+          "destinationDisplayName": "Projects",
+          "destinationEpoch": 102,
+          "destinationExists": true,
+          "destinationMessages": 0,
+          "destinationWireNameHex": "50726f6a65637473",
+          "flagsToSync": 0,
+          "mappedBy": "name",
+          "messages": 0,
+          "overLimit": 0,
+          "skippedDeleted": 0,
+          "skippedNotPresent": 0,
+          "sourceDisplayName": "Projects",
+          "sourceHighestUid": 0,
+          "sourceUidValidity": 1,
+          "sourceWireNameHex": "50726f6a65637473",
+          "toCopyAgain": 0
+        }
+      ],
+      "maxMessageBytes": 67108864,
+      "planId": "00000000-0000-4000-8000-000000000022",
+      "planVersion": 1,
+      "policies": {
+        "folders": [],
+        "includeDeleted": false,
+        "includeJunk": false,
+        "includeTrash": false,
+        "map": [],
+        "onlyPresent": false,
+        "root": null,
+        "syncFlags": false,
+        "useRoles": true
+      },
+      "security": {
+        "cipherSuite": null,
+        "encrypted": false,
+        "profile": "plaintext",
+        "tlsVersion": null,
+        "transport": "plaintext"
+      },
+      "source": {
+        "host": "127.0.0.1",
+        "id": "00000000-0000-4000-8000-000000000021",
+        "name": "Ada at home",
+        "port": 11143,
+        "username": "ada"
+      },
+      "unselectedFolders": [],
+      "verificationTarget": "Every added message is fetched back and compared: exact (the same bytes) where the server keeps them, otherwise equivalent (signature v1).",
+      "warnings": [
+        {
+          "code": "weak_security",
+          "message": "The connection to the destination does not protect the password well."
+        },
+        {
+          "code": "no_uidplus",
+          "message": "The destination does not say where it puts an added message (no UIDPLUS). MailSave finds each one again by looking at the folder, which is slower, and cannot always tell its own message from one another program added at the same moment."
+        },
+        {
+          "code": "same_mailbox",
+          "message": "The destination is the mailbox this archive was made from. Messages that are still there are found by their content and not added again."
+        }
+      ]
+    }
+  },
+  "planRestoreConflict": {
+    "commands": {
+      "readOnly": true,
+      "sent": [
+        {
+          "command": "LOGIN",
+          "count": 1
+        },
+        {
+          "command": "LIST",
+          "count": 1
+        },
+        {
+          "command": "STATUS",
+          "count": 1
+        },
+        {
+          "command": "EXAMINE",
+          "count": 1
+        },
+        {
+          "command": "UID FETCH",
+          "count": 1
+        },
+        {
+          "command": "LOGOUT",
+          "count": 1
+        }
+      ],
+      "violations": []
+    },
+    "outcome": "planned",
+    "plan": {
+      "appendLimit": null,
+      "archiveId": "00000000-0000-4000-8000-000000000019",
+      "archivePath": "/home/ada/Mail/Ada.mailarc",
+      "capabilities": [
+        "IMAP4REV1"
+      ],
+      "conflicts": [
+        {
+          "folders": [
+            "Sent",
+            "Projects"
+          ],
+          "kind": "two_into_one",
+          "message": "\"Sent\" and \"Projects\" would both go to the destination folder \"Sent\". MailSave does not merge folders by itself. Give each its own destination with --map, or map each of them to the same folder explicitly if merging is what you want."
+        }
+      ],
+      "createdAt": "2026-12-19T10:00:00Z",
+      "destination": {
+        "host": "127.0.0.1",
+        "id": "00000000-0000-4000-8000-000000000002",
+        "name": "Ada at work",
+        "port": 11144,
+        "securityProfile": "plaintext",
+        "username": "ada"
+      },
+      "destinationDelimiter": "/",
+      "estimate": {
+        "alreadyRestored": 3,
+        "bytesInScope": 297,
+        "destinationMessages": 3,
+        "flagsToSync": 0,
+        "foldersToCreate": 0,
+        "isEstimate": true,
+        "messagesInScope": 3,
+        "messagesToAddAtMost": 0,
+        "overLimit": 0,
+        "toCopyAgain": 0
+      },
+      "folders": [
+        {
+          "alreadyRestored": 3,
+          "bytes": 297,
+          "destinationDisplayName": "INBOX",
+          "destinationEpoch": 7,
+          "destinationExists": true,
+          "destinationMessages": 3,
+          "destinationWireNameHex": "494e424f58",
+          "flagsToSync": 0,
+          "mappedBy": "inbox",
+          "messages": 3,
+          "overLimit": 0,
+          "skippedDeleted": 0,
+          "skippedNotPresent": 0,
+          "sourceDisplayName": "INBOX",
+          "sourceHighestUid": 3,
+          "sourceUidValidity": 1,
+          "sourceWireNameHex": "494e424f58",
+          "toCopyAgain": 0
+        }
+      ],
+      "maxMessageBytes": 67108864,
+      "planId": "00000000-0000-4000-8000-000000000023",
+      "planVersion": 1,
+      "policies": {
+        "folders": [],
+        "includeDeleted": false,
+        "includeJunk": false,
+        "includeTrash": false,
+        "map": [
+          {
+            "destination": "Sent",
+            "source": "Projects"
+          }
+        ],
+        "onlyPresent": false,
+        "root": null,
+        "syncFlags": false,
+        "useRoles": true
+      },
+      "security": {
+        "cipherSuite": null,
+        "encrypted": false,
+        "profile": "plaintext",
+        "tlsVersion": null,
+        "transport": "plaintext"
+      },
+      "source": {
+        "host": "127.0.0.1",
+        "id": "00000000-0000-4000-8000-000000000021",
+        "name": "Ada at home",
+        "port": 11143,
+        "username": "ada"
+      },
+      "unselectedFolders": [],
+      "verificationTarget": "Every added message is fetched back and compared: exact (the same bytes) where the server keeps them, otherwise equivalent (signature v1).",
+      "warnings": [
+        {
+          "code": "mapping_needs_decisions",
+          "message": "1 folder mapping(s) need a decision before this plan can run. Nothing is renamed, merged or flattened without one."
+        },
+        {
+          "code": "weak_security",
+          "message": "The connection to the destination does not protect the password well."
+        },
+        {
+          "code": "no_uidplus",
+          "message": "The destination does not say where it puts an added message (no UIDPLUS). MailSave finds each one again by looking at the folder, which is slower, and cannot always tell its own message from one another program added at the same moment."
+        },
+        {
+          "code": "same_mailbox",
+          "message": "The destination is the mailbox this archive was made from. Messages that are still there are found by their content and not added again."
+        }
+      ]
+    }
+  },
+  "restoreJobDetail": {
+    "folders": [
+      {
+        "alreadyPresent": 0,
+        "bytesStored": 297,
+        "discovered": 3,
+        "displayName": "INBOX",
+        "error": null,
+        "failed": 0,
+        "flagsUpdated": 0,
+        "skipped": 0,
+        "state": "completed",
+        "stored": 3,
+        "vanished": 0
+      },
+      {
+        "alreadyPresent": 0,
+        "bytesStored": 95,
+        "discovered": 1,
+        "displayName": "Sent",
+        "error": null,
+        "failed": 0,
+        "flagsUpdated": 0,
+        "skipped": 0,
+        "state": "completed",
+        "stored": 1,
+        "vanished": 0
+      },
+      {
+        "alreadyPresent": 0,
+        "bytesStored": 0,
+        "discovered": 0,
+        "displayName": "Projects",
+        "error": null,
+        "failed": 0,
+        "flagsUpdated": 0,
+        "skipped": 0,
+        "state": "completed",
+        "stored": 0,
+        "vanished": 0
+      }
+    ],
+    "job": {
+      "accountId": "00000000-0000-4000-8000-000000000002",
+      "accountName": "Ada at work",
+      "archivePath": "/home/ada/Mail/Ada.mailarc",
+      "createdAt": "2026-12-19T10:00:00Z",
+      "errorCode": null,
+      "errorMessage": null,
+      "finishedAt": "2026-12-19T10:00:00Z",
+      "id": "00000000-0000-4000-8000-000000000003",
+      "kind": "restore",
+      "queuePosition": null,
+      "requested": null,
+      "resumable": false,
+      "startedAt": "2026-12-19T10:00:00Z",
+      "state": "completed"
+    },
+    "plan": null,
+    "runningHere": false
+  },
+  "restoreJobStarted": {
+    "accountId": "00000000-0000-4000-8000-000000000002",
+    "accountName": "Ada at work",
+    "archivePath": "/home/ada/Mail/Ada.mailarc",
+    "createdAt": "2026-12-19T10:00:00Z",
+    "errorCode": null,
+    "errorMessage": null,
+    "finishedAt": null,
+    "id": "00000000-0000-4000-8000-000000000003",
+    "kind": "restore",
+    "queuePosition": null,
+    "requested": null,
+    "resumable": false,
+    "startedAt": null,
+    "state": "planning"
+  },
+  "restoreReport": {
+    "archiveId": "00000000-0000-4000-8000-000000000019",
+    "archivePath": "/home/ada/Mail/Ada.mailarc",
+    "commands": {
+      "sent": [
+        {
+          "command": "LOGIN",
+          "count": 1
+        },
+        {
+          "command": "EXAMINE",
+          "count": 7
+        },
+        {
+          "command": "APPEND",
+          "count": 4
+        },
+        {
+          "command": "UID FETCH",
+          "count": 4
+        },
+        {
+          "command": "CREATE",
+          "count": 2
+        },
+        {
+          "command": "LOGOUT",
+          "count": 1
+        }
+      ],
+      "violations": [],
+      "withinDestinationRule": true
+    },
+    "connection": {
+      "connections": 1,
+      "keepalives": 0,
+      "retries": 0,
+      "throttled": 0
+    },
+    "destination": {
+      "host": "127.0.0.1",
+      "id": "00000000-0000-4000-8000-000000000002",
+      "name": "Ada at work",
+      "port": 11144,
+      "securityProfile": "plaintext",
+      "username": "ada"
+    },
+    "error": null,
+    "failures": [],
+    "failuresNotListed": 0,
+    "finishedAt": "2026-12-19T10:00:00Z",
+    "folders": [
+      {
+        "counts": {
+          "acknowledgedOnly": 0,
+          "added": 3,
+          "adopted": 0,
+          "alreadyRestored": 0,
+          "bytesAdded": 297,
+          "failed": 0,
+          "flagsChangedElsewhere": 0,
+          "flagsNotKept": 0,
+          "flagsRefused": 0,
+          "flagsUpdated": 0,
+          "inScope": 3,
+          "matchedExisting": 0,
+          "matchedWithDifferentMetadata": 0,
+          "metadataNotPreserved": 0,
+          "skippedDeleted": 0,
+          "skippedNotPresent": 0,
+          "unresolved": 0,
+          "verifiedEquivalent": 0,
+          "verifiedExact": 3,
+          "verifiedLater": 0,
+          "verifiedMetadata": 0
+        },
+        "created": false,
+        "destinationDisplayName": "INBOX",
+        "destinationEpoch": 7,
+        "destinationWireNameHex": "494e424f58",
+        "error": null,
+        "sourceDisplayName": "INBOX",
+        "state": "completed"
+      },
+      {
+        "counts": {
+          "acknowledgedOnly": 0,
+          "added": 1,
+          "adopted": 0,
+          "alreadyRestored": 0,
+          "bytesAdded": 95,
+          "failed": 0,
+          "flagsChangedElsewhere": 0,
+          "flagsNotKept": 0,
+          "flagsRefused": 0,
+          "flagsUpdated": 0,
+          "inScope": 1,
+          "matchedExisting": 0,
+          "matchedWithDifferentMetadata": 0,
+          "metadataNotPreserved": 0,
+          "skippedDeleted": 0,
+          "skippedNotPresent": 0,
+          "unresolved": 0,
+          "verifiedEquivalent": 0,
+          "verifiedExact": 1,
+          "verifiedLater": 0,
+          "verifiedMetadata": 0
+        },
+        "created": true,
+        "destinationDisplayName": "Sent",
+        "destinationEpoch": 101,
+        "destinationWireNameHex": "53656e74",
+        "error": null,
+        "sourceDisplayName": "Sent",
+        "state": "completed"
+      },
+      {
+        "counts": {
+          "acknowledgedOnly": 0,
+          "added": 0,
+          "adopted": 0,
+          "alreadyRestored": 0,
+          "bytesAdded": 0,
+          "failed": 0,
+          "flagsChangedElsewhere": 0,
+          "flagsNotKept": 0,
+          "flagsRefused": 0,
+          "flagsUpdated": 0,
+          "inScope": 0,
+          "matchedExisting": 0,
+          "matchedWithDifferentMetadata": 0,
+          "metadataNotPreserved": 0,
+          "skippedDeleted": 0,
+          "skippedNotPresent": 0,
+          "unresolved": 0,
+          "verifiedEquivalent": 0,
+          "verifiedExact": 0,
+          "verifiedLater": 0,
+          "verifiedMetadata": 0
+        },
+        "created": true,
+        "destinationDisplayName": "Projects",
+        "destinationEpoch": 102,
+        "destinationWireNameHex": "50726f6a65637473",
+        "error": null,
+        "sourceDisplayName": "Projects",
+        "state": "completed"
+      }
+    ],
+    "jobId": "00000000-0000-4000-8000-000000000003",
+    "kind": "restore",
+    "outcome": "completed",
+    "quirks": [],
+    "reportVersion": 1,
+    "secondsElapsed": 1,
+    "security": {
+      "cipherSuite": null,
+      "encrypted": false,
+      "profile": "plaintext",
+      "tlsVersion": null,
+      "transport": "plaintext"
+    },
+    "source": {
+      "host": "127.0.0.1",
+      "id": "00000000-0000-4000-8000-000000000021",
+      "name": "Ada at home",
+      "port": 11143,
+      "username": "ada"
+    },
+    "startedAt": "2026-12-19T10:00:00Z",
+    "totals": {
+      "acknowledgedOnly": 0,
+      "added": 4,
+      "adopted": 0,
+      "alreadyRestored": 0,
+      "bytesAdded": 392,
+      "failed": 0,
+      "flagsChangedElsewhere": 0,
+      "flagsNotKept": 0,
+      "flagsRefused": 0,
+      "flagsUpdated": 0,
+      "inScope": 4,
+      "matchedExisting": 0,
+      "matchedWithDifferentMetadata": 0,
+      "metadataNotPreserved": 0,
+      "skippedDeleted": 0,
+      "skippedNotPresent": 0,
+      "unresolved": 0,
+      "verifiedEquivalent": 0,
+      "verifiedExact": 4,
+      "verifiedLater": 0,
+      "verifiedMetadata": 0
+    },
+    "unresolved": [],
+    "unresolvedNotListed": 0,
+    "verification": {
+      "bytePreserving": "yes",
+      "fullyVerified": true,
+      "lowestLevel": "exact",
+      "signatureVersion": 1,
+      "summary": "All 4 added messages were fetched back and are exact copies (V4)."
+    },
+    "warnings": [],
+    "weakSecurity": true
+  }
+}

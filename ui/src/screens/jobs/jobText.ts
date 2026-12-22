@@ -61,7 +61,7 @@ export function stateTone(state: JobState): 'plain' | 'good' | 'warning' | 'dang
 /** What the "waiting" part of a state event means. */
 export function waitingText(ahead: number): string {
   return ahead === 0
-    ? 'Waiting: another backup is running. This one starts when it finishes.'
+    ? 'Waiting: another job is running. This one starts when it finishes.'
     : `Waiting: ${ahead} ${ahead === 1 ? 'job is' : 'jobs are'} ahead of this one in the queue.`
 }
 
@@ -76,6 +76,34 @@ export function whenText(job: JobSummary): string {
 export function archiveName(path: string): string {
   const parts = path.split(/[\\/]/).filter(Boolean)
   return parts[parts.length - 1] ?? path
+}
+
+/**
+ * Where a job's mail is kept, for short labels: the archive's folder name,
+ * or, for the jobs of a direct migration, its temporary store, whose own
+ * name is two account IDs.
+ */
+export function storeName(path: string): string {
+  const parts = path.split(/[\\/]/).filter(Boolean)
+  const name = parts[parts.length - 1] ?? path
+  return parts[parts.length - 2] === 'spool' && name.includes('-to-') ? "MailSave's temporary store (direct migration)" : name
+}
+
+/** True for a restore job; every other job is a backup. */
+export function isRestore(job: JobSummary): boolean {
+  return job.kind === 'restore'
+}
+
+/** "Backup of Ada" or "Restore into Ada". */
+export function jobTitle(job: JobSummary): string {
+  return isRestore(job) ? `Restore into ${job.accountName}` : `Backup of ${job.accountName}`
+}
+
+/** "Ada into Ada.mailarc" for a backup; "Ada.mailarc into Ada" for a restore. */
+export function jobRoute(job: JobSummary): string {
+  return isRestore(job)
+    ? `${storeName(job.archivePath)} into ${job.accountName}`
+    : `${job.accountName} into ${storeName(job.archivePath)}`
 }
 
 /** The verification levels as the specification names them (9.4). */

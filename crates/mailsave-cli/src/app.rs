@@ -57,6 +57,17 @@ impl Storage {
         RestoreService::new(&self.database, &self.data_dir, &SystemClock)
     }
 
+    /// The record of what was copied where, which a direct migration
+    /// reads to know what may leave its spool.
+    pub fn transfers(&self) -> mailsave_core::persistence::TransferStore<'_> {
+        self.database.transfers()
+    }
+
+    /// The folder MailSave keeps its own data in.
+    pub fn data_dir(&self) -> &std::path::Path {
+        &self.data_dir
+    }
+
     /// Runs `work`, a backup or a resume, to completion on a runtime
     /// started here. `work` gets the job use cases, the connection
     /// pipeline (with the per-message limit already set on its sessions)

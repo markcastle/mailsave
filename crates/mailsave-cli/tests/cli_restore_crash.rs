@@ -289,3 +289,93 @@ fn killed_twice_in_a_row_still_ends_with_every_message_once() {
     assert!(last.code == 0 || last.code == 1, "{last:?}");
     setup.assert_everything_exactly_once();
 }
+
+/// Runs `mailsave migrate --direct` with a spool that holds two of the
+/// test messages, holds it at `point` and kills it with SIGKILL.
+fn direct_migration_killed_at(setup: &Setup, point: &str) {
+    let hold_file = setup
+        .dir
+        .path()
+        .join(format!("held-direct-{}", point.replace(':', "-")));
+    let mut child = Command::new(env!("CARGO_BIN_EXE_mailsave"))
+        .arg("--data-dir")
+        .arg(setup.mailsave.data_dir())
+        .args([
+            "migrate",
+            "Old",
+            "New",
+            "--direct",
+            "--spool-size",
+            "4K",
+            "--password-stdin",
+        ])
+        .env("MAILSAVE_TEST_HOLD_AT", point)
+        .env("MAILSAVE_TEST_HOLD_FILE", &hold_file)
+        .env_remove("MAILSAVE_DATA_DIR")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(format!("{PASSWORD}\n{PASSWORD}\n").as_bytes())
+        .unwrap();
+    let started = Instant::now();
+    while !hold_file.exists() {
+        assert!(
+            child.try_wait().unwrap().is_none(),
+            "the program ended before reaching {point}"
+        );
+        assert!(started.elapsed() < Duration::from_secs(60), "{point} was never reached");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    child.kill().unwrap();
+    let status = child.wait().unwrap();
+    assert_eq!(status.signal(), Some(9), "the program was killed with SIGKILL");
+}
+
+/// A direct migration is killed at each moment that matters, in its
+/// fetching half and in its delivering half, in a round after the first
+/// (A10 for direct mode). Running the same command again must end with
+/// every message at the destination exactly once and nothing left on
+/// this computer.
+#[test]
+fn a_direct_migration_killed_at_any_moment_is_finished_by_running_it_again() {
+    for point in [
+        // Fetching, round two: the message file is written, its index
+        // entry is not; then both are.
+        "after_object_write:3",
+        "after_index_commit:3",
+        // Delivering, round two: announced and not sent; sent and not
+        // written down.
+        "restore_before_append:3",
+        "restore_after_append:3",
+    ] {
+        let setup = Setup::new();
+        direct_migration_killed_at(&setup, point);
+        let again = setup.mailsave.run_with_stdin(
+            &[
+                "migrate",
+                "Old",
+                "New",
+                "--direct",
+                "--spool-size",
+                "4K",
+                "--password-stdin",
+                "--json",
+            ],
+            &format!("{PASSWORD}\n{PASSWORD}\n"),
+        );
+        assert!(again.code == 0 || again.code == 1, "{point}: {again:?}");
+        let value = again.json();
+        assert_eq!(value["end"], "finished", "{point}: {value}");
+        assert_eq!(value["totals"]["unresolved"], 0, "{point}: {value}");
+        assert_eq!(value["totals"]["failed"], 0, "{point}: {value}");
+        setup.assert_everything_exactly_once();
+        assert_eq!(setup.new.appended(), INBOX + OTHER, "{point}: nothing was sent twice");
+        assert_eq!(value["spool"]["keptMessages"], 0, "{point}: {value}");
+    }
+}

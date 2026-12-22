@@ -14,8 +14,16 @@ import type {
   JobStateEvent,
   JobSummary,
   KnownArchive,
+  MigrationForm,
+  MigrationOutcome,
+  MigrationPlanOutcome,
+  MigrationStepEvent,
   PlanOutcome,
   ReportFormat,
+  RestoreForm,
+  RestorePlanOutcome,
+  RestoreProgressEvent,
+  RestoreReport,
   StopOutcome,
   VerifyProgressEvent,
   VerifySummary,
@@ -92,6 +100,21 @@ export interface MailSaveApi {
   onJobProgress(handler: (event: JobProgressEvent) => void): Promise<Unlisten>
   onJobFinished(handler: (event: JobFinishedEvent) => void): Promise<Unlisten>
   onVerifyProgress(handler: (event: VerifyProgressEvent) => void): Promise<Unlisten>
+  /** The dry run of a restore: nothing is created or added. The plan stays in Rust under `plan.planId`. */
+  planRestore(form: RestoreForm): Promise<RestorePlanOutcome>
+  /** Runs the reviewed restore plan. Resolves as soon as the job exists. */
+  startRestore(planId: string): Promise<JobSummary>
+  getRestoreReport(jobId: string): Promise<RestoreReport>
+  /** Reads what a migration would copy. Changes nothing. */
+  planMigration(form: MigrationForm): Promise<MigrationPlanOutcome>
+  /**
+   * Runs a migration and resolves when it has ended, however it ended.
+   * Its jobs report like any job; `onMigrationStep` says which part is in
+   * hand, under `operationId`.
+   */
+  runMigration(form: MigrationForm, operationId: string): Promise<MigrationOutcome>
+  onRestoreProgress(handler: (event: RestoreProgressEvent) => void): Promise<Unlisten>
+  onMigrationStep(handler: (event: MigrationStepEvent) => void): Promise<Unlisten>
 }
 
 /** The event name, as `update::UPDATE_AVAILABLE_EVENT` in Rust. */
@@ -105,6 +128,10 @@ export const JOB_STATE = 'job_state_changed'
 export const JOB_PROGRESS = 'job_progress'
 export const JOB_FINISHED = 'job_finished'
 export const VERIFY_PROGRESS = 'verify_progress'
+
+/** The event names, as `backup::RESTORE_PROGRESS_EVENT` and `transfer::MIGRATION_STEP_EVENT` in Rust. */
+export const RESTORE_PROGRESS = 'restore_progress'
+export const MIGRATION_STEP = 'migration_step'
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
@@ -137,6 +164,27 @@ function isJobProgressEvent(value: unknown): value is JobProgressEvent {
 function isJobFinishedEvent(value: unknown): value is JobFinishedEvent {
   return (
     isRecord(value) && typeof value.revision === 'number' && isJobSummary(value.job) && typeof value.hasReport === 'boolean'
+  )
+}
+
+function isRestoreProgressEvent(value: unknown): value is RestoreProgressEvent {
+  if (!isRecord(value) || typeof value.revision !== 'number' || !isRecord(value.progress)) return false
+  const progress = value.progress
+  return (
+    typeof progress.jobId === 'string' &&
+    typeof progress.revision === 'number' &&
+    typeof progress.phase === 'string' &&
+    isRecord(progress.counts)
+  )
+}
+
+function isMigrationStepEvent(value: unknown): value is MigrationStepEvent {
+  return (
+    isRecord(value) &&
+    typeof value.operationId === 'string' &&
+    typeof value.revision === 'number' &&
+    isRecord(value.step) &&
+    typeof value.step.step === 'string'
   )
 }
 
@@ -257,6 +305,19 @@ export function createApi(transport: Transport): MailSaveApi {
     onVerifyProgress: (handler) =>
       transport.listen<unknown>(VERIFY_PROGRESS, (payload) => {
         if (isVerifyProgressEvent(payload)) handler(payload)
+      }),
+    planRestore: (form) => call<RestorePlanOutcome>('plan_restore', { form }),
+    startRestore: (planId) => call<JobSummary>('start_restore', { planId }),
+    getRestoreReport: (jobId) => call<RestoreReport>('get_restore_report', { jobId }),
+    planMigration: (form) => call<MigrationPlanOutcome>('plan_migration', { form }),
+    runMigration: (form, operationId) => call<MigrationOutcome>('run_migration', { form, operationId }),
+    onRestoreProgress: (handler) =>
+      transport.listen<unknown>(RESTORE_PROGRESS, (payload) => {
+        if (isRestoreProgressEvent(payload)) handler(payload)
+      }),
+    onMigrationStep: (handler) =>
+      transport.listen<unknown>(MIGRATION_STEP, (payload) => {
+        if (isMigrationStepEvent(payload)) handler(payload)
       }),
   }
 }

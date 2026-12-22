@@ -214,9 +214,24 @@ pub struct MigrateArgs {
     #[arg(long, value_name = "FOLDER")]
     pub archive: Option<PathBuf>,
 
-    /// Copy directly, without keeping an archive. Not available yet.
+    /// Copy directly, without keeping an archive: the mail passes through
+    /// a small temporary store on this computer and is removed from it
+    /// once it is safely at the destination. No backup results.
     #[arg(long)]
     pub direct: bool,
+
+    /// With --direct: the most mail held on this computer at once, such
+    /// as 500M or 4G. The default is 2G.
+    #[arg(long, value_name = "SIZE", value_parser = parse_size)]
+    pub spool_size: Option<u64>,
+
+    /// With --direct: forget what earlier direct migrations between these
+    /// two accounts fetched, and look at everything again. Mail that is
+    /// already at the destination is found by its content and not added
+    /// twice. Use it to copy again a message that was deleted at the
+    /// destination after it was migrated.
+    #[arg(long)]
+    pub start_over: bool,
 
     /// Read the passwords from standard input instead of the system
     /// credential store or the keyboard: the source's on the first line,

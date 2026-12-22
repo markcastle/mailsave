@@ -57,6 +57,13 @@ pub struct BackupLimits {
     pub in_flight_budget_bytes: u64,
     /// How many messages are described per metadata command (default 100).
     pub metadata_batch: usize,
+    /// The most new mail one run stores, in bytes, before it pauses itself
+    /// at the next message boundary. `None`, the default, is no limit. A
+    /// direct migration sets it to the size of its spool; the message that
+    /// crosses the line is still stored whole, so a run can end up over by
+    /// less than one message.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run_byte_budget: Option<u64>,
 }
 
 impl Default for BackupLimits {
@@ -65,6 +72,7 @@ impl Default for BackupLimits {
             max_message_bytes: SessionOptions::DEFAULT_MAX_MESSAGE_BYTES,
             in_flight_budget_bytes: 2 * SessionOptions::DEFAULT_MAX_MESSAGE_BYTES,
             metadata_batch: SessionOptions::DEFAULT_INVENTORY_BATCH,
+            run_byte_budget: None,
         }
     }
 }
@@ -78,6 +86,14 @@ impl BackupLimits {
     pub fn effective_max_message_bytes(&self) -> u64 {
         self.max_message_bytes
             .min(self.in_flight_budget_bytes / FETCH_BUFFER_MULTIPLE)
+    }
+
+    /// The bytes one run is expected to put on disk: the whole estimate,
+    /// or the run's budget where that is smaller.
+    #[must_use]
+    pub fn bytes_one_run_stores(&self, bytes_to_fetch: u64) -> u64 {
+        self.run_byte_budget
+            .map_or(bytes_to_fetch, |budget| bytes_to_fetch.min(budget))
     }
 
     /// The batch size, never zero.
