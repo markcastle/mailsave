@@ -107,8 +107,12 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # The checks around it are always PowerShell 7; the script itself is
+      # started in the PowerShell under test.
       - name: Run the script against a stand-in for gh
-        shell: ${{ matrix.shell }}
+        shell: pwsh
+        env:
+          UNDER_TEST: ${{ matrix.shell }}
         run: |
           $ErrorActionPreference = 'Stop'
           $fake = Join-Path $env:RUNNER_TEMP 'fake-gh'
@@ -130,7 +134,7 @@ jobs:
           git config user.name 'CI'
           git config user.email 'ci@example.invalid'
 
-          '' | & '${{ matrix.shell }}' -NoProfile -ExecutionPolicy Bypass -File scripts\setup-updater-key.ps1
+          '' | & $env:UNDER_TEST -NoProfile -ExecutionPolicy Bypass -File scripts\setup-updater-key.ps1
           if ($LASTEXITCODE -ne 0) { throw "The script failed with exit code $LASTEXITCODE." }
 
           $key = [System.IO.File]::ReadAllBytes((Join-Path $keys 'mailsave.key'))
@@ -148,7 +152,7 @@ jobs:
           $stat
           if ($stat | Where-Object { $_ -notmatch '^1\s+1\s' }) { throw 'A file changed by more than one line.' }
 
-          '' | & '${{ matrix.shell }}' -NoProfile -ExecutionPolicy Bypass -File scripts\setup-updater-key.ps1
+          '' | & $env:UNDER_TEST -NoProfile -ExecutionPolicy Bypass -File scripts\setup-updater-key.ps1
           if ($LASTEXITCODE -eq 0) { throw 'A second run must refuse to replace the key.' }
           $global:LASTEXITCODE = 0
       # The check the Release workflow makes before it cuts anything.
