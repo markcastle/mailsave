@@ -273,7 +273,18 @@ fn a26_an_unencrypted_server_is_refused_until_plaintext_is_chosen_and_acknowledg
     assert_eq!(report["report"]["failure"]["code"], "not_tls");
     assert_eq!(report["report"]["failure"]["suggestion"]["code"], "plaintext");
     assert_eq!(report["report"]["account"]["securityProfile"], "strict");
+    servers().block_on(server.settled_after(1));
     assert!(server.commands().is_empty(), "nothing was sent without encryption");
+    // All the server did receive is the opening of the TLS handshake that
+    // nobody answered. The password is not in it.
+    let handshakes = server.stray_handshakes();
+    assert_eq!(handshakes.len(), 1, "one attempt, and it asked for encryption");
+    assert!(
+        !handshakes[0]
+            .windows(CANARY.len())
+            .any(|sent| sent == CANARY.as_bytes()),
+        "the password never crossed the network"
+    );
     assert_eq!(
         profile_of(&mailsave, "Old box"),
         "strict",

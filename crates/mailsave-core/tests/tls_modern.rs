@@ -239,6 +239,33 @@ async fn a_failed_strict_attempt_is_never_retried() {
     assert_eq!(server.connections(), 1);
 }
 
+/// The play server itself: a TLS handshake sent to a server without TLS is
+/// binary, and must not be mistaken for an IMAP command when its random
+/// bytes happen to hold a line break. These are the first bytes of a real
+/// handshake that once was (the eleven-byte header, then `S` and a line
+/// feed where the random number starts).
+#[tokio::test]
+async fn the_plain_test_server_keeps_a_tls_handshake_out_of_its_command_log() {
+    use tokio::io::AsyncWriteExt;
+
+    let server = TestServer::start(Prelude::Plain, ServerTls::None).await;
+    let hello = [
+        0x16, 0x03, 0x01, 0x01, 0x16, 0x01, 0x00, 0x01, 0x12, 0x03, 0x03, b'S', b'\n', 0xfe, b'x', b'\n',
+    ];
+    let mut client = tokio::net::TcpStream::connect(server.addr).await.unwrap();
+    client.write_all(&hello).await.unwrap();
+    client.shutdown().await.unwrap();
+    server.settled_after(1).await;
+    assert!(server.commands().is_empty());
+    assert_eq!(server.stray_handshakes(), [hello.to_vec()]);
+
+    // A client that does speak IMAP is logged as before.
+    let connected = server.connect(&backends(), "localhost", plaintext()).await.unwrap();
+    exchange(connected).await;
+    server.settled_after(2).await;
+    assert_eq!(server.commands(), ["NOOP"]);
+}
+
 #[tokio::test]
 async fn a_closed_connection_is_a_network_failure() {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
