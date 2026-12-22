@@ -28,7 +28,7 @@ pub const PLACEHOLDER: &str = "MAILSAVE-RELEASE-KEY-NOT-SET";
 /// key once it exists (`base64 -d ~/.tauri/mailsave.key.pub | sed -n 2p`),
 /// the same key that goes in `src-tauri/tauri.conf.json`. The publish job
 /// refuses to release while this is still the placeholder.
-pub const RELEASE_PUBLIC_KEY: &str = PLACEHOLDER;
+pub const RELEASE_PUBLIC_KEY: &str = "RWTAj836Z2BCOoG7VduiT4gPR5VpISRaE5FVOqUNcM07vKfTFXI7VYsQ";
 
 /// The signature file's name for a release asset.
 pub fn signature_name(asset: &str) -> String {
