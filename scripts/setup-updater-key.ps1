@@ -57,6 +57,12 @@ function Get-MinisignLine([string]$Base64) {
     return $lines[1].Trim()
 }
 
+# Windows only, because step 4 relies on how Windows hands a file to a
+# program. Everywhere else the shell script does the same job.
+if ($env:OS -ne 'Windows_NT') {
+    Stop-Setup 'This is the Windows script. Here, run scripts/setup-updater-key.sh instead.'
+}
+
 foreach ($tool in 'npx', 'gh', 'git') {
     if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) {
         Stop-Setup "This needs ``$tool``, which was not found."
@@ -135,19 +141,17 @@ if (-not $seenCli -or $seenCli -ne $seenApp) {
     Stop-Setup "The public key did not land in both files, so they were put back as they were. The key files are in $keyDir; no secret was set."
 }
 
-# 4. The private half, to the Release workflow only. `gh` is handed the
-# file's exact bytes as its input. Not PowerShell's pipe or Start-Process,
-# which can add a line break, and Tauri refuses a key with one; not the web
-# form, which drops one; not an argument, where secrets never go.
-$start = New-Object System.Diagnostics.ProcessStartInfo
-$start.FileName = (Get-Command gh).Source
-$start.Arguments = "secret set TAURI_SIGNING_PRIVATE_KEY --repo $repository"
-$start.UseShellExecute = $false
-$start.RedirectStandardInput = $true
-$set = [System.Diagnostics.Process]::Start($start)
-$keyBytes = [System.IO.File]::ReadAllBytes($key)
-$set.StandardInput.BaseStream.Write($keyBytes, 0, $keyBytes.Length)
-$set.StandardInput.Close()
+# 4. The private half, to the Release workflow only. Windows itself hands
+# `gh` the key file as its input, so it arrives byte for byte. That matters:
+# Tauri refuses a key with anything added to it. PowerShell's pipe adds a
+# line break, .NET's own input stream can put a byte order mark in front
+# (CI caught exactly that), the web form drops a line break, and secrets
+# never go in arguments.
+$set = Start-Process -FilePath (Get-Command gh).Source `
+    -ArgumentList 'secret', 'set', 'TAURI_SIGNING_PRIVATE_KEY', '--repo', $repository `
+    -RedirectStandardInput $key -NoNewWindow -PassThru
+# Reading the handle now is what lets Windows PowerShell report the exit code later.
+$null = $set.Handle
 $set.WaitForExit()
 if ($set.ExitCode -ne 0) {
     & git checkout -- $config $signature $changelog
