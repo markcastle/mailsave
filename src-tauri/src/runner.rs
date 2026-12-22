@@ -25,6 +25,7 @@ use std::time::{Duration, Instant};
 use mailsave_core::backup::{Planned, StopSignal};
 use mailsave_core::ids::{AccountId, JobId};
 use mailsave_core::jobs::JobState;
+use mailsave_core::restore::PlannedRestore;
 
 use crate::error::{AppError, ErrorCode};
 use crate::work::{HeldLocks, Work};
@@ -40,8 +41,14 @@ pub const MAX_PLANS: usize = 8;
 /// A plan waiting for the person to confirm it.
 struct Reviewed {
     account: AccountId,
-    planned: Planned,
+    planned: Kept,
     made: Instant,
+}
+
+/// The two kinds of plan a person reviews.
+enum Kept {
+    Backup(Box<Planned>),
+    Restore(Box<PlannedRestore>),
 }
 
 /// A job this window is running.
@@ -112,6 +119,17 @@ impl Runner {
 
     fn keep_plan_at(&self, account: AccountId, planned: Planned, made: Instant) -> String {
         let id = planned.plan.plan_id.clone();
+        self.keep_at(id, account, Kept::Backup(Box::new(planned)), made)
+    }
+
+    /// Keeps a restore plan for the destination `account` until it is
+    /// started or too old, and returns its ID.
+    pub fn keep_restore_plan(&self, account: AccountId, planned: PlannedRestore) -> String {
+        let id = planned.plan.plan_id.clone();
+        self.keep_at(id, account, Kept::Restore(Box::new(planned)), Instant::now())
+    }
+
+    fn keep_at(&self, id: String, account: AccountId, planned: Kept, made: Instant) -> String {
         let mut inner = self.lock();
         inner
             .plans
@@ -143,12 +161,27 @@ impl Runner {
     }
 
     fn take_plan_at(&self, plan_id: &str, now: Instant) -> Result<(AccountId, Planned), AppError> {
-        let kept = self.lock().plans.remove(plan_id).ok_or_else(|| {
-            AppError::new(
-                ErrorCode::PlanExpired,
-                "This plan is no longer available: it was already started, or MailSave was restarted since.",
-            )
-        })?;
+        match self.take_at(plan_id, now)? {
+            (account, Kept::Backup(planned)) => Ok((account, *planned)),
+            (_, Kept::Restore(_)) => Err(gone()),
+        }
+    }
+
+    /// Takes the restore plan `plan_id` out, for the destination account
+    /// it was made for.
+    ///
+    /// # Errors
+    ///
+    /// As [`Runner::take_plan`].
+    pub fn take_restore_plan(&self, plan_id: &str) -> Result<(AccountId, PlannedRestore), AppError> {
+        match self.take_at(plan_id, Instant::now())? {
+            (account, Kept::Restore(planned)) => Ok((account, *planned)),
+            (_, Kept::Backup(_)) => Err(gone()),
+        }
+    }
+
+    fn take_at(&self, plan_id: &str, now: Instant) -> Result<(AccountId, Kept), AppError> {
+        let kept = self.lock().plans.remove(plan_id).ok_or_else(gone)?;
         if now.saturating_duration_since(kept.made) > PLAN_LIFETIME {
             return Err(AppError::new(
                 ErrorCode::PlanExpired,
@@ -205,6 +238,14 @@ impl Runner {
     pub fn running(&self) -> usize {
         self.lock().running.len()
     }
+}
+
+/// The error for a plan that is not kept (any more).
+fn gone() -> AppError {
+    AppError::new(
+        ErrorCode::PlanExpired,
+        "This plan is no longer available: it was already started, or MailSave was restarted since.",
+    )
 }
 
 impl Work for Runner {

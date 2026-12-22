@@ -665,13 +665,32 @@ fn mistakes_are_explained_before_anything_is_contacted() {
     );
     assert_eq!(itself.code, 3, "{itself:?}");
     assert!(itself.stderr.contains("same mailbox"), "{}", itself.stderr);
-    // Direct migration is a later milestone, and says so.
-    let direct = setup.migrate(&["--direct"]);
-    assert_eq!(direct.code, 3, "{direct:?}");
-    // A migration needs to be told where its archive goes.
+    // A migration is either direct or via an archive, not both.
+    let both = setup.migrate(&["--direct", "--archive", &archive]);
+    assert_eq!(both.code, 3, "{both:?}");
+    assert!(both.stderr.contains("choose one"), "{}", both.stderr);
+    // The spool size belongs to a direct migration.
+    for extra in [&["--spool-size", "1G"][..], &["--start-over"][..]] {
+        let mut args = vec!["--archive", archive.as_str()];
+        args.extend_from_slice(extra);
+        let refused = setup.migrate(&args);
+        assert_eq!(refused.code, 3, "{refused:?}");
+        assert!(refused.stderr.contains("--direct"), "{}", refused.stderr);
+    }
+    // A migration needs to be told how the mail travels.
     let nowhere = setup.migrate(&[]);
     assert_eq!(nowhere.code, 3, "{nowhere:?}");
-    assert!(nowhere.stderr.contains("--archive"), "{}", nowhere.stderr);
+    assert!(
+        nowhere.stderr.contains("--archive") && nowhere.stderr.contains("--direct"),
+        "{}",
+        nowhere.stderr
+    );
+    // A direct migration into the mailbox it reads from is refused too.
+    let itself = setup
+        .mailsave
+        .run_with_stdin(&["migrate", "Old", "Old", "--direct", "--password-stdin"], "x\ny\n");
+    assert_eq!(itself.code, 3, "{itself:?}");
+    assert!(itself.stderr.contains("same mailbox"), "{}", itself.stderr);
     let _ = connections;
 }
 
@@ -716,4 +735,236 @@ fn a29_a_migration_backs_up_the_source_and_restores_it_into_the_destination() {
     setup.assert_servers_were_treated_as_promised();
     setup.mailsave.assert_canary_nowhere(OLD_CANARY);
     setup.mailsave.assert_canary_nowhere(NEW_CANARY);
+}
+
+/// The message files MailSave holds for direct migrations.
+fn spooled_files(mailsave: &Mailsave) -> Vec<PathBuf> {
+    fn walk(dir: &std::path::Path, found: &mut Vec<PathBuf>) {
+        let Ok(entries) = std::fs::read_dir(dir) else { return };
+        for entry in entries {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                walk(&path, found);
+            } else if path.extension().is_some_and(|extension| extension == "eml") {
+                found.push(path);
+            }
+        }
+    }
+    let mut found = Vec::new();
+    walk(&mailsave.data_dir().join("spool"), &mut found);
+    found
+}
+
+#[test]
+fn a31_a_direct_migration_gives_the_same_destination_as_one_via_archive_and_keeps_no_archive() {
+    // The same mailbox, migrated both ways.
+    let via_archive = Setup::new(mailbox());
+    let archive = via_archive.archive_text();
+    let kept = via_archive.migrate(&["--archive", &archive, "--json"]);
+    assert_eq!(kept.code, 0, "{kept:?}");
+    let expected_totals = kept.json()["restore"]["report"]["totals"].clone();
+
+    let setup = Setup::new(mailbox());
+    // A dry run reads the source and creates nothing.
+    let dry = setup.migrate(&["--direct", "--dry-run"]);
+    assert_eq!(dry.code, 0, "{dry:?}");
+    assert!(dry.stdout.contains("5 messages to fetch"), "{}", dry.stdout);
+    assert!(dry.stdout.contains("No archive would be kept"), "{}", dry.stdout);
+    assert_eq!(setup.new.connections(), 0, "a dry run does not contact the destination");
+    assert!(!setup.mailsave.data_dir().join("spool").exists());
+
+    // A spool of 40 bytes holds one or two of these messages at a time.
+    let run = setup.migrate(&["--direct", "--spool-size", "40", "--json"]);
+    assert_eq!(run.code, 0, "{run:?}");
+    let value = run.json();
+    assert_eq!(value["command"], "migrate");
+    assert_eq!(value["status"], "ok");
+    assert_eq!(value["direct"], true);
+    assert_eq!(value["end"], "finished");
+    assert!(value["rounds"].as_u64().unwrap() >= 3, "{value}");
+
+    // MG-2: the same destination, and totals that say the same.
+    assert_eq!(setup.delivered(), via_archive.delivered());
+    assert_eq!(setup.delivered(), contents(&setup.old));
+    assert_eq!(value["totals"], expected_totals, "{value}");
+    assert_eq!(value["fetched"]["messages"], 5);
+
+    // No archive is kept: every message file is gone from this computer.
+    assert_eq!(spooled_files(&setup.mailsave), Vec::<PathBuf>::new());
+    assert_eq!(value["spool"]["keptMessages"], 0);
+
+    // New mail at the source, and a flag changed there: migrating again
+    // moves only the new message and makes the flag follow.
+    setup.old.edit(|folders| {
+        if let Messages::List(messages) = &mut folders[0].messages {
+            messages.push(MiniMessage::new(7, "", b"Subject: late\r\n\r\narrived afterwards\r\n"));
+            messages[2].flags = "\\Seen".to_owned();
+        }
+    });
+    let again = setup.migrate(&["--direct"]);
+    println!(
+        "---- mailsave migrate --direct (a rerun) ----\n{}\n{}",
+        again.stderr, again.stdout
+    );
+    assert_eq!(again.code, 0, "{again:?}");
+    assert!(
+        again.stderr.contains("Round 1: fetching from the source"),
+        "{}",
+        again.stderr
+    );
+    assert!(
+        again.stderr.contains("removed from this computer: 1 message"),
+        "{}",
+        again.stderr
+    );
+    assert!(
+        again.stdout.contains("The direct migration completed."),
+        "{}",
+        again.stdout
+    );
+    assert!(again.stdout.contains("1 added"), "{}", again.stdout);
+    assert!(again.stdout.contains("Flag sync: 1 updated"), "{}", again.stdout);
+    assert!(again.stdout.contains("No archive was kept"), "{}", again.stdout);
+    assert_eq!(setup.new.appended(), 6, "only the new message was added");
+    assert_eq!(setup.delivered(), contents(&setup.old));
+    assert_eq!(spooled_files(&setup.mailsave), Vec::<PathBuf>::new());
+
+    // The jobs it ran are ordinary jobs.
+    let jobs = setup.mailsave.run(&["jobs", "list", "--json"]);
+    assert_eq!(jobs.code, 0, "{jobs:?}");
+
+    // Promises kept: the source only read, the destination only given
+    // folders, messages and, for what MailSave added, flags.
+    assert_eq!(setup.old.commands_that_could_change_mail(), Vec::<String>::new());
+    assert_eq!(setup.new.commands_outside_the_flag_sync_rule(), Vec::<String>::new());
+    setup.mailsave.assert_canary_nowhere(OLD_CANARY);
+    setup.mailsave.assert_canary_nowhere(NEW_CANARY);
+}
+
+#[test]
+fn a_direct_migration_into_a_full_mailbox_keeps_what_it_fetched_and_carries_on_later() {
+    let setup = Setup::new(mailbox());
+    setup.new.refuse_appends("[OVERQUOTA] Quota exceeded");
+    let run = setup.migrate(&["--direct", "--spool-size", "40", "--json"]);
+    assert_eq!(run.code, 3, "{run:?}");
+    let value = run.json();
+    assert_eq!(value["end"], "destination_stopped", "{value}");
+    assert_eq!(
+        value["rounds"], 1,
+        "no second round is fetched on top of an undelivered one"
+    );
+    assert_eq!(value["totals"]["added"], 0);
+    let waiting = spooled_files(&setup.mailsave).len();
+    assert!(waiting >= 1, "what was fetched and not delivered is kept");
+    assert_eq!(value["spool"]["keptMessages"], waiting);
+    assert_eq!(setup.new.appended(), 0);
+    let text = setup.migrate(&["--direct", "--spool-size", "40"]);
+    println!(
+        "---- mailsave migrate --direct (a full destination) ----\n{}\n{}",
+        text.stdout, text.stderr
+    );
+    assert_eq!(text.code, 3, "{text:?}");
+    assert!(
+        text.stderr.contains("stopped while delivering to \"New\""),
+        "{}",
+        text.stderr
+    );
+    assert!(text.stderr.contains("still on this computer"), "{}", text.stderr);
+
+    // With room again, the same command finishes the job.
+    setup.new.accept_appends();
+    let fetched_before = setup.old.bodies_sent();
+    let again = setup.migrate(&["--direct", "--spool-size", "40"]);
+    assert_eq!(again.code, 0, "{again:?}");
+    assert!(
+        again.stderr.contains("Delivering it first"),
+        "what waited goes first: {}",
+        again.stderr
+    );
+    assert_eq!(setup.delivered(), contents(&setup.old));
+    assert_eq!(setup.new.appended(), 5, "nothing was added twice");
+    assert_eq!(
+        setup.old.bodies_sent() - fetched_before,
+        5 - waiting as u32,
+        "what waited was not fetched again"
+    );
+    assert_eq!(spooled_files(&setup.mailsave), Vec::<PathBuf>::new());
+    setup.assert_servers_were_treated_as_promised();
+}
+
+#[test]
+fn a_message_the_destination_refuses_stays_on_this_computer_and_is_reported_by_a_direct_migration() {
+    let mut folders = mailbox();
+    if let Messages::List(messages) = &mut folders[0].messages {
+        // A NUL byte cannot be sent to a server without the BINARY
+        // extension, and MailSave never alters a message to make it fit.
+        messages.push(MiniMessage::new(9, "", b"Subject: nul\r\n\r\nwith a NUL \0 inside\r\n"));
+    }
+    let setup = Setup::new(folders);
+    let run = setup.migrate(&["--direct", "--json"]);
+    assert_eq!(run.code, 1, "migrated, with something to read: {run:?}");
+    let value = run.json();
+    assert_eq!(value["status"], "warnings");
+    assert_eq!(value["end"], "finished");
+    assert_eq!(
+        (value["totals"]["added"].as_u64(), value["totals"]["failed"].as_u64()),
+        (Some(5), Some(1))
+    );
+    // SP-2: the one message that is not delivered keeps its file.
+    assert_eq!(spooled_files(&setup.mailsave).len(), 1);
+    assert_eq!(value["spool"]["keptMessages"], 1);
+
+    let again = setup.migrate(&["--direct"]);
+    println!(
+        "---- mailsave migrate --direct (one message refused) ----\n{}\n{}",
+        again.stderr, again.stdout
+    );
+    assert_eq!(again.code, 1, "{again:?}");
+    assert!(again.stdout.contains("completed, with warnings"), "{}", again.stdout);
+    assert!(again.stdout.contains("Not migrated:"), "{}", again.stdout);
+    assert!(
+        again.stdout.contains("1 message") && again.stdout.contains("still on this computer"),
+        "{}",
+        again.stdout
+    );
+    assert_eq!(setup.new.appended(), 5);
+    setup.assert_servers_were_treated_as_promised();
+}
+
+#[test]
+fn a_message_deleted_at_the_destination_is_copied_again_by_starting_over() {
+    let setup = Setup::new(mailbox());
+    assert_eq!(setup.migrate(&["--direct"]).code, 0);
+    // Somebody deletes a migrated message at the destination.
+    let removed = setup.new.edit(|folders| {
+        let inbox = folders.iter_mut().find(|folder| folder.name == "INBOX").unwrap();
+        let Messages::List(messages) = &mut inbox.messages else {
+            panic!()
+        };
+        messages.remove(1)
+    });
+
+    // An ordinary rerun cannot send it again and says so, with the way out.
+    let again = setup.migrate(&["--direct"]);
+    println!(
+        "---- mailsave migrate --direct (a message was deleted at the destination) ----\n{}",
+        again.stdout
+    );
+    assert_eq!(again.code, 1, "{again:?}");
+    assert!(again.stdout.contains("1 not migrated"), "{}", again.stdout);
+    assert!(again.stdout.contains("--start-over"), "{}", again.stdout);
+    assert_eq!(setup.new.appended(), 5);
+
+    // Starting over finds the four that are there and adds the one that is not.
+    let fresh = setup.migrate(&["--direct", "--start-over", "--json"]);
+    assert_eq!(fresh.code, 0, "{fresh:?}");
+    let value = fresh.json();
+    assert_eq!(value["totals"]["added"], 1, "{value}");
+    assert_eq!(value["totals"]["matchedExisting"], 4, "{value}");
+    assert_eq!(setup.new.appended(), 6);
+    let delivered = setup.delivered();
+    assert_eq!(delivered.len(), 5);
+    assert!(delivered.iter().any(|(_, _, bytes)| *bytes == removed.bytes));
+    assert_eq!(spooled_files(&setup.mailsave), Vec::<PathBuf>::new());
+    setup.assert_servers_were_treated_as_promised();
 }

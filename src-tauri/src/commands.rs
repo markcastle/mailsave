@@ -18,6 +18,7 @@ use mailsave_core::backup::{BackupReport, KnownArchive};
 use mailsave_core::connection::{CertificateInspection, ConnectionTestReport};
 use mailsave_core::jobs::{JobSummary, RequestedAction};
 use mailsave_core::persistence::Settings;
+use mailsave_core::restore::RestoreReport;
 use serde::Deserialize;
 use tauri::{AppHandle, Emitter, State};
 use tauri_plugin_dialog::DialogExt;
@@ -30,11 +31,15 @@ use crate::accounts::{
 use crate::app_info::AppInfo;
 use crate::backup::{
     self, BackupForm, ExportedReport, JOB_FINISHED_EVENT, JOB_PROGRESS_EVENT, JOB_STATE_EVENT, JobDetailView, JobEvent,
-    JobSink, PlanOutcome, ReportFormat, StopOutcome, VERIFY_PROGRESS_EVENT, VerifySink,
+    JobSink, PlanOutcome, RESTORE_PROGRESS_EVENT, ReportFormat, StopOutcome, VERIFY_PROGRESS_EVENT, VerifySink,
 };
 use crate::error::{AppError, ErrorCode};
 use crate::settings::SettingsChange;
 use crate::state::AppState;
+use crate::transfer::{
+    self, MIGRATION_STEP_EVENT, MigrationForm, MigrationOutcome, MigrationPlanOutcome, RestoreForm, RestorePlanOutcome,
+    StepSink,
+};
 use crate::update::{self, InstallOutcome, UpdateStatus};
 
 /// Facts about this build for the About section.
@@ -192,6 +197,7 @@ fn job_events(app: AppHandle) -> JobSink {
         let sent = match &event {
             JobEvent::State(payload) => app.emit(JOB_STATE_EVENT, payload),
             JobEvent::Progress(payload) => app.emit(JOB_PROGRESS_EVENT, payload),
+            JobEvent::RestoreProgress(payload) => app.emit(RESTORE_PROGRESS_EVENT, payload),
             JobEvent::Finished(payload) => app.emit(JOB_FINISHED_EVENT, payload),
         };
         if let Err(error) = sent {
@@ -314,7 +320,7 @@ pub async fn export_report(
     let (send, chosen) = tokio::sync::oneshot::channel();
     app.dialog()
         .file()
-        .set_title("Save the backup report")
+        .set_title("Save the report")
         .set_file_name(format!("mailsave-report-{short}.{}", format.extension()))
         .add_filter(format.extension().to_uppercase(), &[format.extension()])
         .save_file(move |path| {
@@ -397,6 +403,85 @@ pub async fn verify_archive(
         }
     });
     backup::verify_archive(state.engine(), state.runner(), &path, operation_id, sink).await
+}
+
+/// Plans a restore without creating or adding anything: the dry run.
+///
+/// # Errors
+///
+/// See [`transfer::plan_restore`].
+#[tauri::command]
+pub async fn plan_restore(state: State<'_, AppState>, form: RestoreForm) -> Result<RestorePlanOutcome, AppError> {
+    transfer::plan_restore(state.engine(), state.runner(), form).await
+}
+
+/// Starts the reviewed plan `plan_id` as a restore job. Progress goes to
+/// the window as `job_state_changed`, `restore_progress` and
+/// `job_finished`.
+///
+/// # Errors
+///
+/// See [`transfer::start_restore`].
+#[tauri::command]
+pub async fn start_restore(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    plan_id: String,
+) -> Result<JobSummary, AppError> {
+    transfer::start_restore(state.engine(), state.runner(), &plan_id, job_events(app)).await
+}
+
+/// The report of a restore job.
+///
+/// # Errors
+///
+/// See [`transfer::get_restore_report`].
+#[tauri::command]
+pub async fn get_restore_report(state: State<'_, AppState>, job_id: String) -> Result<RestoreReport, AppError> {
+    transfer::get_restore_report(state.engine(), &job_id).await
+}
+
+/// Reads what a migration would copy. Changes nothing.
+///
+/// # Errors
+///
+/// See [`transfer::plan_migration`].
+#[tauri::command]
+pub async fn plan_migration(state: State<'_, AppState>, form: MigrationForm) -> Result<MigrationPlanOutcome, AppError> {
+    transfer::plan_migration(state.engine(), form).await
+}
+
+/// Migrates one account into another and returns when the migration has
+/// ended. Its jobs report like any job; `migration_step` says which part
+/// is in hand, under `operation_id`.
+///
+/// # Errors
+///
+/// See [`transfer::run_migration`].
+#[tauri::command]
+pub async fn run_migration(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    form: MigrationForm,
+    operation_id: String,
+) -> Result<MigrationOutcome, AppError> {
+    let steps: StepSink = {
+        let app = app.clone();
+        Arc::new(move |event| {
+            if let Err(error) = app.emit(MIGRATION_STEP_EVENT, event) {
+                log::warn!("a migration step could not be sent to the window: {error}");
+            }
+        })
+    };
+    transfer::run_migration(
+        state.engine(),
+        state.runner(),
+        form,
+        &operation_id,
+        job_events(app),
+        steps,
+    )
+    .await
 }
 
 /// Asks the release feed for a newer version, now.

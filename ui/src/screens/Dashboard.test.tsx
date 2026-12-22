@@ -8,7 +8,7 @@ import { renderWithShell } from '../test/render'
 import { Dashboard } from './Dashboard'
 
 function dashboard(handlers: Parameters<typeof renderWithShell>[1] = {}) {
-  const props = { onAddAccount: vi.fn<() => void>(), onOpenAccounts: vi.fn<() => void>(), onBackUp: vi.fn<() => void>(), onOpenJobs: vi.fn<() => void>() }
+  const props = { onAddAccount: vi.fn<() => void>(), onOpenAccounts: vi.fn<() => void>(), onBackUp: vi.fn<() => void>(), onMigrate: vi.fn<() => void>(), onRestore: vi.fn<() => void>(), onOpenJobs: vi.fn<() => void>() }
   return { ...renderWithShell(<Dashboard {...props} />, { list_accounts: () => engine.accountListMixed, ...handlers }), props }
 }
 
@@ -25,11 +25,26 @@ describe('Dashboard', () => {
     expect(props.onOpenJobs).toHaveBeenCalled()
     await user.click(screen.getByRole('button', { name: 'Back up' }))
     expect(props.onBackUp).toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'Migrate' }))
+    expect(props.onMigrate).toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'Restore' }))
+    expect(props.onRestore).toHaveBeenCalled()
   })
 
-  it('says so when there are no backups yet', async () => {
+  it('says that a migration needs two accounts when only one is saved', async () => {
+    const user = userEvent.setup()
+    const { props } = dashboard({ list_accounts: () => engine.accountListMixed.slice(0, 1) })
+    const migrate = await screen.findByRole('button', { name: 'Migrate' })
+    expect(migrate).toHaveAttribute('aria-disabled', 'true')
+    expect(migrate).toHaveAccessibleDescription(/needs two saved accounts/)
+    await user.click(migrate)
+    expect(props.onMigrate).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Restore' })).not.toHaveAttribute('aria-disabled')
+  })
+
+  it('says so when there are no jobs yet', async () => {
     dashboard()
-    expect(await screen.findByText('No backups yet.')).toBeInTheDocument()
+    expect(await screen.findByText('No jobs yet.')).toBeInTheDocument()
     expect(screen.queryByText(/needs? you/)).not.toBeInTheDocument()
   })
 

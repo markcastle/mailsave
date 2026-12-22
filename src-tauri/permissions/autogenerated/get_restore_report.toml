@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-get-restore-report"
+description = "Enables the get_restore_report command without any pre-configured scope."
+commands.allow = ["get_restore_report"]
+
+[[permission]]
+identifier = "deny-get-restore-report"
+description = "Denies the get_restore_report command without any pre-configured scope."
+commands.deny = ["get_restore_report"]

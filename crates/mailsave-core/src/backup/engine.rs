@@ -289,6 +289,9 @@ struct Run<'a, C: SourceConnector, T: TimeSource, O: RunObserver, A> {
     warnings: Vec<String>,
     throughput: Throughput,
     last_offer: Option<Duration>,
+    /// Bytes of new mail this run stored, counted against
+    /// [`BackupLimits::run_byte_budget`](super::plan::BackupLimits).
+    stored_this_run: u64,
     revision: u64,
 }
 
@@ -314,6 +317,18 @@ where
     }
 
     fn stop_request(&mut self) -> StopRequest {
+        // A run with a byte budget asks itself for a pause once the budget
+        // is spent. It asks through the same signal as anybody else, so the
+        // job is paused in the ordinary way; a caller that needs to tell
+        // this pause from a person's hands the run a child signal.
+        if self
+            .plan
+            .limits
+            .run_byte_budget
+            .is_some_and(|budget| self.stored_this_run >= budget)
+        {
+            self.stop.request_pause();
+        }
         self.observer.at_boundary();
         self.stop.requested()
     }
@@ -862,6 +877,7 @@ where
             Ok(Ok((Recorded::Stored { .. }, length))) => {
                 work.counts.stored += 1;
                 work.counts.bytes_stored += length;
+                self.stored_this_run += length;
             }
             Ok(Ok((Recorded::Rebound { .. }, _))) => work.counts.rebound += 1,
             Ok(Ok((Recorded::AlreadyPresent { .. }, _))) => work.counts.already_present += 1,
@@ -1211,6 +1227,7 @@ where
         warnings: Vec::new(),
         throughput: Throughput::new(),
         last_offer: None,
+        stored_this_run: 0,
         revision: 0,
     };
     run.observer.archive_run(run_id);

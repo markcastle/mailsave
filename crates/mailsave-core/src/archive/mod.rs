@@ -92,6 +92,7 @@ mod reader;
 mod rebuild;
 mod repository;
 mod schema;
+pub(crate) mod spool;
 pub(crate) mod uidset;
 mod verify;
 mod writer;

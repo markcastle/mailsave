@@ -139,6 +139,7 @@ impl Default for RestoreOptions {
 /// A snapshot of a running restore, for a progress display (RL-8).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct RestoreProgress {
     /// The job.
     pub job_id: String,

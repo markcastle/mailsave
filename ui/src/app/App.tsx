@@ -4,6 +4,7 @@ import { ArchivesScreen } from '../screens/archives/ArchivesScreen'
 import { Dashboard } from '../screens/Dashboard'
 import { JobsScreen } from '../screens/jobs/JobsScreen'
 import { SettingsScreen } from '../screens/settings/SettingsScreen'
+import { MigrateScreen, RestoreScreen } from '../screens/transfer/TransferScreens'
 import { SettingsProvider, useSettings } from '../settings/SettingsContext'
 import { useAppliedTheme } from '../theme/useTheme'
 import { UpdateBanner } from '../updates/UpdateBanner'
@@ -14,6 +15,8 @@ import type { ScreenId } from './navigation'
 interface Entry {
   addAccount?: boolean
   backup?: boolean
+  /** The archive the Restore screen starts with. */
+  archivePath?: string
 }
 
 interface ScreenProps {
@@ -30,13 +33,19 @@ function Screen({ id, entry, go }: ScreenProps) {
           onAddAccount={() => go('accounts', { addAccount: true })}
           onOpenAccounts={() => go('accounts')}
           onBackUp={() => go('accounts', { backup: true })}
+          onMigrate={() => go('migrate')}
+          onRestore={() => go('restore')}
           onOpenJobs={() => go('jobs')}
         />
       )
     case 'accounts':
       return <AccountsScreen startWithAdd={entry.addAccount ?? false} chooseForBackup={entry.backup ?? false} />
     case 'archives':
-      return <ArchivesScreen />
+      return <ArchivesScreen onRestore={(archivePath) => go('restore', { archivePath })} />
+    case 'restore':
+      return <RestoreScreen archivePath={entry.archivePath} onAddAccount={() => go('accounts', { addAccount: true })} />
+    case 'migrate':
+      return <MigrateScreen onAddAccount={() => go('accounts', { addAccount: true })} />
     case 'jobs':
       return <JobsScreen />
     case 'settings':
@@ -56,7 +65,7 @@ function Shell() {
   return (
     <AppFrame current={screen} onNavigate={(next) => go(next)} banner={<UpdateBanner />}>
       {/* A new key per visit, so the screen starts fresh each time. */}
-      <Screen key={`${screen}-${entry.addAccount ?? false}-${entry.backup ?? false}`} id={screen} entry={entry} go={go} />
+      <Screen key={`${screen}-${entry.addAccount ?? false}-${entry.backup ?? false}-${entry.archivePath ?? ''}`} id={screen} entry={entry} go={go} />
     </AppFrame>
   )
 }

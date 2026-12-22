@@ -5,7 +5,8 @@
 //! to another machine restores there (journey 4.3, acceptance test A03).
 //! A migration "via archive" is a backup followed by a restore of the
 //! same archive (journey 4.4); [`migration`] holds the checks that sit
-//! between the two.
+//! between the two. A *direct* migration keeps no archive: [`direct`]
+//! runs the same two jobs through a bounded spool.
 //!
 //! # The way through
 //!
@@ -33,6 +34,7 @@
 //! | [`report`] | The report of a run, as JSON and CSV. |
 //! | [`service`] | The use case: a restore job from request to report. Start here. |
 //! | [`migration`] | The checks between the backup and the restore of a migration. |
+//! | [`direct`] | Direct migration: the same two jobs a spoolful at a time, with no archive kept. |
 //!
 //! # What this module never does
 //!
@@ -63,6 +65,7 @@
 //!   MailSave itself added follow the archive's ([`RestorePolicies`],
 //!   `sync_flags`; specification 9.6).
 
+pub mod direct;
 pub mod engine;
 pub mod mapping;
 pub mod matching;
@@ -73,6 +76,10 @@ pub mod report;
 pub mod service;
 pub mod signature;
 
+pub use direct::{
+    DEFAULT_SPOOL_BYTES, DirectEnd, DirectError, DirectEvents, DirectOutcome, DirectParts, DirectRequest,
+    DirectServices, DirectStep, FetchTotals, SpoolSizeReport, migrate_direct, remove_spool, spool_path,
+};
 pub use engine::{
     NoRestoreObserver, RestoreDone, RestoreObserver, RestoreOptions, RestoreParts, RestoreProgress, flags_to_send,
     run_restore,

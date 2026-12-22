@@ -34,16 +34,21 @@ This folder is the Tauri 2 shell around the React screens in `../ui`. It owns th
 | `open_release_notes` | nothing | Takes `{ version }`. Opens the GitHub release page for that version in the system browser. The address is built in Rust, so the page cannot open any other link. |
 | `plan_backup` | `PlanOutcome` | Takes `{ form }`: account, archive (new or existing) and folders. The dry run; writes nothing. The plan is kept in Rust under its ID for 30 minutes and one use. |
 | `start_backup` | `JobSummary` | Takes `{ planId }`. Runs that plan on a job thread and returns once the job exists. |
-| `resume_job`, `pause_job`, `cancel_job` | `JobSummary`, `StopOutcome` | Take `{ jobId }`. Pause and cancel act at the next safe boundary, or at once on a job nobody runs. |
+| `plan_restore` | `RestorePlanOutcome` | Takes `{ form }`: archive, destination account, folders and where they go. Read-only at the destination. The plan is kept in Rust under its ID for 30 minutes and one use. |
+| `start_restore` | `JobSummary` | Takes `{ planId }`. Refused, with the plan kept, while two folders would land in one. |
+| `get_restore_report` | `RestoreReport` | Takes `{ jobId }`. |
+| `plan_migration` | `MigrationPlanOutcome` | Takes `{ form }`. A preview: the source side, and the destination side when the archive already holds that source's mail. |
+| `run_migration` | `MigrationOutcome` | Takes `{ form, operationId }`. Runs the backup and restore jobs of a migration, through an archive or directly, and answers when the whole migration has ended. See [ADR 0010](../docs/adr/0010-desktop-restore-and-migration-commands.md). |
+| `resume_job`, `pause_job`, `cancel_job` | `JobSummary`, `StopOutcome` | Take `{ jobId }`. Backup and restore jobs alike. Pause and cancel act at the next safe boundary, or at once on a job nobody runs. |
 | `stop_job_now` | nothing | Takes `{ jobId }`. Only for a job this window runs. |
 | `list_jobs`, `get_job`, `get_report` | `JobSummary[]`, `JobDetailView`, `BackupReport` | Snapshots; the truth when an event was missed. |
-| `export_report` | `ExportedReport` or nothing | Takes `{ jobId, format }`. Opens the system save dialog from Rust; never replaces a file. |
+| `export_report` | `ExportedReport` or nothing | Takes `{ jobId, format }`. The report of a backup or of a restore. Opens the system save dialog from Rust; never replaces a file. |
 | `choose_folder` | path or nothing | Takes `{ purpose }`. Opens the system folder picker from Rust. |
 | `list_archives`, `inspect_archive`, `verify_archive` | `KnownArchive[]`, `ArchiveSummary`, `VerifySummary` | `verify_archive` takes `{ path, operationId }` and reads every stored message. |
 
 The account and folder commands of M1 are listed in `build.rs`; their types are in `ui/src/api/generated.ts`.
 
-Events, each with an increasing `revision`: `update_available` (the release version as `id`, the current version, the install route and the release), `inventory_progress`, `job_state_changed` (with `waitingBehind` while queued), `job_progress`, `job_finished` and `verify_progress`.
+Events, each with an increasing `revision`: `update_available` (the release version as `id`, the current version, the install route and the release), `inventory_progress`, `job_state_changed` (with `waitingBehind` while queued), `job_progress`, `restore_progress`, `job_finished`, `verify_progress` and `migration_step` (which step of a migration is running, by operation ID, with the ID of that step's job).
 
 Adding a command means adding it in three places: `generate_handler!` in `src/lib.rs`, `COMMANDS` in `build.rs`, and an `allow-...` line in `capabilities/default.json`. A command missing from the capability cannot be called.
 

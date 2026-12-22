@@ -3,6 +3,8 @@ export const SCREENS = [
   { id: 'dashboard', label: 'Dashboard' },
   { id: 'accounts', label: 'Accounts' },
   { id: 'archives', label: 'Archives' },
+  { id: 'restore', label: 'Restore' },
+  { id: 'migrate', label: 'Migrate' },
   { id: 'jobs', label: 'Jobs' },
   { id: 'settings', label: 'Settings' },
 ] as const

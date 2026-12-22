@@ -47,6 +47,11 @@ use mailsave_core::connection::{
 };
 use mailsave_core::jobs::{JobFolderSummary, JobState, JobSummary};
 use mailsave_core::persistence::{Settings, Theme};
+use mailsave_core::restore::{
+    ArchivedSource, ConflictKind, DestinationCommands, ExplicitMap, MappingConflict, PlannedRestoreFolder,
+    RestoreCounts, RestoreEstimate, RestoreFolderReport, RestoreNote, RestorePlan, RestorePolicies, RestoreProgress,
+    RestoreReport, RestoreVerification, RestoreWarning, UnselectedFolder,
+};
 
 use crate::accounts::{
     AccountForm, ConnectionChoice, DiagnosisOutcome, FoldersOutcome, InventoryProgressEvent, PasswordStorage,
@@ -55,11 +60,15 @@ use crate::accounts::{
 use crate::app_info::AppInfo;
 use crate::backup::{
     ArchiveChoice, BackupForm, ExportedReport, JobDetailView, JobFinishedEvent, JobProgressEvent, JobStateEvent,
-    PlanFailure, PlanOutcome, ReportFormat, StopOutcome, VerifyProgressEvent,
+    PlanFailure, PlanOutcome, ReportFormat, RestoreProgressEvent, StopOutcome, VerifyProgressEvent,
 };
 use crate::commands::FolderPurpose;
 use crate::error::{AppError, ErrorCode};
 use crate::settings::SettingsChange;
+use crate::transfer::{
+    DirectSummary, MappingForm, MigrationEnd, MigrationForm, MigrationOutcome, MigrationPlanOutcome, MigrationRoute,
+    MigrationStep, MigrationStepEvent, RestoreForm, RestorePlanOutcome, Side,
+};
 use crate::update::{AvailableUpdate, InstallOutcome, InstallRoute, UpdateAvailableEvent, UpdateStatus};
 
 /// Where the generated file lives, from this crate's folder.
@@ -172,6 +181,36 @@ fn generate() -> String {
         VerifyFinding,
         VerifySummary,
         VerifyProgressEvent,
+        ExplicitMap,
+        MappingForm,
+        RestoreForm,
+        ArchivedSource,
+        RestorePolicies,
+        PlannedRestoreFolder,
+        UnselectedFolder,
+        ConflictKind,
+        MappingConflict,
+        RestoreEstimate,
+        RestoreWarning,
+        RestorePlan,
+        RestorePlanOutcome,
+        RestoreCounts,
+        RestoreProgress,
+        RestoreProgressEvent,
+        RestoreFolderReport,
+        RestoreNote,
+        DestinationCommands,
+        RestoreVerification,
+        RestoreReport,
+        MigrationRoute,
+        MigrationForm,
+        Side,
+        MigrationPlanOutcome,
+        MigrationStep,
+        MigrationStepEvent,
+        MigrationEnd,
+        DirectSummary,
+        MigrationOutcome,
     );
     out
 }

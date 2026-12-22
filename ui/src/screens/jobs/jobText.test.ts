@@ -1,15 +1,20 @@
 import { describe, expect, it } from 'vitest'
 import type { JobState } from '../../api'
 import { backup } from '../../test/backupFixtures'
+import { transfer } from '../../test/transferFixtures'
 import {
   archiveName,
   canCancel,
   canPause,
   isActive,
+  isRestore,
+  jobRoute,
+  jobTitle,
   levelText,
   outcomeText,
   stateText,
   stateTone,
+  storeName,
   verificationText,
   waitingText,
   whenText,
@@ -52,8 +57,24 @@ describe('job words', () => {
     expect(canCancel('completed') || canCancel('verifying') || canCancel('cancelled')).toBe(false)
   })
 
+  it('names a job by its kind and says which way the mail goes', () => {
+    const restore = transfer.restoreJobStarted
+    const backedUp = transfer.migrationViaArchive.backupJob!
+    expect(isRestore(restore) && !isRestore(backedUp)).toBe(true)
+    expect(jobTitle(restore)).toBe('Restore into Ada at work')
+    expect(jobTitle(backedUp)).toBe('Backup of Linus at home')
+    expect(jobRoute(restore)).toBe('Ada.mailarc into Ada at work')
+    expect(jobRoute(backedUp)).toBe('Linus at home into Linus.mailarc')
+    // The jobs of a direct migration: not two account IDs for a name.
+    const direct = transfer.migrationDirect
+    expect(jobRoute(direct.backupJob!)).toBe("Linus at home into MailSave's temporary store (direct migration)")
+    expect(jobRoute(direct.restoreJob!)).toBe("MailSave's temporary store (direct migration) into Linus at the club")
+    expect(storeName('C:\\Users\\ada\\MailSave\\spool\\a-to-b.mailarc')).toBe("MailSave's temporary store (direct migration)")
+    expect(storeName('/home/ada/spool/Mine.mailarc')).toBe('Mine.mailarc')
+  })
+
   it('says honestly what waiting means', () => {
-    expect(waitingText(0)).toBe('Waiting: another backup is running. This one starts when it finishes.')
+    expect(waitingText(0)).toBe('Waiting: another job is running. This one starts when it finishes.')
     expect(waitingText(1)).toBe('Waiting: 1 job is ahead of this one in the queue.')
     expect(waitingText(3)).toBe('Waiting: 3 jobs are ahead of this one in the queue.')
   })
