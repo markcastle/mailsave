@@ -160,7 +160,8 @@ jobs:
         shell: bash
         run: |
           cli_key=$(sed -n 's/^pub const RELEASE_PUBLIC_KEY: &str = "\(RW[A-Za-z0-9+/=]*\)";$/\1/p' crates/mailsave-update/src/signature.rs)
-          app_key=$(jq -r '.plugins.updater.pubkey' src-tauri/tauri.conf.json | base64 -d | sed -n 2p | tr -d '\r')
+          # jq on Windows ends its line with a carriage return, which base64 refuses.
+          app_key=$(jq -r '.plugins.updater.pubkey' src-tauri/tauri.conf.json | tr -d '\r' | base64 -d | sed -n 2p | tr -d '\r')
           echo "command line: $cli_key"
           echo "desktop app:  $app_key"
           [ -n "$cli_key" ] && [ "$cli_key" = "$app_key" ]
