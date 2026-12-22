@@ -201,7 +201,11 @@ jobs:
       matrix:
         # Every release builds all three, so every change is tested on all
         # three. Linux is the oldest supported Ubuntu LTS, as releases are.
-        os: [windows-latest, macos-latest, ubuntu-22.04]
+        # macOS is the Intel runner: on 22 December 2026 GitHub's Apple
+        # silicon runners (macos-latest) left jobs queued until they were
+        # cancelled, three times in one evening. The installer and release
+        # builds use the same runner and still make a universal build.
+        os: [windows-latest, macos-15-intel, ubuntu-22.04]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -371,7 +375,7 @@ jobs:
             os: windows-latest
             args: ''
           - name: macOS universal
-            os: macos-latest
+            os: macos-15-intel
             args: '--target universal-apple-darwin'
           - name: Linux x64
             os: ubuntu-22.04
