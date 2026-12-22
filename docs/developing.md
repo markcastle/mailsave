@@ -81,6 +81,7 @@ cargo run -p mailsave-cli -- --help
 
 | Job | What it proves |
 | --- | --- |
+| key-setup | The Windows key setup script runs to the end in both PowerShells, hands `gh` the key byte for byte, changes exactly three lines, and refuses a second run |
 | lint | Formatting, Clippy with warnings denied, the licence list is current, `shellcheck` passes on the shell scripts (the install script, the installer build and the key setup), `install.ps1` parses |
 | test | Every Rust test passes on Windows, macOS and Ubuntu 22.04 |
 | release tooling tests | `xtask`, `mailsave-update` and the CLI on their own |
@@ -216,7 +217,15 @@ Until it exists, releases refuse to start (a rehearsal only warns), and `mailsav
 npm ci && scripts/setup-updater-key.sh
 ```
 
-It makes the key in `~/.tauri/mailsave.key`, puts the public half in both places below, checks they agree the way the Release workflow does, gives the private key to the Release workflow as the `TAURI_SIGNING_PRIVATE_KEY` secret, commits, and offers to push. It never replaces a key that already exists. Then back up `~/.tauri/mailsave.key`, wait for CI on `main`, and press **Release**.
+On Windows, in PowerShell or Windows Terminal (no Git Bash needed):
+
+```powershell
+npm ci; powershell -ExecutionPolicy Bypass -File scripts\setup-updater-key.ps1
+```
+
+`-ExecutionPolicy Bypass` applies to this one run only: Windows refuses to run any script file by default, and this lets this one through without changing your settings. The two scripts do the same thing; CI runs the Windows one for real on every change, against a stand-in for `gh`.
+
+It makes the key in `~/.tauri/mailsave.key` (on Windows, `%USERPROFILE%\.tauri\mailsave.key`), puts the public half in both places below, checks they agree the way the Release workflow does, gives the private key to the Release workflow as the `TAURI_SIGNING_PRIVATE_KEY` secret, commits, and offers to push. It never replaces a key that already exists. Then back up `~/.tauri/mailsave.key`, wait for CI on `main`, and press **Release**.
 
 The key it makes has no password, so `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` stays unset. The script's opening comment says why: the password would have to travel as a command-line argument or sit in a file beside the key.
 

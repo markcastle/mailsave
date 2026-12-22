@@ -5,6 +5,7 @@ name: CI
 #
 #   lint         formatting, Clippy with warnings denied, the licence list,
 #                the install scripts
+#   key-setup    the release key setup script, run for real on Windows
 #   test         every Rust test on Windows, macOS and Linux
 #   tooling      the release tooling's own tests (xtask, the updater, the CLI)
 #   mail-server  the tests that need a real mail server (a throwaway Dovecot
@@ -76,12 +77,99 @@ jobs:
       # The installers are not Rust, so they get their own checks: the shell
       # ones are linted and the PowerShell one must at least parse.
       - run: shellcheck install.sh scripts/build-installer.sh scripts/setup-updater-key.sh
-      - name: install.ps1 parses
+      - name: The PowerShell scripts parse
         shell: pwsh
         run: |
           $errors = $null
           [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path install.ps1), [ref]$null, [ref]$errors) | Out-Null
           if ($errors) { $errors | ForEach-Object { Write-Error $_.Message }; exit 1 }
+          [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path scripts/setup-updater-key.ps1), [ref]$null, [ref]$errors) | Out-Null
+          if ($errors) { $errors | ForEach-Object { Write-Error $_.Message }; exit 1 }
+
+  # The owner runs the key setup once, on Windows, and a mistake there costs
+  # a release key. So the Windows script is run for real on every change, in
+  # both PowerShells, against a stand-in for `gh` that records what it was
+  # given. The key it makes lives in the runner's temp folder and dies with
+  # the runner; no real secret is read or set.
+  key-setup:
+    name: key setup on Windows (${{ matrix.shell }})
+    runs-on: windows-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # powershell is Windows PowerShell 5.1, the one every Windows has.
+        shell: [powershell, pwsh]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Run the script against a stand-in for gh
+        shell: ${{ matrix.shell }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $fake = Join-Path $env:RUNNER_TEMP 'fake-gh'
+          $keys = Join-Path $env:RUNNER_TEMP 'keys'
+          $given = Join-Path $env:RUNNER_TEMP 'secret.bin'
+          New-Item -ItemType Directory -Force -Path $fake | Out-Null
+          # The stand-in: `secret set` saves its input byte for byte, anything else succeeds.
+          Set-Content -Path (Join-Path $fake 'gh.cmd') -Encoding ascii -Value '@node "%~dp0gh.js" %*'
+          Set-Content -Path (Join-Path $fake 'gh.js') -Encoding ascii -Value @'
+          const fs = require('fs');
+          const args = process.argv.slice(2);
+          if (args[0] === 'secret' && args[1] === 'set') {
+            fs.writeFileSync(process.env.GIVEN, fs.readFileSync(0));
+          }
+          '@
+          $env:GIVEN = $given
+          $env:PATH = "$fake;$env:PATH"
+          $env:MAILSAVE_KEY_DIR = $keys
+          git config user.name 'CI'
+          git config user.email 'ci@example.invalid'
+
+          '' | & '${{ matrix.shell }}' -NoProfile -ExecutionPolicy Bypass -File scripts\setup-updater-key.ps1
+          if ($LASTEXITCODE -ne 0) { throw "The script failed with exit code $LASTEXITCODE." }
+
+          $key = [System.IO.File]::ReadAllBytes((Join-Path $keys 'mailsave.key'))
+          $got = [System.IO.File]::ReadAllBytes($given)
+          if ([System.Convert]::ToBase64String($key) -ne [System.Convert]::ToBase64String($got)) {
+            throw "gh was given $($got.Length) bytes, but the key file holds $($key.Length)."
+          }
+          if (git status --porcelain) { throw 'The script left uncommitted changes.' }
+          $changed = (git show --format= --name-only HEAD) -join ' '
+          if ($changed -ne 'CHANGELOG.md crates/mailsave-update/src/signature.rs src-tauri/tauri.conf.json') {
+            throw "The commit changed: $changed"
+          }
+          # Line endings and encoding untouched: three lines changed, nothing else.
+          $stat = git show --format= --numstat HEAD
+          $stat
+          if ($stat | Where-Object { $_ -notmatch '^1\s+1\s' }) { throw 'A file changed by more than one line.' }
+
+          '' | & '${{ matrix.shell }}' -NoProfile -ExecutionPolicy Bypass -File scripts\setup-updater-key.ps1
+          if ($LASTEXITCODE -eq 0) { throw 'A second run must refuse to replace the key.' }
+          $global:LASTEXITCODE = 0
+      # The check the Release workflow makes before it cuts anything.
+      - name: The Release workflow's own check accepts the result
+        shell: bash
+        run: |
+          cli_key=$(sed -n 's/^pub const RELEASE_PUBLIC_KEY: &str = "\(RW[A-Za-z0-9+/=]*\)";$/\1/p' crates/mailsave-update/src/signature.rs)
+          app_key=$(jq -r '.plugins.updater.pubkey' src-tauri/tauri.conf.json | base64 -d | sed -n 2p | tr -d '\r')
+          echo "command line: $cli_key"
+          echo "desktop app:  $app_key"
+          [ -n "$cli_key" ] && [ "$cli_key" = "$app_key" ]
+      # Signs as the Release workflow will: the key as the stand-in received
+      # it, and no password.
+      - name: Tauri signs with the key gh was given
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
+        run: |
+          echo hello > "$RUNNER_TEMP/asset"
+          TAURI_SIGNING_PRIVATE_KEY="$(cat "$RUNNER_TEMP/secret.bin")" npx tauri signer sign "$RUNNER_TEMP/asset"
+          test -s "$RUNNER_TEMP/asset.sig"
 
   test:
     name: test (${{ matrix.os }})
