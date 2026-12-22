@@ -328,7 +328,7 @@ jobs:
             os: windows-latest
             asset: mailsave-windows-x64.exe
           - name: macOS universal
-            os: macos-latest
+            os: macos-15-intel
             asset: mailsave-macos-universal
           # Built on the oldest supported Ubuntu on purpose: a program built
           # there runs on newer systems, but not the other way round.
@@ -420,7 +420,7 @@ jobs:
             os: windows-latest
             args: ''
           - name: macOS universal
-            os: macos-latest
+            os: macos-15-intel
             args: '--target universal-apple-darwin'
           - name: Linux x64
             os: ubuntu-22.04
