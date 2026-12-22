@@ -6,6 +6,10 @@ Each line goes under **Unreleased** in the same commit as the change it describe
 
 ## [Unreleased]
 
+Nothing yet.
+
+## [0.1.0] - 2026-12-22
+
 ### Added
 
 - **The MailSave desktop app opens.** It has a Dashboard, Accounts, Archives, Jobs and Settings. Settings has light, dark and system themes.
@@ -59,3 +63,6 @@ Each line goes under **Unreleased** in the same commit as the change it describe
 - **The Archives screen has "Restore from this archive".**
 - **`mailsave jobs` and `mailsave report` know restores.** Restore jobs are listed beside backups, wait their turn behind a running job like backups do, and `mailsave report <job>` shows a restore's report as text, `--format json` or `--format csv`: per folder how many messages were added, already there, not restored or uncertain, each with its reason.
 - **One-line install on Windows, macOS and Linux.** `install.ps1` and `install.sh` download the desktop app from the latest release, check it against the release's checksums, close a running copy, install it for you alone without an administrator prompt and start it. Running the same line again updates. On Linux it installs the AppImage; a `.deb` is on the release page too. Add `--cli` (or `MAILSAVE_INSTALL=cli` in PowerShell) to install the `mailsave` command line instead.
+
+[Unreleased]: https://github.com/markcastle/mailsave/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/markcastle/mailsave/releases/tag/v0.1.0

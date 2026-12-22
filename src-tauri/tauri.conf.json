@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "MailSave",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "identifier": "uk.mailsave.app",
   "build": {
     "frontendDist": "../dist",

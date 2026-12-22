@@ -2703,7 +2703,7 @@ dependencies = [
 
 [[package]]
 name = "mailsave-app"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "log",
  "mailsave-core",
@@ -2730,7 +2730,7 @@ dependencies = [
 
 [[package]]
 name = "mailsave-cli"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "clap",
  "mailsave-core",
@@ -2750,7 +2750,7 @@ dependencies = [
 
 [[package]]
 name = "mailsave-core"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "apple-native-keyring-store",
  "chrono",
@@ -2789,7 +2789,7 @@ dependencies = [
 
 [[package]]
 name = "mailsave-update"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "minisign-verify",
  "self-replace",
@@ -6527,7 +6527,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "regex",
  "serde_json",
