@@ -107,6 +107,24 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # Since the real key was set, the script would rightly refuse to run:
+      # MailSave has its key. So this checkout, and only this checkout, is
+      # put back to how it was before the key existed. Nothing here is pushed.
+      - name: Put the placeholders back in this checkout
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $utf8 = New-Object System.Text.UTF8Encoding($false)
+          $config = Join-Path $PWD 'src-tauri/tauri.conf.json'
+          $signature = Join-Path $PWD 'crates/mailsave-update/src/signature.rs'
+          $text = [System.IO.File]::ReadAllText($config, $utf8)
+          [System.IO.File]::WriteAllText($config, ($text -replace '"pubkey": "[^"]*"', '"pubkey": "PLACEHOLDER-NOT-A-KEY-for-the-key-setup-test"'), $utf8)
+          $text = [System.IO.File]::ReadAllText($signature, $utf8)
+          [System.IO.File]::WriteAllText($signature, ($text -replace '(?m)^pub const RELEASE_PUBLIC_KEY: &str = "RW[^"]*";', 'pub const RELEASE_PUBLIC_KEY: &str = PLACEHOLDER;'), $utf8)
+          git config user.name 'CI'
+          git config user.email 'ci@example.invalid'
+          git commit -q -a -m 'Test only: as it was before the key existed'
+          git show --format= --stat HEAD
       # The checks around it are always PowerShell 7; the script itself is
       # started in the PowerShell under test.
       - name: Run the script against a stand-in for gh
@@ -131,8 +149,6 @@ jobs:
           $env:GIVEN = $given
           $env:PATH = "$fake;$env:PATH"
           $env:MAILSAVE_KEY_DIR = $keys
-          git config user.name 'CI'
-          git config user.email 'ci@example.invalid'
 
           '' | & $env:UNDER_TEST -NoProfile -ExecutionPolicy Bypass -File scripts\setup-updater-key.ps1
           if ($LASTEXITCODE -ne 0) { throw "The script failed with exit code $LASTEXITCODE." }
@@ -143,11 +159,13 @@ jobs:
             throw "gh was given $($got.Length) bytes, but the key file holds $($key.Length)."
           }
           if (git status --porcelain) { throw 'The script left uncommitted changes.' }
+          # The changelog's sentence about the missing key went with the real
+          # key, so here the commit holds the two key files.
           $changed = (git show --format= --name-only HEAD) -join ' '
-          if ($changed -ne 'CHANGELOG.md crates/mailsave-update/src/signature.rs src-tauri/tauri.conf.json') {
+          if ($changed -ne 'crates/mailsave-update/src/signature.rs src-tauri/tauri.conf.json') {
             throw "The commit changed: $changed"
           }
-          # Line endings and encoding untouched: three lines changed, nothing else.
+          # Line endings and encoding untouched: one line changed in each, nothing else.
           $stat = git show --format= --numstat HEAD
           $stat
           if ($stat | Where-Object { $_ -notmatch '^1\s+1\s' }) { throw 'A file changed by more than one line.' }
