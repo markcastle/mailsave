@@ -28,7 +28,7 @@ use rcgen::{
     date_time_ymd,
 };
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
-use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::net::{TcpListener, TcpStream};
 
 /// The greeting every test server sends once the connection is secured.
@@ -229,12 +229,23 @@ pub struct TestServer {
     /// Where it listens.
     pub addr: SocketAddr,
     accepted: Arc<AtomicUsize>,
-    commands: CommandLog,
+    finished: Arc<AtomicUsize>,
+    log: ServerLog,
 }
 
-/// The IMAP command lines a server received once the connection was
-/// secured, tags removed, over all its connections.
-type CommandLog = Arc<Mutex<Vec<String>>>;
+/// What a server received where it expected IMAP, over all its connections.
+#[derive(Clone, Default)]
+struct ServerLog {
+    /// The IMAP command lines, tags removed.
+    commands: Arc<Mutex<Vec<String>>>,
+    /// The raw bytes of each connection that opened with a TLS handshake
+    /// instead of a command. See [`TestServer::stray_handshakes`].
+    stray_handshakes: Arc<Mutex<Vec<Vec<u8>>>>,
+}
+
+/// The first byte of every TLS handshake record (RFC 8446, section 5.1). It
+/// is a control character, so no IMAP command can start with it.
+const TLS_HANDSHAKE_RECORD: u8 = 0x16;
 
 impl TestServer {
     /// Starts a server that serves every connection the same way.
@@ -243,8 +254,10 @@ impl TestServer {
         let addr = listener.local_addr().unwrap();
         let accepted = Arc::new(AtomicUsize::new(0));
         let counter = accepted.clone();
-        let commands = CommandLog::default();
-        let log = commands.clone();
+        let finished = Arc::new(AtomicUsize::new(0));
+        let done = finished.clone();
+        let log = ServerLog::default();
+        let shared = log.clone();
         tokio::spawn(async move {
             loop {
                 let Ok((tcp, _)) = listener.accept().await else {
@@ -252,28 +265,61 @@ impl TestServer {
                 };
                 counter.fetch_add(1, Ordering::SeqCst);
                 let tls = tls.clone();
-                let log = log.clone();
+                let log = shared.clone();
+                let done = done.clone();
                 tokio::spawn(async move {
                     let _ = serve(tcp, prelude, tls, log).await;
+                    done.fetch_add(1, Ordering::SeqCst);
                 });
             }
         });
         Self {
             addr,
             accepted,
-            commands,
+            finished,
+            log,
         }
     }
 
     /// The IMAP commands received after the connection was secured, without
     /// their tags, over all connections so far.
     pub fn commands(&self) -> Vec<String> {
-        self.commands.lock().unwrap().clone()
+        self.log.commands.lock().unwrap().clone()
+    }
+
+    /// Everything each client sent that opened with a TLS handshake where
+    /// this server expected an IMAP command, one entry per connection.
+    ///
+    /// That is what a client that insists on encryption sends to a server
+    /// that has none: it cannot know yet that nobody will answer. These
+    /// bytes crossed the network unencrypted, so a test can search them for
+    /// anything that should not have. They are kept apart from
+    /// [`commands`](Self::commands) because a handshake is binary: about one
+    /// in a hundred happens to contain a line break after a run of bytes
+    /// that reads as text, and would otherwise be logged as a "command".
+    pub fn stray_handshakes(&self) -> Vec<Vec<u8>> {
+        self.log.stray_handshakes.lock().unwrap().clone()
     }
 
     /// How many TCP connections the server has accepted so far.
     pub fn connections(&self) -> usize {
         self.accepted.load(Ordering::SeqCst)
+    }
+
+    /// Waits until the server has accepted at least `connections`
+    /// connections and finished with every one it accepted, so the logs
+    /// hold all that those clients sent. Accepting happens on the server's
+    /// own task, a moment after a client connects, which is why the caller
+    /// says how many to wait for. Call it once the clients have gone: it
+    /// does not return while one is still connected.
+    pub async fn settled_after(&self, connections: usize) {
+        loop {
+            let accepted = self.accepted.load(Ordering::SeqCst);
+            if accepted >= connections && self.finished.load(Ordering::SeqCst) == accepted {
+                return;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
     }
 
     /// Opens a TCP connection and secures it with `profile`.
@@ -292,7 +338,7 @@ type Io = Box<dyn IoStream>;
 trait IoStream: AsyncRead + AsyncWrite + Unpin + Send {}
 impl<T: AsyncRead + AsyncWrite + Unpin + Send> IoStream for T {}
 
-async fn serve(mut tcp: TcpStream, prelude: Prelude, tls: ServerTls, log: CommandLog) -> std::io::Result<()> {
+async fn serve(mut tcp: TcpStream, prelude: Prelude, tls: ServerTls, log: ServerLog) -> std::io::Result<()> {
     match prelude {
         Prelude::Implicit => {}
         Prelude::Plain => return imap(Box::new(tcp), log).await,
@@ -366,10 +412,22 @@ async fn starttls_prelude(tcp: &mut TcpStream, prelude: Prelude) -> std::io::Res
 /// client closes or logs out. It has one empty folder, `INBOX`, accepts any
 /// `LOGIN` whose line does not contain the word `wrong`, and answers `OK`
 /// to everything it does not know.
-async fn imap(stream: Io, log: CommandLog) -> std::io::Result<()> {
+///
+/// A client that opens with a TLS handshake instead of a command is not
+/// speaking IMAP. Its bytes go to the stray handshake log, whole, and it
+/// gets no answer beyond the greeting.
+async fn imap(stream: Io, log: ServerLog) -> std::io::Result<()> {
     let (read, mut write) = tokio::io::split(stream);
     let mut read = BufReader::new(read);
     write.write_all(format!("{GREETING}\r\n").as_bytes()).await?;
+    if read.fill_buf().await?.first() == Some(&TLS_HANDSHAKE_RECORD) {
+        let mut sent = Vec::new();
+        // The client may drop the connection rather than close it. What
+        // arrived before that still counts.
+        let _ = read.read_to_end(&mut sent).await;
+        log.stray_handshakes.lock().unwrap().push(sent);
+        return Ok(());
+    }
     let mut line = String::new();
     loop {
         line.clear();
@@ -377,7 +435,7 @@ async fn imap(stream: Io, log: CommandLog) -> std::io::Result<()> {
             return Ok(());
         }
         let (tag, command) = line.trim_end().split_once(' ').unwrap_or(("*", ""));
-        log.lock().unwrap().push(command.to_owned());
+        log.commands.lock().unwrap().push(command.to_owned());
         let upper = command.to_ascii_uppercase();
         let reply = if upper.starts_with("CAPABILITY") {
             format!("* CAPABILITY IMAP4rev1\r\n{tag} OK done\r\n")
